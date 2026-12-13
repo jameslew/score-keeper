@@ -5,7 +5,7 @@ import {createEpaperDisplay} from '../vendor/epaper-playground/src/display.js';
 import {preset} from '../vendor/epaper-playground/src/presets.js';
 import {parseBdf} from '../vendor/epaper-playground/src/bdf.js';
 import {GAMES, newGame, apply, undo, deriveState} from './engine.js';
-import {render, renderHome, roundsWindow, W, H} from './render.js';
+import {render, renderHome, renderSetup, roundsWindow, W, H} from './render.js';
 
 const STORE = 'einkScorer.v2';
 const OLD_STORE = 'einkScorer.yahtzee.v1';
@@ -138,6 +138,8 @@ function redraw({full = false} = {}) {
     } else if (ui.focusIndex <= -2) ui.focusIndex = 0;
     ui.hint = ui.sleeping || ui.picker ? '' : ui.showFocus ? '◀ ▶ move · Select opens · hold ▶ next player' : '';
     layout = render(fctx, fonts, def, game, st, ui);
+  } else if (ui.screen === 'setup') {
+    layout = renderSetup(fctx, fonts, ui.setup, ui);
   } else {
     ui.screen = 'home';
     const recent = game ? {def: defOf(game), game, st: deriveState(defOf(game), game)} : null;
@@ -208,9 +210,19 @@ function doAction(a) {
     case 'counter':
       openPicker({p: a.p, id: a.id});
       break;
-    case 'hand':
-      openPicker({p: a.p, r: a.r});
+    case 'hand': {
+      // In the hand being played, entry runs player to player; older hands are single edits.
+      const seq = a.r >= deriveState(defOf(game), game).round;
+      openPicker({p: a.p, r: a.r, seq});
       break;
+    }
+    case 'seq': {
+      const next = pk.p + a.dir;
+      if (next < 0) break;
+      if (next >= game.players.length) closePicker(true);
+      else openPicker({...pk, p: next});
+      break;
+    }
     case 'target':
       openPicker({kind: 'target'});
       break;
@@ -234,7 +246,11 @@ function doAction(a) {
       if (pk.kind === 'target') changed = commit({t: 'target', v: a.v});
       else if (pk.r !== undefined) changed = commit({t: 'score', p: pk.p, r: pk.r, v: a.v});
       else changed = commit({t: 'score', p: pk.p, cat: pk.id, v: a.v});
-      closePicker(changed && pk.kind !== 'target' && openRow);
+      if (pk.seq && pk.p + 1 < game.players.length) {
+        openPicker({...pk, p: pk.p + 1});
+        break;
+      }
+      closePicker((changed || pk.seq) && pk.kind !== 'target' && openRow);
       break;
     }
     case 'clear':
@@ -256,9 +272,41 @@ function doAction(a) {
       break;
     }
     case 'newGame':
-      return startNewGame(game.gameId, game.players);
+      return openSetup(game.gameId);
+    case 'setupSame':
+      return startNewGame(ui.setup.id, ui.setup.last);
+    case 'setupCount':
+      ui.setup.count = a.n;
+      ui.focusIndex = Math.max(0, layout.focusables.findIndex((f) => f.action.n === a.n));
+      break;
+    case 'setupStart':
+      return startNewGame(ui.setup.id, ui.setup.names.slice(0, ui.setup.count));
+    case 'editName':
+      ui.keyboard = {i: a.i, text: ui.setup.names[a.i].startsWith('Player ') ? '' : ui.setup.names[a.i], from: ui.focusIndex};
+      ui.focusIndex = -1;
+      break;
+    case 'kb': {
+      const kb = ui.keyboard;
+      if (a.k === 'back') kb.text = kb.text.slice(0, -1);
+      else if (a.k === 'clear') kb.text = '';
+      else if (kb.text.length < 12) {
+        // Capitalize the first letter of each word, lower-case the rest.
+        const upper = !kb.text || kb.text.endsWith(' ');
+        if (!(a.k === ' ' && (!kb.text || kb.text.endsWith(' ')))) kb.text += upper ? a.k.toUpperCase() : a.k.toLowerCase();
+      }
+      break;
+    }
+    case 'kbDone': {
+      const kb = ui.keyboard;
+      ui.setup.names[kb.i] = kb.text.trim() || `Player ${kb.i + 1}`;
+      ui.keyboard = null;
+      ui.focusIndex = kb.from ?? 0;
+      break;
+    }
     case 'home':
       ui.screen = 'home';
+      ui.setup = null;
+      ui.keyboard = null;
       ui.picker = null;
       ui.focusIndex = -1;
       ui.message = '';
@@ -270,9 +318,22 @@ function doAction(a) {
       focusNext();
       return redraw({full: true});
     case 'start':
-      return startNewGame(a.id, game?.players ?? DEFAULT_PLAYERS);
+      return openSetup(a.id);
   }
   redraw();
+}
+// New-game setup: count and names, with "same players as last game" one tap away.
+function openSetup(id) {
+  const last = settings.players ?? game?.players ?? null;
+  const def = GAMES[id];
+  const names = Array.from({length: 4}, (_, i) => last?.[i] ?? `Player ${i + 1}`);
+  ui.setup = {id, last: last ? last.slice(0, def.maxPlayers) : null, count: Math.min(last?.length ?? 2, def.maxPlayers), names};
+  ui.screen = 'setup';
+  ui.keyboard = null;
+  ui.picker = null;
+  ui.focusIndex = -1;
+  ui.message = '';
+  redraw({full: true});
 }
 function setEntry(v) {
   ui.entry = v;
@@ -285,6 +346,8 @@ function closePicker(advance) {
   if (advance) focusNext();
 }
 function doUndo() {
+  if (ui.keyboard) return doAction({type: 'kbDone'});
+  if (ui.screen === 'setup') return doAction({type: 'home'});
   if (ui.picker) {
     closePicker(false);
   } else if (ui.screen === 'home') {
@@ -305,6 +368,9 @@ function doUndo() {
   redraw();
 }
 function startNewGame(id, players) {
+  settings.players = players.slice();
+  ui.setup = null;
+  ui.keyboard = null;
   if (game?.events.length) prevGame = game;
   game = fresh(id, players);
   ui.screen = 'game';
@@ -462,6 +528,20 @@ for (const el of document.querySelectorAll('[data-btn]')) {
 window.addEventListener('keydown', (ev) => {
   if (ev.target.closest?.('input,select,textarea')) return;
   const map = {ArrowRight: 'next', ArrowDown: 'next', ArrowLeft: 'prev', ArrowUp: 'prev', Enter: 'select', ' ': 'select', Backspace: 'undo', u: 'undo', U: 'undo', p: 'power', P: 'power'};
+  if (ui.keyboard && !ui.sleeping) {
+    if (/^[a-zA-Z ]$/.test(ev.key)) {
+      ev.preventDefault();
+      return doAction({type: 'kb', k: ev.key.toUpperCase()});
+    }
+    if (ev.key === 'Backspace') {
+      ev.preventDefault();
+      return doAction({type: 'kb', k: 'back'});
+    }
+    if (ev.key === 'Enter' || ev.key === 'Escape') {
+      ev.preventDefault();
+      return doAction({type: 'kbDone'});
+    }
+  }
   const def = game && defOf(game);
   const pickerRow = ui.picker && def.type === 'sheet' && def.categories.find((c) => c.id === ui.picker.id);
   const keypad = ui.picker && !(pickerRow?.keypad === false) && !def.counters?.some((c) => c.id === ui.picker.id);
@@ -599,7 +679,7 @@ $('newGame').addEventListener('click', (ev) => {
     delete b.dataset.confirm;
     b.textContent = 'New game';
     clearTimeout(confirmTimer);
-    startNewGame(game.gameId, game.players);
+    openSetup(game.gameId);
     return;
   }
   b.dataset.confirm = '1';

@@ -116,6 +116,87 @@ export function renderHome(ctx, fonts, recent, ui, describeDate) {
   return out;
 }
 
+// ---- New-game setup: player count and names, or "same players as last game" ----
+export function renderSetup(ctx, fonts, setup, ui) {
+  const g = painter(ctx, fonts);
+  const {box, text, vmid} = g;
+  clear(ctx);
+  const out = {hits: [], focusables: [], preferred: 0};
+  const def = GAMES[setup.id];
+  const tw = text(fonts.b24, `◀ NEW ${def.name.toUpperCase()} GAME`, 8, vmid(fonts.b24, 0, HEAD_H));
+  out.hits.push({x: 0, y: 0, w: tw + 20, h: HEAD_H, action: {type: 'home'}});
+  sleepBadge(g, ui);
+  box(0, HEAD_H - 2, W, 2);
+  let y = HEAD_H + 14;
+  if (setup.last) {
+    const r = {x: 16, y, w: W - 32, h: 64};
+    button(g, out, r.x, r.y, r.w, r.h, '', '', {type: 'setupSame'}, {prefer: true});
+    text(fonts.b20, 'Same players as last game', r.x + 20, r.y + 10);
+    text(fonts.r16, g.fit(fonts.r16, `${setup.last.length} · ${setup.last.join(', ')}`, r.w - 40), r.x + 20, r.y + 36);
+    y += 64 + 18;
+    text(fonts.b20, 'Or choose players', 16, y);
+  } else text(fonts.b20, 'Players', 16, y);
+  y += 30;
+  text(fonts.r16, 'How many:', 16, vmid(fonts.r16, y, 46));
+  const counts = [];
+  for (let n = def.minPlayers; n <= def.maxPlayers; n++) counts.push(n);
+  counts.forEach((n, i) =>
+    button(g, out, 130 + i * 72, y, 64, 46, String(n), '', {type: 'setupCount', n}, {selected: n === setup.count}),
+  );
+  y += 46 + 14;
+  text(fonts.r14, 'Tap a name to change it', 16, y);
+  y += 20;
+  const nw = (W - 32 - 16) / 2;
+  for (let i = 0; i < setup.count; i++) {
+    const x = 16 + (i % 2) * (nw + 16);
+    const yy = y + Math.floor(i / 2) * 54;
+    const t = {x, y: yy, w: nw, h: 46, action: {type: 'editName', i}};
+    g.frame(x, yy, nw, 46, 2);
+    text(fonts.r14, `${i + 1}`, x + 10, vmid(fonts.r14, yy, 46));
+    text(fonts.b20, g.fit(fonts.b20, setup.names[i], nw - 60), x + 32, vmid(fonts.b20, yy, 46));
+    text(fonts.r12, 'edit', x + nw - 10, vmid(fonts.r12, yy, 46), 'right');
+    out.hits.push(t);
+    out.focusables.push(t);
+  }
+  const by = H - FOOT_H - 56;
+  button(g, out, W - 16 - 240, by, 240, 50, 'Start game', '', {type: 'setupStart'}, {selected: true, prefer: !setup.last});
+  button(g, out, 16, by, 160, 50, 'Cancel', '', {type: 'home'});
+  footer(g, ui);
+  if (ui.keyboard) return drawKeyboard(g, setup, ui, out);
+  if (ui.showFocus && out.focusables.length) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
+  return out;
+}
+
+// On-screen keyboard for player names (touch; buttons can walk it too).
+const KB_ROWS = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+function drawKeyboard(g, setup, ui, out) {
+  out.hits = [];
+  out.focusables = [];
+  const {fonts, text, vmid, frame} = g;
+  const rect = g.dialog(720, 320);
+  const {x: px, y: py, w: PW} = rect;
+  text(fonts.b20, `Player ${ui.keyboard.i + 1} name`, px + 16, py + 12);
+  frame(px + 16, py + 42, PW - 32, 44, 2);
+  text(fonts.b24, `${ui.keyboard.text}_`, px + 28, vmid(fonts.b24, py + 42, 44));
+  const kw = 60, kh = 44, gap = 6;
+  KB_ROWS.forEach((row, ri) => {
+    const rowW = row.length * kw + (row.length - 1) * gap + (ri === 2 ? gap + 96 : 0);
+    const x0 = px + (PW - rowW) / 2;
+    [...row].forEach((ch, i) =>
+      button(g, out, x0 + i * (kw + gap), py + 98 + ri * (kh + gap), kw, kh, ch, '', {type: 'kb', k: ch}, {prefer: ri === 0 && i === 0}),
+    );
+    if (ri === 2) button(g, out, x0 + row.length * (kw + gap), py + 98 + ri * (kh + gap), 96, kh, '←', '', {type: 'kb', k: 'back'});
+  });
+  const ay = py + 98 + 3 * (kh + gap) + 6;
+  button(g, out, px + 16, ay, 200, kh, 'Space', '', {type: 'kb', k: ' '});
+  button(g, out, px + 224, ay, 140, kh, 'Clear', '', {type: 'kb', k: 'clear'});
+  button(g, out, px + PW - 16 - 180, ay, 180, kh, 'Done', '', {type: 'kbDone'}, {selected: true});
+  out.hits.push({...rect, action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'kbDone'}});
+  if (ui.showFocus && out.focusables.length)
+    g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
+  return out;
+}
+
 function homeButton(g, out, x, y, w, h, label, action, opts) {
   button(g, out, x, y, w, h, label, '', action, opts);
 }
@@ -297,6 +378,11 @@ function drawRounds(g, def, game, st, ui, out) {
   for (let r = win.start; r < win.start + win.count; r++) {
     const isNew = r >= st.rounds;
     text(isNew ? fonts.r14 : fonts.r16, `${def.roundLabel} ${r + 1}${isNew ? '…' : ''}`, 10, vmid(fonts.r16, y, ROUND_ROW_H));
+    if (r === st.round) {
+      // Tapping the open hand's label enters everyone's score from the first empty box.
+      const first = Math.max(0, game.players.findIndex((_, p) => st.hands[r]?.[p] === undefined));
+      out.hits.push({x: 0, y, w: LABEL_W, h: ROUND_ROW_H, action: {type: 'hand', p: first, r}});
+    }
     for (let p = 0; p < n; p++) {
       const x = colX(p);
       const v = st.hands[r]?.[p];
@@ -359,7 +445,9 @@ function pickerSpec(def, game, st, pk) {
   }
   if (def.type === 'rounds') {
     const current = st.hands[pk.r]?.[pk.p];
-    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub: current === undefined ? 'Enter the score for this hand' : `Now ${current}`, current, choices: [], keypad: true, signed: def.minScore < 0};
+    const n = game.players.length;
+    const sub = pk.seq ? `Player ${pk.p + 1} of ${n}${current === undefined ? '' : ` · now ${current}`}` : current === undefined ? 'Enter the score for this hand' : `Now ${current}`;
+    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub, current, choices: [], keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: pk.p < n - 1 ? game.players[pk.p + 1] : null} : null};
   }
   const row = def.categories.find((c) => c.id === pk.id) || def.counters.find((c) => c.id === pk.id);
   if (def.counters.includes(row)) {
@@ -427,10 +515,17 @@ function drawPicker(g, def, game, st, ui, out) {
           prefer: o.value === spec.current || (spec.current === undefined && fixedValue),
         });
       });
-    } else if (spec.signed) text(fonts.r14, 'Minus hand? Tap +/− any time.', rx, ky + 64);
+    } else if (spec.signed) text(fonts.r14, 'Minus hand? Tap +/− any time.', rx, ky + 58);
+    if (spec.seq) {
+      // Back-to-back entry: OK moves on to the next player in this hand.
+      text(fonts.r14, spec.seq.next ? `OK goes on to ${spec.seq.next}` : 'OK finishes this hand', rx, ky + 80);
+      const sw = Math.floor((rw - 8) / 2);
+      button(g, out, rx, ky + 104, sw, 46, '◀ Back', '', {type: 'seq', dir: -1}, {disabled: !spec.seq.back});
+      button(g, out, rx + sw + 8, ky + 104, sw, 46, spec.seq.next ? 'Skip ▶' : 'Skip', '', {type: 'seq', dir: 1});
+    }
     if (spec.current !== undefined && !ui.picker.kind) button(g, out, rx, ay, aw, 40, 'Clear box', '', {type: 'clear'});
   }
-  button(g, out, px + PW - 16 - aw, ay, aw, 40, 'Cancel', '', {type: 'cancel'});
+  button(g, out, px + PW - 16 - aw, ay, aw, 40, spec.seq ? 'Done' : 'Cancel', '', {type: 'cancel'});
   out.hits.push({...rect, action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'cancel'}});
   if (ui.showFocus && out.focusables.length)
     g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
