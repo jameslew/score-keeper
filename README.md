@@ -1,0 +1,57 @@
+# einkScorer
+
+An always-on, paper-like score sheet for tabletop games, aimed at a 7.5" 800x480
+monochrome e-ink device built on an ESP32-S3 (for example the Seeed reTerminal E1001).
+No login, no apps: the current game is always on screen.
+
+**Status:** prototype 0.1, Yahtzee only, running in the browser with a simulated e-ink panel.
+
+## Try it
+
+Open `dist/index.html` in Chrome or Edge. Double-clicking it works: no server, network
+or install needed.
+
+## Develop
+
+Requires Node.js 20 or newer. There are no npm dependencies.
+
+```sh
+node build.js                  # rebuild dist/index.html after editing src/
+node --test test/engine.test.js
+```
+
+## Layout
+
+| Path | What it is | Ports to ESP32? |
+| --- | --- | --- |
+| `src/engine.js` | Pure scoring engine. Game = data definition; game in progress = player list + event log; state is derived by replaying the log (undo = drop last event). | Yes: the logic and data shapes. |
+| `src/render.js` | Draws one 800x480 1-bit frame with bitmap fonts; returns touch hit regions and the button focus order. | Layout maths and fonts carry over (Terminus BDF → u8g2). |
+| `src/app.js` | Browser shell: input, standby, localStorage, drives the panel simulation. | No (becomes the firmware main loop). |
+| `vendor/epaper-playground/` | MIT-licensed e-paper simulator by Balazs Bajorics, unmodified (see `THIRD_PARTY_NOTICES.md`). Partial/full refresh, ghosting, texture, 7.5" preset. | No |
+| `test/engine.test.js` | Engine tests: `node --test test/engine.test.js` | |
+| `build.js` | Bundles everything into `dist/index.html`: `node build.js` | |
+
+## Design principles
+
+- **Behaves like paper.** The software never enforces game rules: any whole number 0-999 can go
+  in any box, and any box can be filled in any order. It provides the slots and does the basic
+  math (upper total, 35-point upper bonus, Yahtzee bonus x100, grand total). Common values are
+  offered as one-tap shortcuts; a keypad takes anything else.
+- "X to play" is only a hint (the player with the fewest filled boxes).
+- Every entry is undoable; corrections are just new entries.
+
+## Known simplifications
+- Panel timings are the simulator's approximations for a GDEY075T7 / Waveshare 7.5" V2, not measurements.
+- Upstream quirk: frames submitted during the very first full refresh are also drawn as a full refresh.
+
+## Roadmap
+
+1. Product experience in the browser (this prototype): Yahtzee, then Rummy and Farkle as data definitions.
+2. Display validation with the e-paper simulation: refresh strategy, ghosting, legibility.
+3. Firmware: port `engine.js` and the renderer to the ESP32; evaluate serialx/eink-qemu (its
+   X4 Pro model has an 800x480 UC8179-family panel) for emulated testing.
+
+## License
+
+MIT for this project's code (`LICENSE`). Bundled third-party code and fonts keep their
+own licenses: see `THIRD_PARTY_NOTICES.md`.
