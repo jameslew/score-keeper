@@ -117,7 +117,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
   <section>
     <h2>Testing</h2>
     <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="clearHistory">Clear history</button></div>
-    <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands to a 500 target. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
+    <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands until someone passes a 500 target, which ends the game. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
   </section>
   <section>
     <h2>Buttons and keys</h2>
@@ -1098,6 +1098,10 @@ function deriveRounds(def, game) {
   const open = hands.findIndex((row) => row.some((v) => v === undefined));
   const round = open >= 0 ? open : hands.length;
   const ended = isEnded(game);
+  // With a target set, the game is over once a full hand leaves someone at or past it
+  // (Jim's call). Derived, so Undo or a correction below the target reopens it.
+  const reached = target ? acc.flatMap((t, p) => (t >= target ? [p] : [])) : [];
+  const complete = ended || (reached.length > 0 && open < 0);
   return {
     hands,
     running,
@@ -1105,11 +1109,11 @@ function deriveRounds(def, game) {
     totals: acc,
     round, // 0-based row being filled
     target,
-    reached: target ? acc.flatMap((t, p) => (t >= target ? [p] : [])) : [],
+    reached,
     current: -1,
     ended,
-    complete: ended, // rounds games end only when the players say so
-    winners: ended ? winnersOf(def, acc) : [],
+    complete,
+    winners: complete ? winnersOf(def, acc) : [],
   };
 }
 
@@ -1677,7 +1681,7 @@ function roundsWindow(st, page) {
   const bottom = H - FOOT_H - TOTAL_H;
   const cap = Math.floor((bottom - top) / P.roundRowH);
   // Filled rows plus the next new hand (none once the game has been ended).
-  const total = Math.max(1, st.rounds + (st.ended && st.round >= st.rounds ? 0 : 1));
+  const total = Math.max(1, st.rounds + (st.complete && st.round >= st.rounds ? 0 : 1));
   if (total <= cap) return {start: 0, count: total, up: false, down: false, cap, total};
   const maxStart = total - (cap - 1);
   const start = Math.max(0, Math.min(page ?? maxStart, maxStart));

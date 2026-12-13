@@ -494,7 +494,7 @@ export function roundsWindow(st, page) {
   const bottom = H - FOOT_H - TOTAL_H;
   const cap = Math.floor((bottom - top) / P.roundRowH);
   // Filled rows plus the next new hand (none once the game has been ended).
-  const total = Math.max(1, st.rounds + (st.ended && st.round >= st.rounds ? 0 : 1));
+  const total = Math.max(1, st.rounds + (st.complete && st.round >= st.rounds ? 0 : 1));
   if (total <= cap) return {start: 0, count: total, up: false, down: false, cap, total};
   const maxStart = total - (cap - 1);
   const start = Math.max(0, Math.min(page ?? maxStart, maxStart));

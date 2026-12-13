@@ -43,7 +43,7 @@ node --test test/engine.test.js
   Upper-section boxes (Ones-Sixes) show only the common values, by choice (`keypad: false`).
 - Rummy: every hand is a custom number (negative allowed), with running totals. An optional
   target score (presets 100/250/500/1000 or any number) is shown and flagged when reached;
-  play is never stopped.
+  once a full hand leaves someone at or past it, the game is over (Undo reopens it).
 - Rummy hands are entered back to back: Next (or OK) saves and moves to the next player, Back
   returns to the previous one, and the last player gets Done instead of Next. Next with nothing
   typed leaves that box as it is. Tapping outside the dialog stops early and keeps what was

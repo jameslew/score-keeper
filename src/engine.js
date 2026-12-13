@@ -262,6 +262,10 @@ export function deriveRounds(def, game) {
   const open = hands.findIndex((row) => row.some((v) => v === undefined));
   const round = open >= 0 ? open : hands.length;
   const ended = isEnded(game);
+  // With a target set, the game is over once a full hand leaves someone at or past it
+  // (Jim's call). Derived, so Undo or a correction below the target reopens it.
+  const reached = target ? acc.flatMap((t, p) => (t >= target ? [p] : [])) : [];
+  const complete = ended || (reached.length > 0 && open < 0);
   return {
     hands,
     running,
@@ -269,10 +273,10 @@ export function deriveRounds(def, game) {
     totals: acc,
     round, // 0-based row being filled
     target,
-    reached: target ? acc.flatMap((t, p) => (t >= target ? [p] : [])) : [],
+    reached,
     current: -1,
     ended,
-    complete: ended, // rounds games end only when the players say so
-    winners: ended ? winnersOf(def, acc) : [],
+    complete,
+    winners: complete ? winnersOf(def, acc) : [],
   };
 }

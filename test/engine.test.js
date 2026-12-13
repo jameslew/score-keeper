@@ -165,3 +165,17 @@ test('end game: any type, records winners, Undo reopens, corrections still allow
   st = deriveState(Y, y);
   assert.deepEqual([st.complete, st.current, st.winners], [true, -1, [1]]);
 });
+
+test('rummy with a target ends when a full hand leaves someone at or past it', () => {
+  let g = newGame(R, ['A', 'B']);
+  g = apply(R, g, {t: 'target', v: 100});
+  g = apply(R, g, {t: 'score', p: 0, r: 0, v: 105});
+  assert.equal(deriveState(R, g).complete, false); // hand not finished yet
+  g = apply(R, g, {t: 'score', p: 1, r: 0, v: 110});
+  let st = deriveState(R, g);
+  assert.deepEqual([st.complete, st.ended, st.winners], [true, false, [1]]);
+  g = apply(R, g, {t: 'score', p: 1, r: 0, v: 20}); // correction below target: back in play? A still reached
+  assert.deepEqual(deriveState(R, g).winners, [0]);
+  assert.equal(deriveState(R, undo(undo(g))).complete, false);
+  assert.equal(deriveState(R, apply(R, newGame(R, ['A']), {t: 'score', p: 0, r: 0, v: 500})).complete, false); // no target
+});
