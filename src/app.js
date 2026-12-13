@@ -184,6 +184,7 @@ window.addEventListener('resize', () => !settings.zoom && applyPanelSettings());
 
 let overlayWasOpen = false;
 function redraw({full = false} = {}) {
+  syncHistory(); // before drawing, so the menu shows a game the moment it ends
   let st = null;
   if (ui.screen === 'game' && game) {
     const def = defOf(game);
@@ -215,7 +216,6 @@ function redraw({full = false} = {}) {
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
   display.submit(frameCanvas, {full});
-  syncHistory();
   save();
   showStats();
   syncPlayersForm();
@@ -357,9 +357,9 @@ function doAction(a) {
     case 'confirmEnd':
       ui.confirmEnd = false;
       commit({t: 'end'});
-      ui.message = 'Game over. Saved to the history; Undo reopens it.';
-      ui.focusIndex = 0;
-      break;
+      Object.assign(ui, {screen: 'home', picker: null, histPage: 0, focusIndex: -1});
+      ui.message = 'Game saved to the history. View, then Undo, reopens it.';
+      return redraw({full: true});
     case 'histPage': {
       const win = historyWindow(history.length, ui.histPage, ...historyBox());
       ui.histPage = Math.max(0, Math.min(win.maxStart, win.start + a.dir * win.fit));

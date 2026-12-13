@@ -54,10 +54,11 @@ node --test test/engine.test.js
   "earlier/later" rows, or use the buttons.
 - Home menu shows only the most recent game (players, date, progress) with Resume, plus
   "start a new game". Starting one replaces the current game; Undo right after brings it back.
-- "End game" (footer, with a confirmation showing who wins) ends any game; a full Yahtzee sheet
-  ends on its own. Undo reopens an ended game, and scores can still be corrected after it.
+- "End game" (footer, with a confirmation showing who wins) ends any game and returns to the
+  menu; a full Yahtzee sheet ends on its own. View the game and Undo to reopen it; scores can
+  still be corrected after it ends.
 - Game history on the home screen: one row per game, newest first, all game types together:
-  date, game, each player's final score, winners (highest total, ties included) in reverse.
+  date, game, each player's final score, winners (highest total, ties included) in bold.
   Only the scores are kept, not the moves. A game replaced while unfinished is kept with a *.
   Up to 200 games; page with the newer/older buttons or by swiping the list.
   Return to the menu by tapping "◀ GAME" in the header, swiping down from it, holding Undo, or Esc/M.

@@ -137,7 +137,7 @@ export function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
   }
   const footY = footer(g, ui);
   drawHistory(g, out, history, ui, y, footY - 4);
-  text(fonts.r14, 'In a game, tap ◀ and its name at the top to come back here', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
+  if (!ui.message) text(fonts.r14, 'In a game, tap ◀ and its name at the top to come back here', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
   if (ui.showFocus && out.focusables.length) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
 }
@@ -154,7 +154,7 @@ let lastHistoryBox = [0, 0];
 export const historyBox = () => lastHistoryBox;
 
 // Finished games, newest first: date, game, and each player's final score with the
-// winners shown in reverse. Games left unfinished carry a * and no winner.
+// winners in bold. Games left unfinished carry a * and no winner.
 function drawHistory(g, out, history, ui, y0, y1) {
   const {fonts, box, text, vmid, frame} = g;
   lastHistoryBox = [y0, y1];
@@ -190,11 +190,10 @@ function drawHistory(g, out, history, ui, y0, y1) {
     text(fonts.r16, g.fit(fonts.r16, (GAMES[h.gameId]?.name ?? h.gameId) + (h.finished ? '' : ' *'), gameW - 8), 16 + dateW, vmid(fonts.r16, ry, rh));
     h.players.forEach((name, p) => {
       const x = px0 + p * cellW;
-      const won = h.winners.includes(p);
-      if (won) box(x + 2, ry + 2, cellW - 4, rh - 4);
-      const score = String(h.totals[p]);
-      const sw = text(fonts.b16, score, x + cellW - 8, vmid(fonts.b16, ry, rh), 'right', won);
-      text(fonts.r16, g.fit(fonts.r16, name, cellW - 22 - sw), x + 8, vmid(fonts.r16, ry, rh), 'left', won);
+      // Winners in bold; everyone else regular.
+      const f = h.winners.includes(p) ? fonts.b16 : fonts.r16;
+      const sw = text(f, String(h.totals[p]), x + cellW - 8, vmid(f, ry, rh), 'right');
+      text(f, g.fit(f, name, cellW - 22 - sw), x + 8, vmid(f, ry, rh));
     });
     g.dotted(ry + rh - 1);
   });
@@ -343,7 +342,7 @@ function drawConfirmEnd(g, def, game, st, out) {
   const names = lead.map((p) => game.players[p]);
   const who = lead.length > 2 ? `${lead.length}-way tie at ${st.totals[lead[0]]}` : `${names.join(' & ')} ${lead.length > 1 ? 'tie' : 'wins'} with ${st.totals[lead[0]]}`;
   text(fonts.r16, g.fit(fonts.r16, `${who}.`, PW - 32), px + 16, py + 50);
-  text(fonts.r14, 'It goes into the game history. Undo reopens it.', px + 16, py + 78);
+  text(fonts.r14, 'It goes into the game history and you return to the menu.', px + 16, py + 78);
   const bw = Math.floor((PW - 40) / 2), ay = py + PH - 64;
   button(g, out, px + 16, ay, bw, 48, 'Keep playing', '', {type: 'keepPlaying'});
   button(g, out, px + 24 + bw, ay, bw, 48, 'End game', '', {type: 'confirmEnd'}, {selected: true, prefer: true});
