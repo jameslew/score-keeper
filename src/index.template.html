@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E-ink Yahtzee scorer prototype</title>
+<meta name="claude:search" content="A browser prototype of a tabletop e-ink score sheet for four-player Yahtzee, drawn on a simulated 7.5 inch 800x480 monochrome e-paper panel. Tap a box to enter a score, or use simulated physical buttons; the panel shows partial and full refreshes, ghosting and standby. Side controls tune refresh timing and players.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9e6df,#17181a);--ink:light-dark(#1b1c1e,#e8e6e1);--muted:light-dark(#5d5f63,#a2a4a8);--card:light-dark(#f7f5f0,#222326);--line:light-dark(#cfcac0,#36383c);--accent:light-dark(#1f6f5c,#5cc2a6);--bezel:#2b2d31;--bezel2:#1d1e21}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+main{display:flex;flex-wrap:wrap;gap:24px;padding:20px;align-items:flex-start;justify-content:center}
+h1{font-size:22px;line-height:1.15;margin:0 0 2px}
+.sub{color:var(--muted);margin:0 0 14px;font-size:14px}
+.device{background:linear-gradient(160deg,#3a3c41,var(--bezel) 40%,var(--bezel2));border-radius:22px;padding:26px 26px 18px;box-shadow:0 18px 40px #0005,inset 0 1px 0 #fff2;position:relative;max-width:100%}
+.screen{background:#d9d6cf;padding:3px;border-radius:3px;box-shadow:inset 0 2px 6px #0008}
+#panel{display:block;width:100%;height:auto;touch-action:none;cursor:pointer}
+.buttons{display:flex;gap:14px;justify-content:center;align-items:center;margin-top:16px;flex-wrap:wrap}
+.hw{appearance:none;border:0;border-radius:10px;min-width:64px;height:44px;padding:0 14px;background:linear-gradient(#4a4d53,#36383d);color:#e6e6e6;font:600 14px system-ui;box-shadow:0 3px 0 #111,inset 0 1px 0 #fff3;cursor:pointer;user-select:none;touch-action:none}
+.hw.down{transform:translateY(2px);box-shadow:0 1px 0 #111}
+.hw:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.hw.sel{min-width:96px}
+.power{position:absolute;top:-6px;right:60px;height:10px;min-width:44px;padding:0;border-radius:4px 4px 0 0;box-shadow:none;background:#45484e;font-size:0}
+.power:after{content:"";position:absolute;inset:-12px -4px -4px}
+.led{position:absolute;top:10px;right:26px;width:8px;height:8px;border-radius:50%;background:#2c2;box-shadow:0 0 6px #2c2}
+.led[data-state=asleep]{background:#333;box-shadow:none}
+.led[data-state=waking]{background:#fc3;box-shadow:0 0 6px #fc3}
+.brand{position:absolute;bottom:22px;left:28px;color:#8a8d93;font:600 11px system-ui;letter-spacing:.04em}
+.statusbar{display:flex;justify-content:space-between;gap:12px;color:#aeb1b6;font-size:12px;margin-top:10px;flex-wrap:wrap}
+#mode[data-mode=partial]{color:#ffd24a}#mode[data-mode=full]{color:#ff7a59}
+#note{color:#ffd24a}
+aside{width:340px;max-width:100%;display:grid;gap:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+h2{font-size:15px;margin:0 0 8px}
+label{display:grid;gap:2px;margin:8px 0;font-size:14px}
+label.row{display:flex;align-items:center;gap:8px}
+.rv{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=text],select{font:16px system-ui;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+button.ctl{font:600 14px system-ui;padding:9px 14px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.ctl.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.ctl[data-confirm]{background:#b3261e;border-color:#b3261e;color:#fff}
+button.ctl:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.small{font-size:13px;color:var(--muted);margin:6px 0 0}
+kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:13px}dt{white-space:nowrap}dd{margin:0;color:var(--muted)}
+.wrap{display:flex;flex-direction:column;width:calc(var(--pw,800px) + 58px);max-width:100%}
+@media(max-width:600px){main{padding:10px}.device{padding:14px 10px 12px;border-radius:14px}.power{right:40px}.led{top:5px;right:14px}}
+</style>
+</head>
+<body>
+<main>
+<div class="wrap">
+  <h1>Yahtzee tabletop scorer</h1>
+  <p class="sub">Prototype 0.1 on a simulated 7.5″ 800×480 monochrome e-paper panel. At 100% zoom it is shown near real size; it shrinks to fit narrow windows.</p>
+  <div class="device">
+    <button class="hw power" data-btn="power" aria-label="Power / standby"></button>
+    <span class="led" id="led" title="Power LED"></span>
+    <div class="screen"><canvas id="panel" width="1600" height="960" aria-label="Simulated e-ink score sheet"></canvas></div>
+    <div class="buttons">
+      <button class="hw" data-btn="prev" aria-label="Previous (hold: previous player)">◀</button>
+      <button class="hw sel" data-btn="select" aria-label="Select (hold: undo)">Select</button>
+      <button class="hw" data-btn="next" aria-label="Next (hold: next player)">▶</button>
+      <span style="width:18px"></span>
+      <button class="hw" data-btn="undo" aria-label="Undo">↶ Undo</button>
+    </div>
+    <div class="statusbar"><span>Panel: <b id="mode">Idle</b> · <span id="powerState">Awake</span></span><span id="note"></span></div>
+    <div class="statusbar"><span id="stats"></span></div>
+  </div>
+</div>
+<aside>
+  <section>
+    <h2>Display simulation</h2>
+    <label class="row"><input type="checkbox" id="realistic"> Realistic e-ink (off = instant, exact bitmap)</label>
+    <label>Partial refresh time<input type="range" id="partialMs" min="150" max="2000" step="50"><span class="rv"><span>fast</span><span id="partialMsOut"></span><span>slow</span></span></label>
+    <label>Full refresh time<input type="range" id="fullMs" min="800" max="6000" step="100"><span class="rv"><span>fast</span><span id="fullMsOut"></span><span>slow</span></span></label>
+    <label>Auto full refresh (clears ghosting) after partials<input type="range" id="fullEvery" min="1" max="21" step="1"><span class="rv"><span>1</span><span id="fullEveryOut"></span><span>never</span></span></label>
+    <div class="btns"><button class="ctl" id="clean">Clean screen now</button><button class="ctl" id="defaults">7.5″ panel defaults</button></div>
+    <label>Zoom<select id="zoom"><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label>
+    <p class="small">Defaults approximate a GDEY075T7 / Waveshare 7.5″ V2 panel (UC8179 controller): 0.7 s partial, 3.5 s full, full refresh every 5 partials. Set “never” to watch ghosting build up.</p>
+  </section>
+  <section>
+    <h2>Power</h2>
+    <label>Auto-sleep when idle<select id="autoSleep"><option value="0">Off</option><option value="15">15 s</option><option value="60">1 min</option><option value="300">5 min</option></select></label>
+    <label class="row"><input type="checkbox" id="fullOnWake"> Full refresh on wake</label>
+    <p class="small">The small bar on top of the device is the power button. Asleep, the score sheet stays on screen with no power; touch is off and any button wakes it.</p>
+  </section>
+  <section>
+    <h2>Players</h2>
+    <form id="players">
+      <label>Players<select id="playerCount"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      <label>Player 1<input type="text" id="name0" maxlength="14"></label>
+      <label>Player 2<input type="text" id="name1" maxlength="14"></label>
+      <label>Player 3<input type="text" id="name2" maxlength="14"></label>
+      <label>Player 4<input type="text" id="name3" maxlength="14"></label>
+      <div class="btns"><button class="ctl primary" type="submit">Save players</button><button class="ctl" type="button" id="newGame">New game</button></div>
+      <p class="small">Renaming keeps scores. Changing the player count starts a new game. Undo right after a new game brings the old one back.</p>
+    </form>
+  </section>
+  <section>
+    <h2>Buttons and keys</h2>
+    <dl>
+      <dt><kbd>◀</kbd> <kbd>▶</kbd></dt><dd>Move the cursor down the current player's column, or through picker values. Hold to switch player (or jump 5 values).</dd>
+      <dt><kbd>Select</kbd></dt><dd>Open the box / pick the value. Hold to undo.</dd>
+      <dt><kbd>Undo</kbd></dt><dd>Close a picker, or undo the last entry.</dd>
+      <dt>Keyboard</dt><dd><kbd>←</kbd><kbd>→</kbd> move, <kbd>Shift</kbd>+arrow = hold, <kbd>Enter</kbd> select, <kbd>Backspace</kbd> undo, <kbd>P</kbd> power. In a picker, type digits then <kbd>Enter</kbd>.</dd>
+    </dl>
+    <p class="small">Like paper, it never enforces rules: any score fits any box. It only adds up totals and the 35 upper bonus.</p>
+    <p class="small">Three buttons plus Undo mirrors the Seeed reTerminal E1001's three keys; Undo can be the long-press of Select if hardware has only three.</p>
+  </section>
+</aside>
+</main>
+<script>window.FONT_DATA=/*FONTS*/;</script>
+<script>
+{
+/*BUNDLE*/
+}
+</script>
+</body>
+</html>
