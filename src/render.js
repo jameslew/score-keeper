@@ -166,7 +166,8 @@ export function render(ctx, fonts, def, game, st, ui) {
   const isCounter = def.counters.includes(row);
   const current = isCounter ? st.counters[pk.p][pk.id] : st.scores[pk.p][pk.id];
   const PW = 640;
-  const PH = isCounter ? 200 : 316;
+  const pickOnly = !isCounter && row.keypad === false;
+  const PH = isCounter || pickOnly ? 200 : 316;
   const px = (W - PW) / 2;
   const py = Math.max(36, Math.floor((H - PH) / 2));
   box(px + 6, py + 6, PW, PH); // shadow
@@ -200,6 +201,16 @@ export function render(ctx, fonts, def, game, st, ui) {
     const bw = (PW - 32 - 8) / 2;
     button(px + 16, gy, bw, 64, '+1', `add ${row.per}`, {type: 'count', d: 1}, {prefer: true});
     button(px + 24 + bw, gy, bw, 64, '−1', 'remove one', {type: 'count', d: -1}, {disabled: !current});
+  } else if (pickOnly) {
+    // Common values only, one big row.
+    const opts = choicesFor(row);
+    const gy = py + 52;
+    const bw = Math.floor((PW - 32 - (opts.length - 1) * 8) / opts.length);
+    opts.forEach((o, i) => {
+      const small = o.value === 0 ? 'scratch' : row.choice.kind === 'multiples' ? `${o.value / row.choice.face}×${row.choice.face}` : '';
+      button(px + 16 + i * (bw + 8), gy, bw, 64, String(o.value), small, {type: 'choose', v: o.value}, {selected: o.value === current, prefer: o.value === current || (current === undefined && i === 1)});
+    });
+    if (current !== undefined) button(px + 16, ay, aw, 40, 'Clear box', '', {type: 'clear'});
   } else {
     // Keypad on the left.
     const kx = px + 16, ky = py + 48, kw = 64, kh = 46, kg = 8;

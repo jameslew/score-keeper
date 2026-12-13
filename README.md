@@ -36,7 +36,8 @@ node --test test/engine.test.js
 - **Behaves like paper.** The software never enforces game rules: any whole number 0-999 can go
   in any box, and any box can be filled in any order. It provides the slots and does the basic
   math (upper total, 35-point upper bonus, Yahtzee bonus x100, grand total). Common values are
-  offered as one-tap shortcuts; a keypad takes anything else.
+  offered as one-tap shortcuts; lower-section boxes also get a keypad for anything else.
+  Upper-section boxes (Ones-Sixes) show only the common values, by choice (`keypad: false`).
 - "X to play" is only a hint (the player with the fewest filled boxes).
 - Every entry is undoable; corrections are just new entries.
 

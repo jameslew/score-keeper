@@ -326,7 +326,8 @@ for (const el of document.querySelectorAll('[data-btn]')) {
 window.addEventListener('keydown', (ev) => {
   if (ev.target.closest?.('input,select,textarea')) return;
   const map = {ArrowRight: 'next', ArrowDown: 'next', ArrowLeft: 'prev', ArrowUp: 'prev', Enter: 'select', ' ': 'select', Backspace: 'undo', u: 'undo', U: 'undo', p: 'power', P: 'power'};
-  if (ui.picker && !ui.sleeping && /^[0-9]$/.test(ev.key)) {
+  const pickerRow = ui.picker && def.categories.find((c) => c.id === ui.picker.id);
+  if (pickerRow && pickerRow.keypad !== false && !ui.sleeping && /^[0-9]$/.test(ev.key)) {
     bumpIdle();
     doAction({type: 'key', k: ev.key});
     ui.focusIndex = 11; // OK key, so Enter commits

@@ -15,18 +15,20 @@ export const MAX_SCORE = 999;
 //   {kind:'multiples', face}   0, 1×face … 5×face   (upper section)
 //   {kind:'range', min, max}   any total in min..max (sum of dice)
 //   {kind:'fixed', value}      value or 0
+// `keypad: false` shows only the shortcuts (no free entry) in the picker. That is a
+// UI choice, not a rule: the engine still accepts any value.
 export const YAHTZEE = {
   id: 'yahtzee',
   name: 'Yahtzee',
   minPlayers: 1,
   maxPlayers: 4,
   categories: [
-    {id: 'ones', label: 'Ones', hint: 'sum of 1s', section: 'upper', choice: {kind: 'multiples', face: 1}},
-    {id: 'twos', label: 'Twos', hint: 'sum of 2s', section: 'upper', choice: {kind: 'multiples', face: 2}},
-    {id: 'threes', label: 'Threes', hint: 'sum of 3s', section: 'upper', choice: {kind: 'multiples', face: 3}},
-    {id: 'fours', label: 'Fours', hint: 'sum of 4s', section: 'upper', choice: {kind: 'multiples', face: 4}},
-    {id: 'fives', label: 'Fives', hint: 'sum of 5s', section: 'upper', choice: {kind: 'multiples', face: 5}},
-    {id: 'sixes', label: 'Sixes', hint: 'sum of 6s', section: 'upper', choice: {kind: 'multiples', face: 6}},
+    {id: 'ones', label: 'Ones', hint: 'sum of 1s', section: 'upper', choice: {kind: 'multiples', face: 1}, keypad: false},
+    {id: 'twos', label: 'Twos', hint: 'sum of 2s', section: 'upper', choice: {kind: 'multiples', face: 2}, keypad: false},
+    {id: 'threes', label: 'Threes', hint: 'sum of 3s', section: 'upper', choice: {kind: 'multiples', face: 3}, keypad: false},
+    {id: 'fours', label: 'Fours', hint: 'sum of 4s', section: 'upper', choice: {kind: 'multiples', face: 4}, keypad: false},
+    {id: 'fives', label: 'Fives', hint: 'sum of 5s', section: 'upper', choice: {kind: 'multiples', face: 5}, keypad: false},
+    {id: 'sixes', label: 'Sixes', hint: 'sum of 6s', section: 'upper', choice: {kind: 'multiples', face: 6}, keypad: false},
     {id: 'threeKind', label: '3 of a kind', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
     {id: 'fourKind', label: '4 of a kind', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
     {id: 'fullHouse', label: 'Full house', hint: '25', section: 'lower', choice: {kind: 'fixed', value: 25}},
