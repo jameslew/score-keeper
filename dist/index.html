@@ -1609,8 +1609,8 @@ function drawSheet(g, def, game, st, ui, out) {
       if (isCat || isCounter) {
         if (isCat) {
           const v = st.scores[p][id];
-          // A scratch is written as a plain 0, like on paper.
-          if (v !== undefined) text(v === 0 ? fonts.r16 : valueFont, String(v), cx, vmid(v === 0 ? fonts.r16 : valueFont, y, h), 'center');
+          // A scratch is a 0 in the same size as any other score.
+          if (v !== undefined) text(valueFont, String(v), cx, vmid(valueFont, y, h), 'center');
         } else if (row.boxes) {
           // Checkboxes, tapped directly (no dialog): each takes a quarter of the cell
           // as its touch target; the drawn box is as big as the row allows.
