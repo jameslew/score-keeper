@@ -42,8 +42,10 @@ node --test test/engine.test.js
 - Rummy: every hand is a custom number (negative allowed), with running totals. An optional
   target score (presets 100/250/500/1000 or any number) is shown and flagged when reached;
   play is never stopped.
-- Rummy hands are entered back to back: OK moves to the next player in the hand, with Back and
-  Skip. Tapping an older hand edits just that box.
+- Rummy hands are entered back to back: Next (or OK) saves and moves to the next player, Back
+  returns to the previous one, and the last player gets Done instead of Next. Next with nothing
+  typed leaves that box as it is. Tapping outside the dialog stops early and keeps what was
+  saved. Tapping an older hand edits just that box (with Cancel).
 - Every new game starts with a setup screen: one tap for "same players as last game", or pick
   1-4 players and edit names on an on-screen keyboard.
 - Long sheets page rather than scroll (each page is one e-ink refresh): swipe the sheet, tap the

@@ -262,6 +262,8 @@ function doAction(a) {
       break;
     }
     case 'seq': {
+      // Next / Done saves a typed number first; with nothing typed the box is left as it is.
+      if (a.dir > 0 && /\d/.test(ui.entry || '')) return doAction({type: 'choose', v: Number(ui.entry)});
       const next = pk.p + a.dir;
       if (next < 0) break;
       if (next >= game.players.length) closePicker(true);

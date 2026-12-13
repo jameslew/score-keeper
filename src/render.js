@@ -558,15 +558,15 @@ function drawPicker(g, def, game, st, ui, out) {
       });
     } else if (spec.signed) text(fonts.r14, 'Minus hand? Tap +/− any time.', rx, ky + 58);
     if (spec.seq) {
-      // Back-to-back entry: OK moves on to the next player in this hand.
-      text(fonts.r14, spec.seq.next ? `OK goes on to ${spec.seq.next}` : 'OK finishes this hand', rx, ky + 80);
+      // Back-to-back entry: Next saves and moves on; the last player gets Done instead.
+      text(fonts.r14, spec.seq.next ? `Next up: ${spec.seq.next}` : 'Last player in this hand', rx, ky + 80);
       const sw = Math.floor((rw - 8) / 2);
       button(g, out, rx, ky + 104, sw, 46, '◀ Back', '', {type: 'seq', dir: -1}, {disabled: !spec.seq.back});
-      button(g, out, rx + sw + 8, ky + 104, sw, 46, spec.seq.next ? 'Skip ▶' : 'Skip', '', {type: 'seq', dir: 1});
+      button(g, out, rx + sw + 8, ky + 104, sw, 46, spec.seq.next ? 'Next ▶' : 'Done', '', {type: 'seq', dir: 1}, {selected: !spec.seq.next});
     }
     if (spec.current !== undefined && !ui.picker.kind) button(g, out, rx, ay, aw, 40, 'Clear box', '', {type: 'clear'});
   }
-  button(g, out, px + PW - 16 - aw, ay, aw, 40, spec.seq ? 'Done' : 'Cancel', '', {type: 'cancel'});
+  if (!spec.seq) button(g, out, px + PW - 16 - aw, ay, aw, 40, 'Cancel', '', {type: 'cancel'});
   out.hits.push({...rect, action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'cancel'}});
   if (ui.showFocus && out.focusables.length)
     g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
