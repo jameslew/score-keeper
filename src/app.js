@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS = {
   fullEvery: PANEL.fullEvery, // 21 = never
   autoSleep: 60, // seconds, 0 = off
   fullOnWake: false,
+  fullOnClose: true, // full refresh when a dialog closes back to the sheet or menu
   zoom: 1,
 };
 const DEFAULT_PLAYERS = ['Jim', 'Player 2', 'Player 3', 'Player 4'];
@@ -120,6 +121,7 @@ function applyPanelSettings() {
   document.documentElement.style.setProperty('--pw', `${W * settings.zoom}px`);
 }
 
+let overlayWasOpen = false;
 function redraw({full = false} = {}) {
   let st = null;
   if (ui.screen === 'game' && game) {
@@ -146,6 +148,11 @@ function redraw({full = false} = {}) {
     layout = renderHome(fctx, fonts, recent, ui, describeDate);
   }
   if (ui.focusIndex < 0) ui.focusIndex = layout.preferred ?? 0;
+  // Closing a dialog leaves its ghost on the sheet: clean it with one full refresh.
+  // A dialog that stays open across steps (Rummy player-by-player) refreshes once, at the end.
+  const overlayOpen = !!(ui.picker || ui.keyboard);
+  if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
+  overlayWasOpen = overlayOpen;
   display.submit(frameCanvas, {full});
   save();
   showStats();
@@ -604,6 +611,11 @@ $('realistic').checked = settings.realistic;
 $('realistic').addEventListener('change', (e) => {
   settings.realistic = e.target.checked;
   applyPanelSettings();
+  save();
+});
+$('fullOnClose').checked = settings.fullOnClose;
+$('fullOnClose').addEventListener('change', (e) => {
+  settings.fullOnClose = e.target.checked;
   save();
 });
 $('fullOnWake').checked = settings.fullOnWake;

@@ -78,9 +78,10 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
     <label>Partial refresh time<input type="range" id="partialMs" min="150" max="2000" step="50"><span class="rv"><span>fast</span><span id="partialMsOut"></span><span>slow</span></span></label>
     <label>Full refresh time<input type="range" id="fullMs" min="800" max="6000" step="100"><span class="rv"><span>fast</span><span id="fullMsOut"></span><span>slow</span></span></label>
     <label>Auto full refresh (clears ghosting) after partials<input type="range" id="fullEvery" min="1" max="21" step="1"><span class="rv"><span>1</span><span id="fullEveryOut"></span><span>never</span></span></label>
+    <label class="row"><input type="checkbox" id="fullOnClose"> Full refresh when a dialog closes</label>
     <div class="btns"><button class="ctl" id="clean">Clean screen now</button><button class="ctl" id="defaults">7.5″ panel defaults</button></div>
     <label>Zoom<select id="zoom"><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label>
-    <p class="small">Defaults approximate a GDEY075T7 / Waveshare 7.5″ V2 panel (UC8179 controller): 0.7 s partial, 3.5 s full, full refresh every 5 partials. Set “never” to watch ghosting build up.</p>
+    <p class="small">Defaults approximate a GDEY075T7 / Waveshare 7.5″ V2 panel (UC8179 controller): 0.7 s partial, 3.5 s full, full refresh every 5 partials. Set “never” to watch ghosting build up. Closing a picker or keyboard back to the sheet or menu does its own full refresh (on by default), so the auto setting mostly matters for screen changes in between.</p>
   </section>
   <section>
     <h2>Power</h2>
