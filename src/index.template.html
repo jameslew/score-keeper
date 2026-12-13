@@ -47,6 +47,8 @@ button.ctl:focus-visible,input:focus-visible,select:focus-visible{outline:2px so
 .small{font-size:13px;color:var(--muted);margin:6px 0 0}
 kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:13px}dt{white-space:nowrap}dd{margin:0;color:var(--muted)}
+.device.keys-top{display:flex;flex-direction:column}
+.device.keys-top .buttons{order:-1;margin:0 0 14px}
 .device.portrait{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;align-items:start}
 .device.portrait .buttons{flex-direction:column;margin-top:0;align-self:center}
 .device.portrait .buttons span{display:none}
@@ -60,7 +62,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <main>
 <div class="wrap">
   <h1>Tabletop e-ink scorer</h1>
-  <p class="sub">Prototype 0.4 (Yahtzee and Rummy) on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
+  <p class="sub">Prototype 0.5 (Yahtzee and Rummy) on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
   <div class="device">
     <button class="hw power" data-btn="power" aria-label="Power / standby"></button>
     <span class="led" id="led" title="Power LED"></span>
@@ -72,6 +74,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
       <span style="width:18px"></span>
       <button class="hw" data-btn="undo" aria-label="Undo">↶ Undo</button>
     </div>
+    <div class="statusbar"><span id="keysNote"></span></div>
     <div class="statusbar"><span>Panel: <b id="mode">Idle</b> · <span id="powerState">Awake</span></span><span id="note"></span></div>
     <div class="statusbar"><span id="stats"></span></div>
   </div>
@@ -79,7 +82,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <aside>
   <section>
     <h2>Device</h2>
-    <label>Simulated device<select id="profile"><option value="e1003">reTerminal E1003 · 10.3″ portrait, 1404×1872</option><option value="e1001">reTerminal E1001 · 7.5″ landscape, 800×480</option></select></label>
+    <label>Simulated device<select id="profile"><option value="e1003flat">reTerminal E1003 10.3″ · flat, leg at far edge (180°)</option><option value="e1003stand">reTerminal E1003 10.3″ · standing on its leg</option><option value="e1003portrait">reTerminal E1003 10.3″ · portrait (wall mount)</option><option value="e1001">reTerminal E1001 7.5″ · landscape</option></select></label>
     <p class="small">The E1003 is simulated in black and white only (the real panel has 16 grays). Its refresh times are estimates: epaper-playground has no 10.3″ preset, and Seeed quotes about 3 s for a full refresh.</p>
   </section>
   <section>

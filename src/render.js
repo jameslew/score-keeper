@@ -88,7 +88,7 @@ function sleepBadge(g, ui) {
 
 function footer(g, ui) {
   const footY = H - FOOT_H;
-  if (ui.message) g.text(g.fonts.r16, g.fit(g.fonts.r16, ui.message, 520), 10, g.vmid(g.fonts.r16, footY, FOOT_H));
+  if (ui.message) g.text(g.fonts.r16, g.fit(g.fonts.r16, ui.message, W - 300), 10, g.vmid(g.fonts.r16, footY, FOOT_H));
   return footY;
 }
 
@@ -251,7 +251,15 @@ export function render(ctx, fonts, def, game, st, ui) {
     text(fonts.b16, 'New game', r.x + r.w / 2, vmid(fonts.b16, r.y, r.h), 'center');
     out.hits.push(r);
     foot.push(r);
-  } else text(fonts.r14, ui.hint || '', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
+  } else {
+    // On-screen Undo: touch devices (the E1003) have no Undo key.
+    const r = {x: W - 98, y: footY + 3, w: 90, h: FOOT_H - 6, action: {type: 'undo'}};
+    g.frame(r.x, r.y, r.w, r.h, 2);
+    text(fonts.b16, 'Undo', r.x + r.w / 2, vmid(fonts.b16, r.y, r.h), 'center');
+    out.hits.push(r);
+    foot.push(r);
+    text(fonts.r14, ui.hint || '', W - 108, vmid(fonts.r14, footY, FOOT_H), 'right');
+  }
 
   if (ui.picker) return drawPicker(g, def, game, st, ui, out);
   // Button navigation walks one player's column, then extras, then "◀ home".

@@ -47,6 +47,8 @@ button.ctl:focus-visible,input:focus-visible,select:focus-visible{outline:2px so
 .small{font-size:13px;color:var(--muted);margin:6px 0 0}
 kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:13px}dt{white-space:nowrap}dd{margin:0;color:var(--muted)}
+.device.keys-top{display:flex;flex-direction:column}
+.device.keys-top .buttons{order:-1;margin:0 0 14px}
 .device.portrait{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;align-items:start}
 .device.portrait .buttons{flex-direction:column;margin-top:0;align-self:center}
 .device.portrait .buttons span{display:none}
@@ -60,7 +62,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <main>
 <div class="wrap">
   <h1>Tabletop e-ink scorer</h1>
-  <p class="sub">Prototype 0.4 (Yahtzee and Rummy) on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
+  <p class="sub">Prototype 0.5 (Yahtzee and Rummy) on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
   <div class="device">
     <button class="hw power" data-btn="power" aria-label="Power / standby"></button>
     <span class="led" id="led" title="Power LED"></span>
@@ -72,6 +74,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
       <span style="width:18px"></span>
       <button class="hw" data-btn="undo" aria-label="Undo">↶ Undo</button>
     </div>
+    <div class="statusbar"><span id="keysNote"></span></div>
     <div class="statusbar"><span>Panel: <b id="mode">Idle</b> · <span id="powerState">Awake</span></span><span id="note"></span></div>
     <div class="statusbar"><span id="stats"></span></div>
   </div>
@@ -79,7 +82,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <aside>
   <section>
     <h2>Device</h2>
-    <label>Simulated device<select id="profile"><option value="e1003">reTerminal E1003 · 10.3″ portrait, 1404×1872</option><option value="e1001">reTerminal E1001 · 7.5″ landscape, 800×480</option></select></label>
+    <label>Simulated device<select id="profile"><option value="e1003flat">reTerminal E1003 10.3″ · flat, leg at far edge (180°)</option><option value="e1003stand">reTerminal E1003 10.3″ · standing on its leg</option><option value="e1003portrait">reTerminal E1003 10.3″ · portrait (wall mount)</option><option value="e1001">reTerminal E1001 7.5″ · landscape</option></select></label>
     <p class="small">The E1003 is simulated in black and white only (the real panel has 16 grays). Its refresh times are estimates: epaper-playground has no 10.3″ preset, and Seeed quotes about 3 s for a full refresh.</p>
   </section>
   <section>
@@ -1100,20 +1103,45 @@ function deriveRounds(def, game) {
 // Timings: the E1001 values are epaper-playground's 7.5" preset (GDEY075T7).
 // epaper-playground has no preset near 10.3", so the E1003 values are estimates from
 // Seeed's ~3 s full-refresh figure; the partial time is a guess. Measure on hardware.
+// The E1003 stands landscape on a fixed leg (middle of one long edge, keys ↻ ← → on
+// the opposite edge). Lying flat with the leg at the far edge tilts it toward you but
+// turns it 180°: firmware rotates the image and touch, and the keys end up nearest you.
+const E1003 = {
+  scale: 2,
+  ppi: 227,
+  panel: {partialMs: 500, fullMs: 3000, fullEvery: 5},
+  hiFonts: {r12: 'terminus-24', r14: 'terminus-28', r16: 'terminus-32', b16: 'terminus-32-bold'},
+  keys: 'e1003', // ↻ ← → plus on-screen Undo
+};
+const E1003_LANDSCAPE = {...E1003, W: 936, H: 702, sheetRowH: 36, roundRowH: 30};
 const PROFILES = {
-  e1003: {
-    id: 'e1003',
-    name: 'reTerminal E1003 · 10.3″ portrait',
-    short: '10.3″ 1404×1872',
+  e1003flat: {
+    ...E1003_LANDSCAPE,
+    id: 'e1003flat',
+    name: 'reTerminal E1003 · 10.3″ flat on the table (leg at far edge, 180°)',
+    short: '10.3″ 1872×1404, lying flat',
+    rotation: 180,
+    keysAt: 'near',
+  },
+  e1003stand: {
+    ...E1003_LANDSCAPE,
+    id: 'e1003stand',
+    name: 'reTerminal E1003 · 10.3″ standing on its leg (0°)',
+    short: '10.3″ 1872×1404, standing',
+    rotation: 0,
+    keysAt: 'top',
+  },
+  e1003portrait: {
+    ...E1003,
+    id: 'e1003portrait',
+    name: 'reTerminal E1003 · 10.3″ portrait (wall mount, 90°)',
+    short: '10.3″ 1404×1872, portrait',
     W: 702,
     H: 936,
-    scale: 2,
-    ppi: 227,
-    panel: {partialMs: 500, fullMs: 3000, fullEvery: 5},
     sheetRowH: 52,
     roundRowH: 32,
-    // Logical font -> double-size native font (drawn at panel resolution).
-    hiFonts: {r12: 'terminus-24', r14: 'terminus-28', r16: 'terminus-32', b16: 'terminus-32-bold'},
+    rotation: 90,
+    keysAt: 'side',
   },
   e1001: {
     id: 'e1001',
@@ -1127,9 +1155,12 @@ const PROFILES = {
     sheetRowH: 22,
     roundRowH: 24,
     hiFonts: {},
+    rotation: 0,
+    keysAt: 'near',
+    keys: 'generic',
   },
 };
-const DEFAULT_PROFILE = 'e1003';
+const DEFAULT_PROFILE = 'e1003flat';
 
 // ---- src/render.js ----
 // Screen renderer: draws one 800x480 1-bit frame (home screen, or a score sheet plus
@@ -1221,7 +1252,7 @@ function sleepBadge(g, ui) {
 
 function footer(g, ui) {
   const footY = H - FOOT_H;
-  if (ui.message) g.text(g.fonts.r16, g.fit(g.fonts.r16, ui.message, 520), 10, g.vmid(g.fonts.r16, footY, FOOT_H));
+  if (ui.message) g.text(g.fonts.r16, g.fit(g.fonts.r16, ui.message, W - 300), 10, g.vmid(g.fonts.r16, footY, FOOT_H));
   return footY;
 }
 
@@ -1384,7 +1415,15 @@ function render(ctx, fonts, def, game, st, ui) {
     text(fonts.b16, 'New game', r.x + r.w / 2, vmid(fonts.b16, r.y, r.h), 'center');
     out.hits.push(r);
     foot.push(r);
-  } else text(fonts.r14, ui.hint || '', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
+  } else {
+    // On-screen Undo: touch devices (the E1003) have no Undo key.
+    const r = {x: W - 98, y: footY + 3, w: 90, h: FOOT_H - 6, action: {type: 'undo'}};
+    g.frame(r.x, r.y, r.w, r.h, 2);
+    text(fonts.b16, 'Undo', r.x + r.w / 2, vmid(fonts.b16, r.y, r.h), 'center');
+    out.hits.push(r);
+    foot.push(r);
+    text(fonts.r14, ui.hint || '', W - 108, vmid(fonts.r14, footY, FOOT_H), 'right');
+  }
 
   if (ui.picker) return drawPicker(g, def, game, st, ui, out);
   // Button navigation walks one player's column, then extras, then "◀ home".
@@ -1831,7 +1870,16 @@ function setupDisplay() {
     },
   });
   window.__display = display; // for tests
-  document.querySelector('.device').classList.toggle('portrait', H > W);
+  const dev = document.querySelector('.device');
+  dev.classList.toggle('portrait', profile.keysAt === 'side');
+  dev.classList.toggle('keys-top', profile.keysAt === 'top');
+  // Keys: the E1003 has ↻ ← → (no Undo key: Undo is on screen, or hold ↻).
+  const e1003 = profile.keys === 'e1003';
+  document.querySelector('[data-btn=select]').textContent = e1003 ? '↻' : 'Select';
+  document.querySelector('[data-btn=undo]').hidden = e1003;
+  $('keysNote').textContent = e1003
+    ? (profile.keysAt === 'near' ? 'Keys ↻ ← → are on the edge nearest you when it lies flat; firmware swaps ← and → for the 180° flip. ' : '') + '↻ acts as Select (hold: undo).'
+    : '';
   $('deviceName').textContent = profile.short;
 }
 
@@ -2009,6 +2057,8 @@ function doAction(a) {
       ui.focusIndex = 0;
       break;
     }
+    case 'undo':
+      return doUndo();
     case 'newGame':
       return openSetup(game.gameId);
     case 'setupSame':

@@ -129,7 +129,16 @@ function setupDisplay() {
     },
   });
   window.__display = display; // for tests
-  document.querySelector('.device').classList.toggle('portrait', H > W);
+  const dev = document.querySelector('.device');
+  dev.classList.toggle('portrait', profile.keysAt === 'side');
+  dev.classList.toggle('keys-top', profile.keysAt === 'top');
+  // Keys: the E1003 has ↻ ← → (no Undo key: Undo is on screen, or hold ↻).
+  const e1003 = profile.keys === 'e1003';
+  document.querySelector('[data-btn=select]').textContent = e1003 ? '↻' : 'Select';
+  document.querySelector('[data-btn=undo]').hidden = e1003;
+  $('keysNote').textContent = e1003
+    ? (profile.keysAt === 'near' ? 'Keys ↻ ← → are on the edge nearest you when it lies flat; firmware swaps ← and → for the 180° flip. ' : '') + '↻ acts as Select (hold: undo).'
+    : '';
   $('deviceName').textContent = profile.short;
 }
 
@@ -307,6 +316,8 @@ function doAction(a) {
       ui.focusIndex = 0;
       break;
     }
+    case 'undo':
+      return doUndo();
     case 'newGame':
       return openSetup(game.gameId);
     case 'setupSame':

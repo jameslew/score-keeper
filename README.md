@@ -4,7 +4,7 @@ An always-on, paper-like score sheet for tabletop games, aimed at a 7.5" 800x480
 monochrome e-ink device built on an ESP32-S3 (for example the Seeed reTerminal E1001).
 No login, no apps: the current game is always on screen.
 
-**Status:** prototype 0.4: Yahtzee and Rummy, on a 10.3" portrait (reTerminal E1003, default) or 7.5" landscape (E1001) device profile, with a home menu, running in the browser with a simulated e-ink panel.
+**Status:** prototype 0.5: Yahtzee and Rummy, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
 
 ## Try it
 
@@ -25,7 +25,7 @@ node --test test/engine.test.js
 | Path | What it is | Ports to ESP32? |
 | --- | --- | --- |
 | `src/engine.js` | Pure scoring engine. Game = data definition; game in progress = player list + event log; state is derived by replaying the log (undo = drop last event). | Yes: the logic and data shapes. |
-| `src/profiles.js` | Device profiles: logical size, panel scale, double-size fonts, refresh timings (E1003 timings are estimates). | Yes |
+| `src/profiles.js` | Device profiles: logical size, panel scale, rotation, key placement, double-size fonts, refresh timings (E1003 timings are estimates). | Yes |
 | `src/render.js` | Draws one 800x480 1-bit frame with bitmap fonts; returns touch hit regions and the button focus order. | Layout maths and fonts carry over (Terminus BDF → u8g2). |
 | `src/app.js` | Browser shell: input, standby, localStorage, drives the panel simulation. | No (becomes the firmware main loop). |
 | `vendor/epaper-playground/` | MIT-licensed e-paper simulator by Balazs Bajorics, unmodified (see `THIRD_PARTY_NOTICES.md`). Partial/full refresh, ghosting, texture, 7.5" preset. | No |
