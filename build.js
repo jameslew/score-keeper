@@ -15,6 +15,7 @@ const modules = [
   'vendor/epaper-playground/src/display.js',
   'vendor/epaper-playground/src/presets.js',
   'src/engine.js',
+  'src/profiles.js',
   'src/render.js',
   'src/app.js',
 ];
@@ -51,7 +52,7 @@ function trimBdf(text) {
   }
   return out.join('\n');
 }
-const fontIds = ['terminus-12', 'terminus-14', 'terminus-16', 'terminus-16-bold', 'terminus-20-bold', 'terminus-24-bold'];
+const fontIds = ['terminus-12', 'terminus-14', 'terminus-16', 'terminus-16-bold', 'terminus-20-bold', 'terminus-24-bold', 'terminus-24', 'terminus-28', 'terminus-32', 'terminus-32-bold'];
 const fonts = Object.fromEntries(fontIds.map((id) => [id, trimBdf(read(`vendor/epaper-playground/fonts/${id}.bdf`))]));
 
 const html = read('src/index.template.html')

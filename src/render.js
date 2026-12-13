@@ -4,9 +4,17 @@
 // changes state. This is the layer that would be rewritten in C for the ESP32.
 import {drawText, measureText} from '../vendor/epaper-playground/src/bdf.js';
 import {GAMES, choicesFor, thresholdProgress} from './engine.js';
+import {PROFILES} from './profiles.js';
 
-export const W = 800;
-export const H = 480;
+// Logical screen size and device profile; see profiles.js. setProfile() switches both.
+export let W = 800;
+export let H = 480;
+let P = PROFILES.e1001;
+export function setProfile(profile) {
+  P = profile;
+  W = profile.W;
+  H = profile.H;
+}
 const HEAD_H = 30;
 const NAMES_H = 30;
 const TOTAL_H = 28;
@@ -20,18 +28,27 @@ function painter(ctx, fonts) {
     box(x, y, t, h);
     box(x + w - t, y, t, h);
   };
+  // On a 2x profile, fonts that have a native double-size version (font.hi) are drawn
+  // at panel resolution; the rest are pixel-doubled by the context transform.
+  const hi = (font) => (P.scale === 2 && font.hi ? font.hi : null);
+  const measure = (font, s) => (hi(font) ? measureText(font.hi, s) / 2 : measureText(font, s));
   const text = (font, s, x, y, align = 'left', white = false) => {
-    const w = measureText(font, s);
+    const w = measure(font, s);
     const dx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
     if (white) ctx.fillStyle = '#fff';
-    drawText(ctx, font, s, Math.round(dx), Math.round(y));
+    if (hi(font)) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      drawText(ctx, font.hi, s, Math.round(dx * 2), Math.round(y * 2));
+      ctx.restore();
+    } else drawText(ctx, font, s, Math.round(dx), Math.round(y));
     if (white) ctx.fillStyle = '#000';
     return w;
   };
   const vmid = (font, y, h) => y + Math.floor((h - font.height) / 2);
   const fit = (font, s, max) => {
-    if (measureText(font, s) <= max) return s;
-    while (s.length > 1 && measureText(font, s + '…') > max) s = s.slice(0, -1);
+    if (measure(font, s) <= max) return s;
+    while (s.length > 1 && measure(font, s + '…') > max) s = s.slice(0, -1);
     return s + '…';
   };
   const dotted = (y) => {
@@ -57,6 +74,7 @@ function painter(ctx, fonts) {
 }
 
 function clear(ctx) {
+  ctx.setTransform(P.scale, 0, 0, P.scale, 0, 0);
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#000';
@@ -106,9 +124,15 @@ export function renderHome(ctx, fonts, recent, ui, describeDate) {
   text(fonts.b20, recent ? 'Or start a new game' : 'Start a new game', 16, y);
   y += 32;
   const games = Object.values(GAMES);
-  const bw = Math.floor((W - 32 - (games.length - 1) * 16) / games.length);
-  games.forEach((d, i) => homeButton(g, out, 16 + i * (bw + 16), y, bw, 64, d.name, {type: 'start', id: d.id}, {prefer: !recent && i === 0}));
-  y += 64 + 10;
+  if (H > W) {
+    // Portrait: one big button per game, stacked.
+    games.forEach((d, i) => homeButton(g, out, 16, y + i * 96, W - 32, 84, d.name, {type: 'start', id: d.id}, {prefer: !recent && i === 0}));
+    y += games.length * 96 + 4;
+  } else {
+    const bw = Math.floor((W - 32 - (games.length - 1) * 16) / games.length);
+    games.forEach((d, i) => homeButton(g, out, 16 + i * (bw + 16), y, bw, 64, d.name, {type: 'start', id: d.id}, {prefer: !recent && i === 0}));
+    y += 64 + 10;
+  }
   if (recent) text(fonts.r14, 'Starting a new game replaces the one above; Undo right after brings it back.', 16, y);
   const footY = footer(g, ui);
   text(fonts.r14, 'In a game, tap ◀ and its name at the top to come back here', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
@@ -173,12 +197,12 @@ function drawKeyboard(g, setup, ui, out) {
   out.hits = [];
   out.focusables = [];
   const {fonts, text, vmid, frame} = g;
-  const rect = g.dialog(720, 320);
+  const rect = g.dialog(Math.min(720, W - 12), 320);
   const {x: px, y: py, w: PW} = rect;
   text(fonts.b20, `Player ${ui.keyboard.i + 1} name`, px + 16, py + 12);
   frame(px + 16, py + 42, PW - 32, 44, 2);
   text(fonts.b24, `${ui.keyboard.text}_`, px + 28, vmid(fonts.b24, py + 42, 44));
-  const kw = 60, kh = 44, gap = 6;
+  const gap = 6, kh = 44, kw = Math.min(60, Math.floor((PW - 32 - 9 * gap) / 10));
   KB_ROWS.forEach((row, ri) => {
     const rowW = row.length * kw + (row.length - 1) * gap + (ri === 2 ? gap + 96 : 0);
     const x0 = px + (PW - rowW) / 2;
@@ -273,8 +297,10 @@ function playerHeader(g, game, st, labelW, colW, marked) {
 // ---- Yahtzee-style fixed sheet ----
 function drawSheet(g, def, game, st, ui, out) {
   const {fonts, box, text, vmid} = g;
-  const LABEL_W = 236;
-  const ROW_H = 22;
+  const LABEL_W = Math.round(W * 0.295);
+  const rows = def.sheet.length;
+  const ROW_H = Math.min(P.sheetRowH, Math.floor((H - HEAD_H - NAMES_H - 1 - TOTAL_H - FOOT_H) / (rows - 1)));
+  const big = ROW_H >= 36; // roomy portrait rows get larger values and hints
   const n = game.players.length;
   const colW = Math.floor((W - LABEL_W) / n);
   const colX = (p) => LABEL_W + p * colW;
@@ -290,10 +316,17 @@ function drawSheet(g, def, game, st, ui, out) {
     const isCounter = def.counters.includes(row);
     const isTotal = id === def.totalId;
     const h = isTotal ? TOTAL_H : ROW_H;
-    const valueFont = isTotal ? fonts.b20 : fonts.b16;
+    const valueFont = isTotal || big ? fonts.b20 : fonts.b16;
     const labelFont = isTotal ? fonts.b20 : isCat || isCounter ? fonts.r16 : fonts.b16;
-    text(labelFont, row.label, 10, vmid(labelFont, y, h));
-    if (row.hint) text(fonts.r12, row.hint, LABEL_W - 8, vmid(fonts.r12, y, h) + 1, 'right');
+    const hintFont = big ? fonts.r14 : fonts.r12;
+    if (big && row.hint && !isTotal) {
+      // Two lines: label, hint underneath.
+      text(labelFont, row.label, 10, y + Math.floor(h / 2) - labelFont.height);
+      text(hintFont, row.hint, 10, y + Math.floor(h / 2) + 2);
+    } else {
+      text(labelFont, row.label, 10, vmid(labelFont, y, h));
+      if (row.hint) text(hintFont, row.hint, LABEL_W - 8, vmid(hintFont, y, h) + 1, 'right');
+    }
     for (let p = 0; p < n; p++) {
       const x = colX(p);
       const cx = x + colW / 2;
@@ -301,7 +334,7 @@ function drawSheet(g, def, game, st, ui, out) {
         if (isCat) {
           const v = st.scores[p][id];
           // A scratch is written as a plain 0, like on paper.
-          if (v !== undefined) text(v === 0 ? fonts.r16 : valueFont, String(v), cx, vmid(valueFont, y, h), 'center');
+          if (v !== undefined) text(v === 0 ? fonts.r16 : valueFont, String(v), cx, vmid(v === 0 ? fonts.r16 : valueFont, y, h), 'center');
         } else {
           const count = st.counters[p][id];
           if (count) text(valueFont, `${count}× = ${count * row.per}`, cx, vmid(valueFont, y, h), 'center');
@@ -314,7 +347,7 @@ function drawSheet(g, def, game, st, ui, out) {
         if (row.threshold) {
           const prog = thresholdProgress(def, st.scores[p], id);
           if (prog.reached) text(valueFont, String(v), cx, vmid(valueFont, y, h), 'center');
-          else text(fonts.r12, `need ${prog.need}`, cx, vmid(fonts.r12, y, h), 'center');
+          else text(hintFont, `need ${prog.need}`, cx, vmid(hintFont, y, h), 'center');
         } else text(valueFont, String(v), cx, vmid(valueFont, y, h), 'center');
       }
     }
@@ -331,11 +364,10 @@ function drawSheet(g, def, game, st, ui, out) {
 // The window follows the newest hand. With more rows than fit, an "▲ earlier" row (and
 // "▼ later" when paged back) takes one row each. Swiping the table pages too. Paging,
 // not smooth scrolling: each page is one e-ink refresh.
-const ROUND_ROW_H = 24;
 export function roundsWindow(st, page) {
   const top = HEAD_H + NAMES_H + 1;
   const bottom = H - FOOT_H - TOTAL_H;
-  const cap = Math.floor((bottom - top) / ROUND_ROW_H);
+  const cap = Math.floor((bottom - top) / P.roundRowH);
   const total = st.rounds + 1; // filled rows plus the next new hand
   if (total <= cap) return {start: 0, count: total, up: false, down: false, cap, total};
   const maxStart = total - (cap - 1);
@@ -350,6 +382,7 @@ export function roundsWindow(st, page) {
 function drawRounds(g, def, game, st, ui, out) {
   const {fonts, box, text, vmid} = g;
   const LABEL_W = 110;
+  const ROUND_ROW_H = P.roundRowH;
   const n = game.players.length;
   const colW = Math.floor((W - LABEL_W) / n);
   const colX = (p) => LABEL_W + p * colW;

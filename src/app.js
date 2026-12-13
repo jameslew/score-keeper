@@ -2,23 +2,21 @@
 // standby, persistence, and drives the simulated e-paper panel. On the real device this
 // is the firmware main loop; the engine and renderer are what carry over.
 import {createEpaperDisplay} from '../vendor/epaper-playground/src/display.js';
-import {preset} from '../vendor/epaper-playground/src/presets.js';
 import {parseBdf} from '../vendor/epaper-playground/src/bdf.js';
 import {GAMES, newGame, apply, undo, deriveState} from './engine.js';
-import {render, renderHome, renderSetup, roundsWindow, W, H} from './render.js';
+import {render, renderHome, renderSetup, roundsWindow, setProfile, W, H} from './render.js';
+import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
 
 const STORE = 'einkScorer.v2';
 const OLD_STORE = 'einkScorer.yahtzee.v1';
-const PANEL = preset('7.5');
 const DEFAULT_SETTINGS = {
+  profile: DEFAULT_PROFILE,
   realistic: true,
-  partialMs: PANEL.partialMs,
-  fullMs: PANEL.fullMs,
-  fullEvery: PANEL.fullEvery, // 21 = never
+  ...PROFILES[DEFAULT_PROFILE].panel, // partialMs, fullMs, fullEvery (21 = never)
   autoSleep: 60, // seconds, 0 = off
   fullOnWake: false,
   fullOnClose: true, // full refresh when a dialog closes back to the sheet or menu
-  zoom: 1,
+  zoom: 0, // 0 = fit the window
 };
 const DEFAULT_PLAYERS = ['Jim', 'Player 2', 'Player 3', 'Player 4'];
 const $ = (id) => document.getElementById(id);
@@ -26,6 +24,9 @@ const $ = (id) => document.getElementById(id);
 // ---- Fonts ----
 const FONT_IDS = {r12: 'terminus-12', r14: 'terminus-14', r16: 'terminus-16', b16: 'terminus-16-bold', b20: 'terminus-20-bold', b24: 'terminus-24-bold'};
 const fonts = Object.fromEntries(Object.entries(FONT_IDS).map(([k, id]) => [k, parseBdf(window.FONT_DATA[id])]));
+// Double-size versions for 2x panels (used by the renderer only on such profiles).
+const HI_IDS = {r12: 'terminus-24', r14: 'terminus-28', r16: 'terminus-32', b16: 'terminus-32-bold'};
+for (const [k, id] of Object.entries(HI_IDS)) fonts[k].hi = parseBdf(window.FONT_DATA[id]);
 
 // ---- Persistent state ----
 // One current game (any type) plus the previous one, so Undo right after starting a
@@ -53,6 +54,12 @@ const saved = load();
 let game = valid(saved?.game) ? saved.game : null;
 let prevGame = valid(saved?.prevGame) ? saved.prevGame : null;
 const settings = {...DEFAULT_SETTINGS, ...saved?.settings};
+if (!PROFILES[settings.profile] || !saved?.settings?.profile) {
+  // Saves from before device profiles: move to the default device and its timings.
+  Object.assign(settings, {profile: DEFAULT_PROFILE, ...PROFILES[DEFAULT_PROFILE].panel, zoom: 0});
+}
+let profile = PROFILES[settings.profile];
+setProfile(profile);
 const defOf = (g) => GAMES[g.gameId];
 function save() {
   try {
@@ -90,36 +97,58 @@ let layout = {hits: [], focusables: []};
 // ---- Display ----
 const canvas = $('panel');
 const frameCanvas = document.createElement('canvas');
-frameCanvas.width = W;
-frameCanvas.height = H;
 const fctx = frameCanvas.getContext('2d', {willReadFrequently: true});
 const stats = {partial: 0, full: 0, mode: 'idle', busyMs: 0, since: 0};
-const display = createEpaperDisplay(canvas, {
-  ...PANEL,
-  scale: 2,
-  enabled: settings.realistic,
-  onState: (s) => {
-    if (s.mode !== stats.mode) {
-      const now = performance.now();
-      if (stats.mode !== 'idle') stats.busyMs += now - stats.since;
-      if (s.mode === 'partial') stats.partial++;
-      if (s.mode === 'full') stats.full++;
-      stats.mode = s.mode;
-      stats.since = now;
-      showStats();
-    }
-  },
-});
-window.__display = display; // for tests
+let display = null;
+// (Re)build the simulated panel for the current device profile.
+function setupDisplay() {
+  display?.dispose();
+  setProfile(profile);
+  frameCanvas.width = W * profile.scale;
+  frameCanvas.height = H * profile.scale;
+  Object.assign(stats, {partial: 0, full: 0, mode: 'idle', busyMs: 0});
+  display = createEpaperDisplay(canvas, {
+    width: W * profile.scale,
+    height: H * profile.scale,
+    partialMs: settings.partialMs,
+    fullMs: settings.fullMs,
+    fullEvery: settings.fullEvery,
+    // Large panels skip the 2x grain backing: it would be 10M pixels per frame.
+    scale: profile.scale === 2 ? 1 : 2,
+    enabled: settings.realistic,
+    onState: (s) => {
+      if (s.mode !== stats.mode) {
+        const now = performance.now();
+        if (stats.mode !== 'idle') stats.busyMs += now - stats.since;
+        if (s.mode === 'partial') stats.partial++;
+        if (s.mode === 'full') stats.full++;
+        stats.mode = s.mode;
+        stats.since = now;
+        showStats();
+      }
+    },
+  });
+  window.__display = display; // for tests
+  document.querySelector('.device').classList.toggle('portrait', H > W);
+  $('deviceName').textContent = profile.short;
+}
 
+// CSS size of the panel: "fit" sizes it to the window height (never below 60% or above
+// 125% of one logical pixel per CSS pixel); a fixed zoom is logical pixels x zoom.
+function panelCssWidth() {
+  const reserve = H > W ? 150 : 260;
+  const fit = Math.max(0.6, Math.min(1.25, (window.innerHeight - reserve) / H));
+  return W * (settings.zoom || fit);
+}
 function applyPanelSettings() {
   const p = display.panel;
   p.partialMs = settings.partialMs;
   p.fullMs = settings.fullMs;
   p.fullEvery = settings.fullEvery >= 21 ? Infinity : settings.fullEvery;
   display.setEnabled(settings.realistic);
-  document.documentElement.style.setProperty('--pw', `${W * settings.zoom}px`);
+  document.documentElement.style.setProperty('--pw', `${Math.round(panelCssWidth())}px`);
 }
+window.addEventListener('resize', () => !settings.zoom && applyPanelSettings());
 
 let overlayWasOpen = false;
 function redraw({full = false} = {}) {
@@ -637,7 +666,7 @@ $('zoom').addEventListener('change', (e) => {
 });
 $('clean').addEventListener('click', () => display.refresh());
 $('defaults').addEventListener('click', () => {
-  Object.assign(settings, {partialMs: PANEL.partialMs, fullMs: PANEL.fullMs, fullEvery: PANEL.fullEvery, realistic: true});
+  Object.assign(settings, {...profile.panel, realistic: true});
   for (const k of ['partialMs', 'fullMs', 'fullEvery']) {
     $(k).value = settings[k];
     $(k).dispatchEvent(new Event('input'));
@@ -703,6 +732,24 @@ $('newGame').addEventListener('click', (ev) => {
 });
 $('home').addEventListener('click', () => doAction({type: 'home'}));
 
+$('profile').value = settings.profile;
+$('profile').addEventListener('change', (e) => {
+  settings.profile = e.target.value;
+  profile = PROFILES[settings.profile];
+  Object.assign(settings, profile.panel);
+  for (const k of ['partialMs', 'fullMs', 'fullEvery']) {
+    $(k).value = settings[k];
+    $(`${k}Out`).textContent = k === 'partialMs' ? `${settings[k]} ms` : k === 'fullMs' ? `${(settings[k] / 1000).toFixed(1)} s` : `every ${settings[k]}`;
+  }
+  ui.picker = null;
+  ui.keyboard = null;
+  ui.page = null;
+  setupDisplay();
+  applyPanelSettings();
+  redraw({full: true});
+});
+
+setupDisplay();
 applyPanelSettings();
 setPowerUi();
 redraw({full: true});
