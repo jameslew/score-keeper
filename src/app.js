@@ -5,9 +5,10 @@ import {createEpaperDisplay} from '../vendor/epaper-playground/src/display.js';
 import {preset} from '../vendor/epaper-playground/src/presets.js';
 import {parseBdf} from '../vendor/epaper-playground/src/bdf.js';
 import {GAMES, newGame, apply, undo, deriveState} from './engine.js';
-import {render, W, H} from './render.js';
+import {render, renderHome, roundsWindow, W, H} from './render.js';
 
-const STORE = 'einkScorer.yahtzee.v1';
+const STORE = 'einkScorer.v2';
+const OLD_STORE = 'einkScorer.yahtzee.v1';
 const PANEL = preset('7.5');
 const DEFAULT_SETTINGS = {
   realistic: true,
@@ -18,7 +19,7 @@ const DEFAULT_SETTINGS = {
   fullOnWake: false,
   zoom: 1,
 };
-const def = GAMES.yahtzee;
+const DEFAULT_PLAYERS = ['Jim', 'Player 2', 'Player 3', 'Player 4'];
 const $ = (id) => document.getElementById(id);
 
 // ---- Fonts ----
@@ -26,39 +27,60 @@ const FONT_IDS = {r12: 'terminus-12', r14: 'terminus-14', r16: 'terminus-16', b1
 const fonts = Object.fromEntries(Object.entries(FONT_IDS).map(([k, id]) => [k, parseBdf(window.FONT_DATA[id])]));
 
 // ---- Persistent state ----
+// One current game (any type) plus the previous one, so Undo right after starting a
+// new game brings the old one back. Games carry startedAt/updatedAt (ms) for the menu.
+const valid = (g) => {
+  try {
+    const def = GAMES[g?.gameId];
+    let x = newGame(def, g.players);
+    for (const e of g.events) x = apply(def, x, e);
+    return true;
+  } catch {
+    return false;
+  }
+};
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE));
-    if (s?.v === 1 && s.game?.gameId === def.id) return s;
+    if (s?.v === 2) return s;
+    const old = JSON.parse(localStorage.getItem(OLD_STORE)); // prototype 0.1 data
+    if (old?.v === 1) return {v: 2, game: old.game, prevGame: old.prevGame, settings: old.settings};
   } catch {}
   return null;
 }
 const saved = load();
-let game = saved?.game ?? newGame(def, ['Jim', 'Player 2', 'Player 3', 'Player 4']);
-let prevGame = saved?.prevGame ?? null;
+let game = valid(saved?.game) ? saved.game : null;
+let prevGame = valid(saved?.prevGame) ? saved.prevGame : null;
 const settings = {...DEFAULT_SETTINGS, ...saved?.settings};
+const defOf = (g) => GAMES[g.gameId];
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({v: 1, game, prevGame, settings}));
+    localStorage.setItem(STORE, JSON.stringify({v: 2, game, prevGame, settings}));
   } catch {}
 }
-// Validate a restored log by replaying it; drop it if it no longer applies.
-try {
-  let g = newGame(def, game.players);
-  for (const e of game.events) g = apply(def, g, e);
-} catch {
-  game = newGame(def, game.players);
+function fresh(id, players) {
+  const now = Date.now();
+  return {...newGame(GAMES[id], players.slice(0, GAMES[id].maxPlayers)), startedAt: now, updatedAt: now};
+}
+function describeDate(ms) {
+  if (!ms) return 'Date unknown';
+  const d = new Date(ms);
+  const day = d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
+  const time = d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
+  return `${day}, ${time}`;
 }
 
 // ---- UI state ----
 const ui = {
+  screen: 'home', // a power-up shows the menu with Resume ready; wake from sleep does not
   picker: null,
+  page: null, // rounds games: first visible row, null = follow the newest
   focusCol: 0,
-  focusIndex: 0,
+  focusIndex: -1,
   showFocus: false,
   sleeping: false,
   waking: false,
-  message: saved ? 'Game restored from storage.' : 'New game. Tap a box to enter a score.',
+  message: game ? 'Welcome back.' : '',
   hint: '',
   entry: '', // digits typed on the picker keypad
 };
@@ -99,69 +121,124 @@ function applyPanelSettings() {
 }
 
 function redraw({full = false} = {}) {
-  const st = deriveState(def, game);
-  if (!ui.picker && ui.focusCol >= game.players.length) ui.focusCol = 0;
-  ui.hint = ui.sleeping ? '' : ui.picker ? '' : ui.showFocus ? '◀ ▶ move · Select opens · hold ▶ next player' : '';
-  layout = render(fctx, fonts, def, game, st, ui);
+  let st = null;
+  if (ui.screen === 'game' && game) {
+    const def = defOf(game);
+    st = deriveState(def, game);
+    if (!ui.picker && ui.focusCol >= game.players.length) ui.focusCol = 0;
+    if (ui.focusIndex <= -2 && def.type === 'rounds') {
+      // Focus a hand row: -2 = the row being filled, -3-r = row r. Page so it is visible.
+      const row = ui.focusIndex === -2 ? st.round : -3 - ui.focusIndex;
+      let win = roundsWindow(st, ui.page);
+      if (row < win.start || row >= win.start + win.count) {
+        ui.page = row >= win.maxStart ? null : row;
+        win = roundsWindow(st, ui.page);
+      }
+      ui.focusIndex = Math.max(0, row - win.start);
+    } else if (ui.focusIndex <= -2) ui.focusIndex = 0;
+    ui.hint = ui.sleeping || ui.picker ? '' : ui.showFocus ? '◀ ▶ move · Select opens · hold ▶ next player' : '';
+    layout = render(fctx, fonts, def, game, st, ui);
+  } else {
+    ui.screen = 'home';
+    const recent = game ? {def: defOf(game), game, st: deriveState(defOf(game), game)} : null;
+    layout = renderHome(fctx, fonts, recent, ui, describeDate);
+  }
   if (ui.focusIndex < 0) ui.focusIndex = layout.preferred ?? 0;
   display.submit(frameCanvas, {full});
   save();
   showStats();
+  syncPlayersForm();
   window.__state = {game, ui: {...ui}, st}; // for tests
 }
 
 // ---- Actions ----
-const catLabel = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
 function describe(e, g) {
+  const def = defOf(g);
   const who = g.players[e.p];
-  if (e.t === 'score') return `${who} · ${catLabel(e.cat)} ${e.v}`;
-  if (e.t === 'clear') return `${who} · cleared ${catLabel(e.cat)}`;
-  return `${who} · ${catLabel(e.id)} ${e.d > 0 ? '+1' : '−1'}`;
+  if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
+  if (def.type === 'rounds') return e.t === 'score' ? `${who} · ${def.roundLabel} ${e.r + 1}: ${e.v}` : `${who} · cleared ${def.roundLabel} ${e.r + 1}`;
+  const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
+  if (e.t === 'score') return `${who} · ${label(e.cat)} ${e.v}`;
+  if (e.t === 'clear') return `${who} · cleared ${label(e.cat)}`;
+  return `${who} · ${label(e.id)} ${e.d > 0 ? '+1' : '−1'}`;
 }
-function focusCurrentPlayer() {
+// Put the button cursor on the next box that probably needs filling.
+function focusNext() {
+  const def = defOf(game);
   const st = deriveState(def, game);
+  if (def.type === 'rounds') {
+    const row = st.hands[st.round] ?? [];
+    const p = Math.max(0, game.players.findIndex((_, i) => row[i] === undefined));
+    ui.page = null;
+    ui.focusCol = p;
+    ui.focusIndex = -2; // resolved after render: the cell of the open row
+    return;
+  }
   if (st.current < 0) return;
   ui.focusCol = st.current;
-  const firstEmpty = def.sheet
-    .filter((id) => def.categories.some((c) => c.id === id) || def.counters.some((c) => c.id === id))
-    .findIndex((id) => st.scores[st.current][id] === undefined && def.categories.some((c) => c.id === id));
-  ui.focusIndex = Math.max(0, firstEmpty);
+  const ids = def.sheet.filter((id) => def.categories.some((c) => c.id === id) || def.counters.some((c) => c.id === id));
+  ui.focusIndex = Math.max(0, ids.findIndex((id) => st.scores[st.current][id] === undefined && def.categories.some((c) => c.id === id)));
 }
 function commit(event) {
   try {
-    game = apply(def, game, event);
+    const before = game;
+    game = apply(defOf(game), game, event);
+    if (game !== before) game = {...game, updatedAt: Date.now()};
     ui.message = `Entered: ${describe(event, game)}`;
+    return game !== before;
   } catch (err) {
     ui.message = err.message;
+    return false;
   }
+}
+function openPicker(pk) {
+  ui.picker = pk;
+  if (pk.p !== undefined) ui.focusCol = pk.p;
+  ui.entry = '';
+  ui.tableFocus = ui.focusIndex;
+  ui.focusIndex = -1; // renderer picks the preferred target
 }
 
 function doAction(a) {
   const pk = ui.picker;
   switch (a.type) {
+    case 'none':
+      return;
     case 'cell':
     case 'counter':
-      ui.picker = {p: a.p, id: a.id};
-      ui.focusCol = a.p;
-      ui.entry = '';
-      ui.tableFocus = ui.focusIndex;
-      ui.focusIndex = -1; // renderer picks the preferred target
+      openPicker({p: a.p, id: a.id});
       break;
-    case 'key':
-      if (a.k === 'back') ui.entry = ui.entry.slice(0, -1);
-      else if (ui.entry.length < 3) ui.entry = (ui.entry === '0' ? '' : ui.entry) + a.k;
+    case 'hand':
+      openPicker({p: a.p, r: a.r});
       break;
+    case 'target':
+      openPicker({kind: 'target'});
+      break;
+    case 'key': {
+      const neg = ui.entry.startsWith('-');
+      let digits = ui.entry.replace('-', '');
+      if (a.k === 'back') {
+        if (digits) digits = digits.slice(0, -1);
+        else if (neg) return setEntry('');
+      } else if (a.k === 'neg') return setEntry(neg ? digits : `-${digits}`);
+      else if (digits.length < (pk?.kind === 'target' ? 5 : 3)) digits = (digits === '0' ? '' : digits) + a.k;
+      return setEntry((neg ? '-' : '') + digits);
+    }
     case 'enter':
-      if (!ui.entry) break;
+      if (!/\d/.test(ui.entry)) break;
       return doAction({type: 'choose', v: Number(ui.entry)});
     case 'choose': {
-      const before = game.events.length;
-      commit({t: 'score', p: pk.p, cat: pk.id, v: a.v});
-      closePicker(game.events.length > before);
+      let changed;
+      // Correcting an earlier hand keeps the page; filling the open hand moves on.
+      const openRow = pk.r === undefined || pk.r >= deriveState(defOf(game), game).round;
+      if (pk.kind === 'target') changed = commit({t: 'target', v: a.v});
+      else if (pk.r !== undefined) changed = commit({t: 'score', p: pk.p, r: pk.r, v: a.v});
+      else changed = commit({t: 'score', p: pk.p, cat: pk.id, v: a.v});
+      closePicker(changed && pk.kind !== 'target' && openRow);
       break;
     }
     case 'clear':
-      commit({t: 'clear', p: pk.p, cat: pk.id});
+      commit(pk.r !== undefined ? {t: 'clear', p: pk.p, r: pk.r} : {t: 'clear', p: pk.p, cat: pk.id});
       closePicker(false);
       break;
     case 'count':
@@ -171,39 +248,72 @@ function doAction(a) {
     case 'cancel':
       closePicker(false);
       break;
-    case 'newGame':
-      startNewGame(game.players);
+    case 'page': {
+      const win = roundsWindow(deriveState(defOf(game), game), ui.page);
+      const next = win.start + a.dir * win.step;
+      ui.page = a.dir > 0 && next >= win.maxStart ? null : Math.max(0, next);
+      ui.focusIndex = 0;
       break;
+    }
+    case 'newGame':
+      return startNewGame(game.gameId, game.players);
+    case 'home':
+      ui.screen = 'home';
+      ui.picker = null;
+      ui.focusIndex = -1;
+      ui.message = '';
+      return redraw({full: true});
+    case 'resume':
+      ui.screen = 'game';
+      ui.page = null;
+      ui.message = `Resumed ${defOf(game).name}.`;
+      focusNext();
+      return redraw({full: true});
+    case 'start':
+      return startNewGame(a.id, game?.players ?? DEFAULT_PLAYERS);
   }
+  redraw();
+}
+function setEntry(v) {
+  ui.entry = v;
   redraw();
 }
 function closePicker(advance) {
   if (!ui.picker) return;
   ui.picker = null;
   ui.focusIndex = ui.tableFocus ?? 0;
-  if (advance) focusCurrentPlayer();
+  if (advance) focusNext();
 }
 function doUndo() {
   if (ui.picker) {
     closePicker(false);
+  } else if (ui.screen === 'home') {
+    if (prevGame) {
+      game = prevGame;
+      prevGame = null;
+      ui.message = 'Brought back the previous game.';
+    } else ui.message = 'Nothing to undo here.';
   } else if (game.events.length) {
-    const last = game.events.at(-1);
-    ui.message = `Undid: ${describe(last, game)}`;
-    game = undo(game);
+    ui.message = `Undid: ${describe(game.events.at(-1), game)}`;
+    game = {...undo(game), updatedAt: Date.now()};
+    ui.page = null;
   } else if (prevGame) {
     game = prevGame;
     prevGame = null;
-    ui.message = 'Restored the previous game.';
+    ui.message = `Brought back the previous ${defOf(game).name} game.`;
   } else ui.message = 'Nothing to undo.';
   redraw();
 }
-function startNewGame(players) {
-  prevGame = game.events.length ? game : prevGame;
-  game = newGame(def, players);
+function startNewGame(id, players) {
+  if (game?.events.length) prevGame = game;
+  game = fresh(id, players);
+  ui.screen = 'game';
   ui.picker = null;
+  ui.page = null;
   ui.focusCol = 0;
   ui.focusIndex = 0;
   ui.message = prevGame ? 'New game. Undo brings back the last one.' : 'New game.';
+  focusNext();
   redraw({full: true});
 }
 
@@ -217,23 +327,26 @@ function press(btn, held = false) {
   bumpIdle();
   if (ui.waking) return;
   if (ui.sleeping) {
-    if (btn !== 'touch') wake();
+    wake();
     return;
   }
   if (btn === 'power') return sleep();
+  if (btn === 'undo' && held) return doAction({type: 'home'});
   if (btn === 'undo' || (btn === 'select' && held)) return doUndo();
   if (!ui.showFocus) {
-    // The first button press after touch only reveals the cursor (on the current
-    // player's first empty box), so a stray press never enters anything.
+    // The first button press after touch only reveals the cursor, so a stray press
+    // never enters anything.
     ui.showFocus = true;
-    if (!ui.picker) focusCurrentPlayer();
+    if (!ui.picker && ui.screen === 'game') focusNext();
     return redraw();
   }
   if (btn === 'next' || btn === 'prev') {
     const dir = btn === 'next' ? 1 : -1;
-    if (held && !ui.picker) {
+    if (held && !ui.picker && ui.screen === 'game') {
       const n = game.players.length;
+      const row = layout.focusables[ui.focusIndex]?.r;
       ui.focusCol = (ui.focusCol + dir + n) % n;
+      if (row !== undefined) ui.focusIndex = -3 - row; // keep the same hand row
     } else move(held ? dir * 5 : dir);
   } else if (btn === 'select') {
     const f = layout.focusables[Math.min(ui.focusIndex, layout.focusables.length - 1)];
@@ -275,20 +388,43 @@ function setPowerUi() {
 }
 
 // ---- Input wiring ----
+// Touch: a tap hits a target on release; a vertical swipe pages a rounds sheet
+// (swipe down = earlier hands); a swipe down that starts in the header goes home.
+let touchStart = null;
+const toPanel = (ev) => {
+  const r = canvas.getBoundingClientRect();
+  return {x: ((ev.clientX - r.left) * W) / r.width, y: ((ev.clientY - r.top) * H) / r.height};
+};
 canvas.addEventListener('pointerdown', (ev) => {
   ev.preventDefault();
+  canvas.setPointerCapture?.(ev.pointerId);
   bumpIdle();
   if (ui.sleeping || ui.waking) {
     flashNote('Touch is off while asleep. Press any button to wake.');
+    touchStart = null;
     return;
   }
-  const r = canvas.getBoundingClientRect();
-  const x = ((ev.clientX - r.left) * W) / r.width;
-  const y = ((ev.clientY - r.top) * H) / r.height;
-  const hit = layout.hits.find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
+  touchStart = toPanel(ev);
+});
+canvas.addEventListener('pointerup', (ev) => {
+  if (!touchStart) return;
+  const start = touchStart;
+  touchStart = null;
+  const {x, y} = toPanel(ev);
+  const dy = y - start.y;
   ui.showFocus = false;
+  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(x - start.x) && ui.screen === 'game' && !ui.picker) {
+    if (start.y < 30 && dy > 0) return doAction({type: 'home'});
+    if (defOf(game).type === 'rounds') {
+      const win = roundsWindow(deriveState(defOf(game), game), ui.page);
+      if ((dy > 0 && win.up) || (dy < 0 && win.down)) return doAction({type: 'page', dir: dy > 0 ? -1 : 1});
+    }
+    return;
+  }
+  const hit = layout.hits.find((h) => start.x >= h.x && start.x < h.x + h.w && start.y >= h.y && start.y < h.y + h.h);
   if (hit) doAction(hit.action);
 });
+canvas.addEventListener('pointercancel', () => (touchStart = null));
 for (const el of document.querySelectorAll('[data-btn]')) {
   let timer = null;
   let held = false;
@@ -298,7 +434,7 @@ for (const el of document.querySelectorAll('[data-btn]')) {
     el.setPointerCapture?.(ev.pointerId);
     held = false;
     el.classList.add('down');
-    if (name === 'next' || name === 'prev' || name === 'select')
+    if (name !== 'power')
       timer = setTimeout(() => {
         held = true;
         press(name, true);
@@ -326,13 +462,19 @@ for (const el of document.querySelectorAll('[data-btn]')) {
 window.addEventListener('keydown', (ev) => {
   if (ev.target.closest?.('input,select,textarea')) return;
   const map = {ArrowRight: 'next', ArrowDown: 'next', ArrowLeft: 'prev', ArrowUp: 'prev', Enter: 'select', ' ': 'select', Backspace: 'undo', u: 'undo', U: 'undo', p: 'power', P: 'power'};
-  const pickerRow = ui.picker && def.categories.find((c) => c.id === ui.picker.id);
-  if (pickerRow && pickerRow.keypad !== false && !ui.sleeping && /^[0-9]$/.test(ev.key)) {
+  const def = game && defOf(game);
+  const pickerRow = ui.picker && def.type === 'sheet' && def.categories.find((c) => c.id === ui.picker.id);
+  const keypad = ui.picker && !(pickerRow?.keypad === false) && !def.counters?.some((c) => c.id === ui.picker.id);
+  if (keypad && !ui.sleeping && (/^[0-9]$/.test(ev.key) || ev.key === '-')) {
     bumpIdle();
-    doAction({type: 'key', k: ev.key});
     ui.focusIndex = 11; // OK key, so Enter commits
     ui.showFocus = true;
-    return redraw();
+    return doAction({type: 'key', k: ev.key === '-' ? 'neg' : ev.key});
+  }
+  if (ev.key === 'Escape' || ev.key === 'm' || ev.key === 'M') {
+    ev.preventDefault();
+    bumpIdle();
+    return doAction(ui.picker ? {type: 'cancel'} : {type: 'home'});
   }
   if (ui.picker && ev.key === 'Backspace' && ui.entry) {
     doAction({type: 'key', k: 'back'});
@@ -413,47 +555,61 @@ $('defaults').addEventListener('click', () => {
   save();
 });
 
-// Players
+// Players: names for the current game (or the next one when none is in progress).
+const currentPlayers = () => game?.players ?? settings.players ?? DEFAULT_PLAYERS;
 function renderPlayerInputs() {
   const n = Number($('playerCount').value);
   for (let i = 0; i < 4; i++) {
     const el = $(`name${i}`);
     el.closest('label').hidden = i >= n;
-    if (!el.value) el.value = game.players[i] ?? `Player ${i + 1}`;
+    if (!el.value) el.value = currentPlayers()[i] ?? `Player ${i + 1}`;
   }
 }
-$('playerCount').value = String(game.players.length);
-game.players.forEach((name, i) => ($(`name${i}`).value = name));
-renderPlayerInputs();
+let syncedFor = undefined;
+function syncPlayersForm() {
+  const key = game ? `${game.gameId}:${game.startedAt}:${game.players.join('|')}` : 'none';
+  if (key === syncedFor) return; // don't overwrite what someone is typing
+  syncedFor = key;
+  const players = currentPlayers();
+  $('playerCount').value = String(players.length);
+  for (let i = 0; i < 4; i++) $(`name${i}`).value = players[i] ?? '';
+  renderPlayerInputs();
+}
 $('playerCount').addEventListener('change', renderPlayerInputs);
 $('players').addEventListener('submit', (ev) => {
   ev.preventDefault();
   const n = Number($('playerCount').value);
   const names = Array.from({length: n}, (_, i) => $(`name${i}`).value.trim().slice(0, 14) || `Player ${i + 1}`);
-  if (n === game.players.length) {
+  settings.players = names;
+  if (!game) {
+    ui.message = 'Players saved for the next game.';
+    redraw();
+  } else if (n === game.players.length) {
     game = {...game, players: names};
     ui.message = 'Names updated.';
     redraw();
-  } else startNewGame(names);
-  flashNote(n === game.players.length ? 'Saved.' : '');
+  } else startNewGame(game.gameId, names);
+  flashNote('Saved.');
 });
 let confirmTimer = null;
 $('newGame').addEventListener('click', (ev) => {
   const b = ev.currentTarget;
+  if (!game) return doAction({type: 'home'});
   if (b.dataset.confirm) {
     delete b.dataset.confirm;
     b.textContent = 'New game';
     clearTimeout(confirmTimer);
-    startNewGame(game.players);
+    startNewGame(game.gameId, game.players);
     return;
   }
   b.dataset.confirm = '1';
-  b.textContent = 'Tap again to clear scores';
+  b.textContent = 'Tap again to start over';
   confirmTimer = setTimeout(() => {
     delete b.dataset.confirm;
     b.textContent = 'New game';
   }, 3000);
 });
+$('home').addEventListener('click', () => doAction({type: 'home'}));
 
 applyPanelSettings();
 setPowerUi();

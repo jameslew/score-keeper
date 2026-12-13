@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>E-ink Yahtzee scorer prototype</title>
-<meta name="claude:search" content="A browser prototype of a tabletop e-ink score sheet for four-player Yahtzee, drawn on a simulated 7.5 inch 800x480 monochrome e-paper panel. Tap a box to enter a score, or use simulated physical buttons; the panel shows partial and full refreshes, ghosting and standby. Side controls tune refresh timing and players.">
+<title>E-ink tabletop scorer prototype</title>
+<meta name="claude:search" content="A browser prototype of a tabletop e-ink score sheet for up to four players of Yahtzee or Rummy, drawn on a simulated 7.5 inch 800x480 monochrome e-paper panel. Tap a box to enter a score, or use simulated physical buttons; the panel shows partial and full refreshes, ghosting and standby. Side controls tune refresh timing and players.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9e6df,#17181a);--ink:light-dark(#1b1c1e,#e8e6e1);--muted:light-dark(#5d5f63,#a2a4a8);--card:light-dark(#f7f5f0,#222326);--line:light-dark(#cfcac0,#36383c);--accent:light-dark(#1f6f5c,#5cc2a6);--bezel:#2b2d31;--bezel2:#1d1e21}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -54,8 +54,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <body>
 <main>
 <div class="wrap">
-  <h1>Yahtzee tabletop scorer</h1>
-  <p class="sub">Prototype 0.1 on a simulated 7.5″ 800×480 monochrome e-paper panel. At 100% zoom it is shown near real size; it shrinks to fit narrow windows.</p>
+  <h1>Tabletop e-ink scorer</h1>
+  <p class="sub">Prototype 0.2 (Yahtzee and Rummy) on a simulated 7.5″ 800×480 monochrome e-paper panel. At 100% zoom it is shown near real size; it shrinks to fit narrow windows.</p>
   <div class="device">
     <button class="hw power" data-btn="power" aria-label="Power / standby"></button>
     <span class="led" id="led" title="Power LED"></span>
@@ -96,8 +96,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
       <label>Player 2<input type="text" id="name1" maxlength="14"></label>
       <label>Player 3<input type="text" id="name2" maxlength="14"></label>
       <label>Player 4<input type="text" id="name3" maxlength="14"></label>
-      <div class="btns"><button class="ctl primary" type="submit">Save players</button><button class="ctl" type="button" id="newGame">New game</button></div>
-      <p class="small">Renaming keeps scores. Changing the player count starts a new game. Undo right after a new game brings the old one back.</p>
+      <div class="btns"><button class="ctl primary" type="submit">Save players</button><button class="ctl" type="button" id="newGame">New game</button><button class="ctl" type="button" id="home">Menu</button></div>
+      <p class="small">Renaming keeps scores. Changing the player count starts a new game of the same kind. Undo right after a new game brings the old one back.</p>
     </form>
   </section>
   <section>
@@ -105,8 +105,9 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
     <dl>
       <dt><kbd>◀</kbd> <kbd>▶</kbd></dt><dd>Move the cursor down the current player's column, or through picker values. Hold to switch player (or jump 5 values).</dd>
       <dt><kbd>Select</kbd></dt><dd>Open the box / pick the value. Hold to undo.</dd>
-      <dt><kbd>Undo</kbd></dt><dd>Close a picker, or undo the last entry.</dd>
-      <dt>Keyboard</dt><dd><kbd>←</kbd><kbd>→</kbd> move, <kbd>Shift</kbd>+arrow = hold, <kbd>Enter</kbd> select, <kbd>Backspace</kbd> undo, <kbd>P</kbd> power. In a picker, type digits then <kbd>Enter</kbd>.</dd>
+      <dt><kbd>Undo</kbd></dt><dd>Close a picker, or undo the last entry. Hold for the menu.</dd>
+      <dt>Touch</dt><dd>Tap <b>◀ GAME</b> at the top (or swipe down from it) for the menu. In Rummy, swipe the sheet down/up for earlier/later hands, and tap <b>target</b> to set one.</dd>
+      <dt>Keyboard</dt><dd><kbd>←</kbd><kbd>→</kbd> move, <kbd>Shift</kbd>+arrow = hold, <kbd>Enter</kbd> select, <kbd>Backspace</kbd> undo, <kbd>P</kbd> power. In a picker, type digits (<kbd>-</kbd> for minus) then <kbd>Enter</kbd>. <kbd>Esc</kbd> or <kbd>M</kbd> menu.</dd>
     </dl>
     <p class="small">Like paper, it never enforces rules: any score fits any box. It only adds up totals and the 35 upper bonus.</p>
     <p class="small">Three buttons plus Undo mirrors the Seeed reTerminal E1001's three keys; Undo can be the long-press of Select if hardware has only three.</p>

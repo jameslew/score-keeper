@@ -1,24 +1,18 @@
-// Screen renderer: draws one 800x480 1-bit frame of the score sheet (and any open
-// picker) onto a 2D context with bitmap fonts, and returns the touch hit regions and
-// the ordered list of button-focusable targets. Pure drawing: no state changes.
-// This is the layer that would be rewritten in C for the ESP32 (same layout maths).
+// Screen renderer: draws one 800x480 1-bit frame (home screen, or a score sheet plus
+// any open picker) onto a 2D context with bitmap fonts, and returns the touch hit
+// regions and the ordered list of button-focusable targets. Pure drawing: it never
+// changes state. This is the layer that would be rewritten in C for the ESP32.
 import {drawText, measureText} from '../vendor/epaper-playground/src/bdf.js';
-import {choicesFor, thresholdProgress} from './engine.js';
+import {GAMES, choicesFor, thresholdProgress} from './engine.js';
 
 export const W = 800;
 export const H = 480;
 const HEAD_H = 30;
 const NAMES_H = 30;
-const ROW_H = 22;
 const TOTAL_H = 28;
-const LABEL_W = 236;
+const FOOT_H = 30;
 
-export function render(ctx, fonts, def, game, st, ui) {
-  const hits = [];
-  const focusables = [];
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#000';
+function painter(ctx, fonts) {
   const box = (x, y, w, h) => ctx.fillRect(x, y, w, h);
   const frame = (x, y, w, h, t = 1) => {
     box(x, y, w, t);
@@ -40,50 +34,175 @@ export function render(ctx, fonts, def, game, st, ui) {
     while (s.length > 1 && measureText(font, s + '…') > max) s = s.slice(0, -1);
     return s + '…';
   };
-  const ring = (x, y, w, h) => {
-    frame(x - 1, y - 1, w + 2, h + 2, 3);
+  const dotted = (y) => {
+    for (let x = 0; x < W; x += 2) box(x, y, 1, 1);
   };
+  const ring = (r, inset) => frame(r.x - inset - 1, r.y - inset - 1, r.w + 2 * inset + 2, r.h + 2 * inset + 2, 3);
+  const dialog = (PW, PH) => {
+    const px = (W - PW) / 2;
+    const py = Math.max(36, Math.floor((H - PH) / 2));
+    box(px + 6, py + 6, PW, PH);
+    ctx.fillStyle = '#fff';
+    box(px, py, PW, PH);
+    ctx.fillStyle = '#000';
+    frame(px, py, PW, PH, 3);
+    return {x: px, y: py, w: PW, h: PH};
+  };
+  const white = (x, y, w, h) => {
+    ctx.fillStyle = '#fff';
+    box(x, y, w, h);
+    ctx.fillStyle = '#000';
+  };
+  return {fonts, box, white, frame, text, vmid, fit, dotted, ring, dialog};
+}
 
-  // ---- Header ----
-  text(fonts.b24, def.name.toUpperCase(), 10, vmid(fonts.b24, 0, HEAD_H));
-  let status;
+function clear(ctx) {
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#000';
+}
+
+function sleepBadge(g, ui) {
+  if (!ui.sleeping) return;
+  g.box(W - 92, 5, 84, 20);
+  g.text(g.fonts.b16, 'zZ sleep', W - 50, 7, 'center', true);
+}
+
+function footer(g, ui) {
+  const footY = H - FOOT_H;
+  if (ui.message) g.text(g.fonts.r16, g.fit(g.fonts.r16, ui.message, 520), 10, g.vmid(g.fonts.r16, footY, FOOT_H));
+  return footY;
+}
+
+// ---- Home screen: resume the most recent game, or start a new one ----
+// `recent` is {def, game, st} or null. Only the most recent game is kept and shown.
+export function renderHome(ctx, fonts, recent, ui, describeDate) {
+  const g = painter(ctx, fonts);
+  const {box, text, vmid, frame} = g;
+  clear(ctx);
+  const out = {hits: [], focusables: [], preferred: 0};
+  text(fonts.b24, 'SCORE SHEET', 10, vmid(fonts.b24, 0, HEAD_H));
+  sleepBadge(g, ui);
+  box(0, HEAD_H - 2, W, 2);
+  let y = HEAD_H + 14;
+  if (recent) {
+    const {def, game, st} = recent;
+    const cardH = 150;
+    frame(16, y, W - 32, cardH, 3);
+    text(fonts.r14, 'Most recent game', 32, y + 10);
+    text(fonts.b24, def.name, 32, y + 30);
+    text(fonts.r16, g.fit(fonts.r16, game.players.join(', '), 480), 32, y + 64);
+    const where = def.type === 'rounds' ? `${def.roundLabel} ${st.round + 1}` : st.complete ? 'finished' : `round ${st.round} of ${def.categories.length}`;
+    text(fonts.r16, g.fit(fonts.r16, `${describeDate(game.updatedAt || game.startedAt)} · ${where}`, 480), 32, y + 88);
+    const best = Math.max(...st.totals);
+    const leaders = st.totals.flatMap((t, p) => (t === best ? [game.players[p]] : []));
+    if (game.events.length) text(fonts.r16, g.fit(fonts.r16, `High: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}`, 480), 32, y + 112);
+    homeButton(g, out, W - 16 - 16 - 220, y + 40, 220, 64, 'Resume', {type: 'resume'}, {selected: true, prefer: true});
+    y += cardH + 24;
+  } else {
+    text(fonts.b20, 'No game in progress', 32, y + 10);
+    y += 50;
+  }
+  text(fonts.b20, recent ? 'Or start a new game' : 'Start a new game', 16, y);
+  y += 32;
+  const games = Object.values(GAMES);
+  const bw = Math.floor((W - 32 - (games.length - 1) * 16) / games.length);
+  games.forEach((d, i) => homeButton(g, out, 16 + i * (bw + 16), y, bw, 64, d.name, {type: 'start', id: d.id}, {prefer: !recent && i === 0}));
+  y += 64 + 10;
+  if (recent) text(fonts.r14, 'Starting a new game replaces the one above; Undo right after brings it back.', 16, y);
+  const footY = footer(g, ui);
+  text(fonts.r14, 'In a game, tap ◀ and its name at the top to come back here', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
+  if (ui.showFocus && out.focusables.length) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
+  return out;
+}
+
+function homeButton(g, out, x, y, w, h, label, action, opts) {
+  button(g, out, x, y, w, h, label, '', action, opts);
+}
+
+// ---- Game screen ----
+export function render(ctx, fonts, def, game, st, ui) {
+  const g = painter(ctx, fonts);
+  const {box, text, vmid} = g;
+  clear(ctx);
+  const out = {hits: [], focusables: [], preferred: 0};
+
+  // Header: "◀ GAME" returns to the home screen; status line.
+  const title = `◀ ${def.name.toUpperCase()}`;
+  const tw = text(fonts.b24, title, 8, vmid(fonts.b24, 0, HEAD_H));
+  const home = {x: 0, y: 0, w: tw + 20, h: HEAD_H, action: {type: 'home'}};
+  out.hits.push(home);
+  text(fonts.b20, g.fit(fonts.b20, statusLine(def, game, st), 520), W / 2 + 70, vmid(fonts.b20, 0, HEAD_H), 'center');
+  sleepBadge(g, ui);
+  box(0, HEAD_H - 2, W, 2);
+
+  const table = def.type === 'rounds' ? drawRounds(g, def, game, st, ui, out) : drawSheet(g, def, game, st, ui, out);
+
+  const footY = footer(g, ui);
+  const foot = [];
+  if (st.complete) {
+    const r = {x: W - 158, y: footY + 4, w: 150, h: FOOT_H - 8, action: {type: 'newGame'}};
+    g.frame(r.x, r.y, r.w, r.h, 2);
+    text(fonts.b16, 'New game', r.x + r.w / 2, vmid(fonts.b16, r.y, r.h), 'center');
+    out.hits.push(r);
+    foot.push(r);
+  } else text(fonts.r14, ui.hint || '', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
+
+  if (ui.picker) return drawPicker(g, def, game, st, ui, out);
+  // Button navigation walks one player's column, then extras, then "◀ home".
+  out.focusables = [...table.column, ...table.extras, ...foot, home];
+  if (ui.showFocus && out.focusables.length) g.ring(out.focusables[Math.max(0, Math.min(ui.focusIndex, out.focusables.length - 1))], -3);
+  return out;
+}
+
+function statusLine(def, game, st) {
+  if (def.type === 'rounds') {
+    const target = st.target ? ` / ${st.target}` : '';
+    if (st.reached.length) {
+      const names = st.reached.map((p) => game.players[p]);
+      return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
+    }
+    if (!st.rounds) return `${def.roundLabel} 1${st.target ? ` · target ${st.target}` : ''}`;
+    const best = Math.max(...st.totals);
+    const leaders = st.totals.flatMap((t, p) => (t === best ? [game.players[p]] : []));
+    return `${def.roundLabel} ${st.round + 1} · high: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
+  }
   if (st.complete) {
     const best = st.totals[st.winners[0]];
     const names = st.winners.map((p) => game.players[p]).join(' & ');
-    status =
-      st.winners.length > 2 ? `Game over · ${st.winners.length}-way tie at ${best}`
-        : `Game over · ${names} ${st.winners.length > 1 ? 'tie' : 'wins'} with ${best}`;
-  } else status = `Round ${st.round} of ${def.categories.length} · ${game.players[st.current]} to play`;
-  text(fonts.b20, status, W / 2 + 40, vmid(fonts.b20, 0, HEAD_H), 'center');
-  if (ui.sleeping) {
-    box(W - 92, 5, 84, 20);
-    text(fonts.b16, 'zZ sleep', W - 50, 7, 'center', true);
+    return st.winners.length > 2
+      ? `Game over · ${st.winners.length}-way tie at ${best}`
+      : `Game over · ${names} ${st.winners.length > 1 ? 'tie' : 'wins'} with ${best}`;
   }
-  box(0, HEAD_H - 2, W, 2);
+  return `Round ${st.round} of ${def.categories.length} · ${game.players[st.current]} to play`;
+}
 
-  // ---- Columns ----
+function playerHeader(g, game, st, labelW, colW, marked) {
+  const {fonts, box, text, vmid} = g;
+  for (let p = 0; p < game.players.length; p++) {
+    const x = labelW + p * colW;
+    const cur = p === st.current;
+    if (cur) box(x, HEAD_H, colW, NAMES_H);
+    const label = g.fit(fonts.b20, (marked.includes(p) ? '* ' : '') + game.players[p], colW - 10);
+    text(fonts.b20, label, x + colW / 2, vmid(fonts.b20, HEAD_H, NAMES_H), 'center', cur);
+  }
+  box(0, HEAD_H + NAMES_H - 1, W, 2);
+}
+
+// ---- Yahtzee-style fixed sheet ----
+function drawSheet(g, def, game, st, ui, out) {
+  const {fonts, box, text, vmid} = g;
+  const LABEL_W = 236;
+  const ROW_H = 22;
   const n = game.players.length;
   const colW = Math.floor((W - LABEL_W) / n);
   const colX = (p) => LABEL_W + p * colW;
-  const namesY = HEAD_H;
-  for (let p = 0; p < n; p++) {
-    const x = colX(p);
-    const cur = p === st.current;
-    const win = st.winners.includes(p);
-    if (cur) box(x, namesY, colW, NAMES_H);
-    const label = fit(fonts.b20, (win ? '* ' : '') + game.players[p], colW - 10);
-    text(fonts.b20, label, x + colW / 2, vmid(fonts.b20, namesY, NAMES_H), 'center', cur);
-  }
-  text(fonts.r14, 'tap a box to score', 10, vmid(fonts.r14, namesY, NAMES_H));
-  box(0, namesY + NAMES_H - 1, W, 2);
-
-  // ---- Rows ----
+  playerHeader(g, game, st, LABEL_W, colW, st.winners);
+  text(fonts.r14, 'tap a box to score', 10, vmid(fonts.r14, HEAD_H, NAMES_H));
   const byId = (id) =>
-    def.categories.find((c) => c.id === id) ||
-    def.counters.find((c) => c.id === id) ||
-    def.derived.find((c) => c.id === id);
-  let y = namesY + NAMES_H + 1;
-  const cellRects = []; // for the focus ring
+    def.categories.find((c) => c.id === id) || def.counters.find((c) => c.id === id) || def.derived.find((c) => c.id === id);
+  let y = HEAD_H + NAMES_H + 1;
+  const cells = [];
   for (const id of def.sheet) {
     const row = byId(id);
     const isCat = def.categories.includes(row);
@@ -91,28 +210,24 @@ export function render(ctx, fonts, def, game, st, ui) {
     const isTotal = id === def.totalId;
     const h = isTotal ? TOTAL_H : ROW_H;
     const valueFont = isTotal ? fonts.b20 : fonts.b16;
-    // Label column
-    const labelFont = isCat || isCounter ? fonts.r16 : fonts.b16;
-    text(isTotal ? fonts.b20 : labelFont, row.label, 10, vmid(isTotal ? fonts.b20 : labelFont, y, h));
+    const labelFont = isTotal ? fonts.b20 : isCat || isCounter ? fonts.r16 : fonts.b16;
+    text(labelFont, row.label, 10, vmid(labelFont, y, h));
     if (row.hint) text(fonts.r12, row.hint, LABEL_W - 8, vmid(fonts.r12, y, h) + 1, 'right');
     for (let p = 0; p < n; p++) {
       const x = colX(p);
       const cx = x + colW / 2;
-      if (isCat) {
-        const v = st.scores[p][id];
-        if (v !== undefined) {
+      if (isCat || isCounter) {
+        if (isCat) {
+          const v = st.scores[p][id];
           // A scratch is written as a plain 0, like on paper.
-          text(v === 0 ? fonts.r16 : valueFont, String(v), cx, vmid(valueFont, y, h), 'center');
+          if (v !== undefined) text(v === 0 ? fonts.r16 : valueFont, String(v), cx, vmid(valueFont, y, h), 'center');
+        } else {
+          const count = st.counters[p][id];
+          if (count) text(valueFont, `${count}× = ${count * row.per}`, cx, vmid(valueFont, y, h), 'center');
         }
-        const action = {type: 'cell', p, id};
-        hits.push({x, y, w: colW, h, action});
-        cellRects.push({p, id, x, y, w: colW, h, action});
-      } else if (isCounter) {
-        const count = st.counters[p][id];
-        if (count) text(valueFont, `${count}× = ${count * row.per}`, cx, vmid(valueFont, y, h), 'center');
-        const action = {type: 'counter', p, id};
-        hits.push({x, y, w: colW, h, action});
-        cellRects.push({p, id, x, y, w: colW, h, action});
+        const r = {p, x, y, w: colW, h, action: {type: isCat ? 'cell' : 'counter', p, id}};
+        out.hits.push(r);
+        cells.push(r);
       } else {
         const v = st.derived[p][id];
         if (row.threshold) {
@@ -123,132 +238,203 @@ export function render(ctx, fonts, def, game, st, ui) {
       }
     }
     y += h;
-    // Separators: heavy after section ends, light otherwise.
     const heavy = id === 'sixes' || id === 'upperBonus' || def.sheet[def.sheet.indexOf(id) + 1] === def.totalId;
     if (heavy) box(0, y - 1, W, 2);
-    else for (let x = 0; x < W; x += 2) box(x, y - 1, 1, 1); // dotted rule
+    else g.dotted(y - 1);
   }
-  const tableBottom = y;
-  for (let p = 0; p < n; p++) box(colX(p), namesY, 1, tableBottom - namesY);
+  for (let p = 0; p < n; p++) box(colX(p), HEAD_H, 1, y - HEAD_H);
+  return {column: cells.filter((c) => c.p === ui.focusCol), extras: []};
+}
 
-  // ---- Footer ----
-  const footY = tableBottom + 1;
-  const footH = H - footY;
-  if (ui.message) text(fonts.r16, fit(fonts.r16, ui.message, 560), 10, vmid(fonts.r16, footY, footH));
-  if (st.complete) {
-    const bw = 150, bx = W - bw - 8, by = footY + 5, bh = footH - 10;
-    frame(bx, by, bw, bh, 2);
-    text(fonts.b16, 'New game', bx + bw / 2, vmid(fonts.b16, by, bh), 'center');
-    const action = {type: 'newGame'};
-    hits.push({x: bx, y: by, w: bw, h: bh, action});
-    focusables.push({x: bx, y: by, w: bw, h: bh, action});
-  } else {
-    text(fonts.r14, ui.hint || '', W - 10, vmid(fonts.r14, footY, footH), 'right');
-  }
+// ---- Rounds sheet (Rummy): one row per hand, paged to fit the screen ----
+// The window follows the newest hand. With more rows than fit, an "▲ earlier" row (and
+// "▼ later" when paged back) takes one row each. Swiping the table pages too. Paging,
+// not smooth scrolling: each page is one e-ink refresh.
+const ROUND_ROW_H = 24;
+export function roundsWindow(st, page) {
+  const top = HEAD_H + NAMES_H + 1;
+  const bottom = H - FOOT_H - TOTAL_H;
+  const cap = Math.floor((bottom - top) / ROUND_ROW_H);
+  const total = st.rounds + 1; // filled rows plus the next new hand
+  if (total <= cap) return {start: 0, count: total, up: false, down: false, cap, total};
+  const maxStart = total - (cap - 1);
+  const start = Math.max(0, Math.min(page ?? maxStart, maxStart));
+  const up = start > 0;
+  let count = cap - (up ? 1 : 0);
+  const down = start + count < total;
+  if (down) count -= 1;
+  return {start, count, up, down, cap, total, page: start, step: Math.max(1, cap - 3), maxStart};
+}
 
-  // ---- Focus for the table (button navigation walks one player's column) ----
-  if (!ui.picker) {
-    const col = cellRects.filter((c) => c.p === ui.focusCol);
-    focusables.unshift(...col);
-    if (ui.showFocus && focusables.length) {
-      const f = focusables[Math.min(ui.focusIndex, focusables.length - 1)];
-      ring(f.x + 2, f.y + 2, f.w - 4, f.h - 4);
-    }
-    return {hits, focusables};
-  }
-
-  // ---- Picker overlay: shortcuts + keypad (any value allowed; no rules enforced) ----
-  const pk = ui.picker;
-  const pHits = [];
-  const pFocus = [];
-  let preferred = 0;
-  const row = byId(pk.id);
-  const isCounter = def.counters.includes(row);
-  const current = isCounter ? st.counters[pk.p][pk.id] : st.scores[pk.p][pk.id];
-  const PW = 640;
-  const pickOnly = !isCounter && row.keypad === false;
-  const PH = isCounter || pickOnly ? 200 : 316;
-  const px = (W - PW) / 2;
-  const py = Math.max(36, Math.floor((H - PH) / 2));
-  box(px + 6, py + 6, PW, PH); // shadow
-  ctx.fillStyle = '#fff';
-  box(px, py, PW, PH);
-  ctx.fillStyle = '#000';
-  frame(px, py, PW, PH, 3);
-  text(fonts.b20, `${game.players[pk.p]} · ${row.label}`, px + 16, py + 12);
-  const sub = isCounter ? `${row.per} points each · now ${current || 0}` : current === undefined ? `Usually: ${row.hint}` : `Now ${current}`;
-  text(fonts.r14, sub, px + PW - 16, py + 16, 'right');
-  const button = (x, y, w, h, label, small, action, {selected = false, disabled = false, prefer = false} = {}) => {
-    if (disabled) {
-      for (let i = 0; i < w; i += 4) box(x + i, y, 2, 1), box(x + i, y + h - 1, 2, 1);
-      for (let i = 0; i < h; i += 4) box(x, y + i, 1, 2), box(x + w - 1, y + i, 1, 2);
-    } else if (selected) box(x, y, w, h);
-    else frame(x, y, w, h, 2);
-    const f = h >= 46 ? fonts.b24 : fonts.b20;
-    const ly = small ? vmid(f, y, h) - 6 : vmid(f, y, h);
-    text(f, label, x + w / 2, ly, 'center', selected);
-    if (small) text(fonts.r12, small, x + w / 2, ly + f.height - 1, 'center', selected);
-    if (disabled) return;
-    const t = {x, y, w, h, action};
-    if (prefer) preferred = pFocus.length;
-    pHits.push(t);
-    pFocus.push(t);
+function drawRounds(g, def, game, st, ui, out) {
+  const {fonts, box, text, vmid} = g;
+  const LABEL_W = 110;
+  const n = game.players.length;
+  const colW = Math.floor((W - LABEL_W) / n);
+  const colX = (p) => LABEL_W + p * colW;
+  playerHeader(g, game, st, LABEL_W, colW, st.reached);
+  // Target score (tap to set); shown, never enforced.
+  const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
+  text(fonts.r12, 'target', 8, HEAD_H + 2);
+  text(fonts.b16, st.target ? String(st.target) : 'none', 8, HEAD_H + 13);
+  text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right');
+  out.hits.push(targetRect);
+  const win = roundsWindow(st, ui.page);
+  let y = HEAD_H + NAMES_H + 1;
+  const cells = [];
+  const extras = [];
+  const pagers = [];
+  const pager = (label, action) => {
+    const r = {x: 0, y, w: W, h: ROUND_ROW_H, action, label};
+    pagers.push(r);
+    out.hits.push(r);
+    extras.push(r);
+    y += ROUND_ROW_H;
+    g.dotted(y - 1);
   };
+  const noun = def.roundLabel.toLowerCase();
+  if (win.up) pager(`▲ earlier ${noun}s (${win.start} above) · or swipe down`, {type: 'page', dir: -1});
+  for (let r = win.start; r < win.start + win.count; r++) {
+    const isNew = r >= st.rounds;
+    text(isNew ? fonts.r14 : fonts.r16, `${def.roundLabel} ${r + 1}${isNew ? '…' : ''}`, 10, vmid(fonts.r16, y, ROUND_ROW_H));
+    for (let p = 0; p < n; p++) {
+      const x = colX(p);
+      const v = st.hands[r]?.[p];
+      if (v !== undefined) {
+        text(fonts.b16, String(v), x + colW / 2 + 4, vmid(fonts.b16, y, ROUND_ROW_H), 'right');
+        text(fonts.r12, String(st.running[r][p]), x + colW - 8, vmid(fonts.r12, y, ROUND_ROW_H) + 1, 'right');
+      }
+      const cell = {p, r, x, y, w: colW, h: ROUND_ROW_H, action: {type: 'hand', p, r}};
+      out.hits.push(cell);
+      cells.push(cell);
+    }
+    y += ROUND_ROW_H;
+    g.dotted(y - 1);
+  }
+  if (win.down) pager(`▼ later ${noun}s · or swipe up`, {type: 'page', dir: 1});
+  const ty = H - FOOT_H - TOTAL_H;
+  box(0, ty - 1, W, 2);
+  text(fonts.b20, 'TOTAL', 10, vmid(fonts.b20, ty, TOTAL_H));
+  for (let p = 0; p < n; p++) {
+    const reached = st.reached.includes(p);
+    const x = colX(p);
+    if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
+    text(fonts.b20, String(st.totals[p]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
+  }
+  box(0, ty + TOTAL_H - 1, W, 2);
+  for (let p = 0; p < n; p++) box(colX(p), HEAD_H, 1, ty + TOTAL_H - HEAD_H);
+  // Pager rows span the full width, over the column rules.
+  for (const r of pagers) {
+    g.white(0, r.y, W, r.h - 1);
+    text(fonts.b16, r.label, W / 2, vmid(fonts.b16, r.y, r.h), 'center');
+  }
+  return {column: cells.filter((c) => c.p === ui.focusCol), extras: [...extras, targetRect]};
+}
+
+// ---- Overlays ----
+function button(g, out, x, y, w, h, label, small, action, {selected = false, disabled = false, prefer = false} = {}) {
+  const {fonts, box, text, vmid} = g;
+  if (disabled) {
+    for (let i = 0; i < w; i += 4) box(x + i, y, 2, 1), box(x + i, y + h - 1, 2, 1);
+    for (let i = 0; i < h; i += 4) box(x, y + i, 1, 2), box(x + w - 1, y + i, 1, 2);
+  } else if (selected) box(x, y, w, h);
+  else g.frame(x, y, w, h, 2);
+  const f = h >= 46 ? fonts.b24 : fonts.b20;
+  const ly = small ? vmid(f, y, h) - 6 : vmid(f, y, h);
+  text(f, label, x + w / 2, ly, 'center', selected);
+  if (small) text(fonts.r12, small, x + w / 2, ly + f.height - 1, 'center', selected);
+  if (disabled) return;
+  const t = {x, y, w, h, action};
+  if (prefer) out.preferred = out.focusables.length;
+  out.hits.push(t);
+  out.focusables.push(t);
+}
+
+// What the picker for the open box offers: shortcuts, keypad, sign key, counter buttons.
+function pickerSpec(def, game, st, pk) {
+  const who = game.players[pk.p];
+  if (pk.kind === 'target') {
+    const current = st.target ?? 0;
+    return {title: 'Target score', sub: 'Shown on screen; play is never stopped', current, choices: [{value: 0, text: 'None'}, ...def.targetPresets.map((v) => ({value: v}))], keypad: true, signed: false};
+  }
+  if (def.type === 'rounds') {
+    const current = st.hands[pk.r]?.[pk.p];
+    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub: current === undefined ? 'Enter the score for this hand' : `Now ${current}`, current, choices: [], keypad: true, signed: def.minScore < 0};
+  }
+  const row = def.categories.find((c) => c.id === pk.id) || def.counters.find((c) => c.id === pk.id);
+  if (def.counters.includes(row)) {
+    const current = st.counters[pk.p][pk.id];
+    return {title: `${who} · ${row.label}`, sub: `${row.per} points each · now ${current}`, current, counter: row};
+  }
+  const current = st.scores[pk.p][pk.id];
+  return {title: `${who} · ${row.label}`, sub: current === undefined ? `Usually: ${row.hint}` : `Now ${current}`, current, row, choices: choicesFor(row), keypad: row.keypad !== false, signed: false};
+}
+
+function drawPicker(g, def, game, st, ui, out) {
+  out.hits = [];
+  out.focusables = [];
+  const {fonts, text, vmid, frame} = g;
+  const spec = pickerSpec(def, game, st, ui.picker);
+  const small = !!spec.counter || !spec.keypad;
+  const rect = g.dialog(640, small ? 200 : 316);
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, spec.title, px + 16, py + 12);
+  text(fonts.r14, spec.sub, px + PW - 16, py + 16, 'right');
   const ay = py + PH - 52;
   const aw = 140;
-  if (isCounter) {
-    const gy = py + 52;
-    const bw = (PW - 32 - 8) / 2;
-    button(px + 16, gy, bw, 64, '+1', `add ${row.per}`, {type: 'count', d: 1}, {prefer: true});
-    button(px + 24 + bw, gy, bw, 64, '−1', 'remove one', {type: 'count', d: -1}, {disabled: !current});
-  } else if (pickOnly) {
-    // Common values only, one big row.
-    const opts = choicesFor(row);
-    const gy = py + 52;
+  const sublabel = (o) => (o.text ? '' : o.value === 0 ? 'scratch' : spec.row?.choice.kind === 'multiples' ? `${o.value / spec.row.choice.face}×${spec.row.choice.face}` : '');
+  const face = (o) => o.text ?? String(o.value);
+  if (spec.counter) {
+    const bw = (PW - 40) / 2;
+    button(g, out, px + 16, py + 52, bw, 64, '+1', `add ${spec.counter.per}`, {type: 'count', d: 1}, {prefer: true});
+    button(g, out, px + 24 + bw, py + 52, bw, 64, '−1', 'remove one', {type: 'count', d: -1}, {disabled: !spec.current});
+  } else if (!spec.keypad) {
+    const opts = spec.choices;
     const bw = Math.floor((PW - 32 - (opts.length - 1) * 8) / opts.length);
-    opts.forEach((o, i) => {
-      const small = o.value === 0 ? 'scratch' : row.choice.kind === 'multiples' ? `${o.value / row.choice.face}×${row.choice.face}` : '';
-      button(px + 16 + i * (bw + 8), gy, bw, 64, String(o.value), small, {type: 'choose', v: o.value}, {selected: o.value === current, prefer: o.value === current || (current === undefined && i === 1)});
-    });
-    if (current !== undefined) button(px + 16, ay, aw, 40, 'Clear box', '', {type: 'clear'});
+    opts.forEach((o, i) =>
+      button(g, out, px + 16 + i * (bw + 8), py + 52, bw, 64, face(o), sublabel(o), {type: 'choose', v: o.value}, {
+        selected: o.value === spec.current,
+        prefer: o.value === spec.current || (spec.current === undefined && i === 1),
+      }),
+    );
+    if (spec.current !== undefined) button(g, out, px + 16, ay, aw, 40, 'Clear box', '', {type: 'clear'});
   } else {
-    // Keypad on the left.
+    // Keypad on the left (focus order fixed: 0-11), readout and shortcuts on the right.
     const kx = px + 16, ky = py + 48, kw = 64, kh = 46, kg = 8;
-    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '←', '0', 'OK'];
-    keys.forEach((k, i) => {
-      const x = kx + (i % 3) * (kw + kg);
-      const y = ky + Math.floor(i / 3) * (kh + kg);
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '←', '0', 'OK'].forEach((k, i) => {
       const action = k === 'OK' ? {type: 'enter'} : k === '←' ? {type: 'key', k: 'back'} : {type: 'key', k};
-      // OK and ← stay focusable when the entry is empty so the keypad's focus order is fixed.
-      button(x, y, kw, kh, k, '', action, {selected: k === 'OK' && !!ui.entry});
+      button(g, out, kx + (i % 3) * (kw + kg), ky + Math.floor(i / 3) * (kh + kg), kw, kh, k, '', action, {
+        selected: k === 'OK' && /\d/.test(ui.entry || ''),
+        prefer: i === 0 && spec.current === undefined && !spec.choices.length,
+      });
     });
-    // Entry readout and shortcuts on the right.
     const rx = kx + 3 * kw + 2 * kg + 24;
     const rw = px + PW - 16 - rx;
-    frame(rx, ky, rw, 46, 2);
-    if (ui.entry) text(fonts.b24, ui.entry, rx + rw - 12, vmid(fonts.b24, ky, 46), 'right');
-    else text(fonts.r14, 'type a score, or tap a common one', rx + 10, vmid(fonts.r14, ky, 46));
-    const opts = choicesFor(row);
-    const sy = ky + 46 + 26;
-    text(fonts.r14, 'Common:', rx, sy - 20);
-    const cols = Math.min(opts.length, 3);
-    const sw = Math.floor((rw - (cols - 1) * 8) / cols);
-    opts.slice(0, 6).forEach((o, i) => {
-      const x = rx + (i % cols) * (sw + 8);
-      const y = sy + Math.floor(i / cols) * (kh + kg);
-      const small = o.value === 0 ? 'scratch' : row.choice.kind === 'multiples' ? `${o.value / row.choice.face}×${row.choice.face}` : '';
-      const fixedValue = row.choice.kind === 'fixed' && o.value !== 0;
-      button(x, y, sw, kh, String(o.value), small, {type: 'choose', v: o.value}, {selected: o.value === current, prefer: o.value === current || (current === undefined && fixedValue)});
-    });
-    if (current !== undefined) button(rx, ay, aw, 40, 'Clear box', '', {type: 'clear'});
+    const readW = spec.signed ? rw - 72 : rw;
+    frame(rx, ky, readW, 46, 2);
+    if (ui.entry) text(fonts.b24, ui.entry, rx + readW - 12, vmid(fonts.b24, ky, 46), 'right');
+    else text(fonts.r14, spec.choices.length ? 'type a number, or tap a common one' : 'type a score', rx + 10, vmid(fonts.r14, ky, 46));
+    if (spec.signed) button(g, out, rx + readW + 8, ky, 64, 46, '+/−', '', {type: 'key', k: 'neg'}, {selected: (ui.entry || '').startsWith('-')});
+    if (spec.choices.length) {
+      const sy = ky + 46 + 26;
+      text(fonts.r14, 'Common:', rx, sy - 20);
+      const cols = Math.min(spec.choices.length, 3);
+      const sw = Math.floor((rw - (cols - 1) * 8) / cols);
+      spec.choices.slice(0, 6).forEach((o, i) => {
+        const fixedValue = spec.row?.choice.kind === 'fixed' && o.value !== 0;
+        button(g, out, rx + (i % cols) * (sw + 8), sy + Math.floor(i / cols) * (kh + kg), sw, kh, face(o), sublabel(o), {type: 'choose', v: o.value}, {
+          selected: o.value === spec.current,
+          prefer: o.value === spec.current || (spec.current === undefined && fixedValue),
+        });
+      });
+    } else if (spec.signed) text(fonts.r14, 'Minus hand? Tap +/− any time.', rx, ky + 64);
+    if (spec.current !== undefined && !ui.picker.kind) button(g, out, rx, ay, aw, 40, 'Clear box', '', {type: 'clear'});
   }
-  button(px + PW - 16 - aw, ay, aw, 40, 'Cancel', '', {type: 'cancel'});
-  // Touches outside the picker cancel it.
-  hits.length = 0;
-  hits.push(...pHits, {x: px, y: py, w: PW, h: PH, action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'cancel'}});
-  if (ui.showFocus && pFocus.length) {
-    const f = pFocus[Math.min(ui.focusIndex < 0 ? preferred : ui.focusIndex, pFocus.length - 1)];
-    ring(f.x - 3, f.y - 3, f.w + 6, f.h + 6);
-  }
-  return {hits, focusables: pFocus, preferred};
+  button(g, out, px + PW - 16 - aw, ay, aw, 40, 'Cancel', '', {type: 'cancel'});
+  out.hits.push({...rect, action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'cancel'}});
+  if (ui.showFocus && out.focusables.length)
+    g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
+  return out;
 }
+
+export const ALL_GAMES = GAMES;

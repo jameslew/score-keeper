@@ -17,8 +17,12 @@ export const MAX_SCORE = 999;
 //   {kind:'fixed', value}      value or 0
 // `keypad: false` shows only the shortcuts (no free entry) in the picker. That is a
 // UI choice, not a rule: the engine still accepts any value.
+// Game types:
+//   'sheet'   fixed boxes per player (Yahtzee): categories, counters, derived rows
+//   'rounds'  open-ended rows of per-player numbers with running totals (Rummy, Farkle...)
 export const YAHTZEE = {
   id: 'yahtzee',
+  type: 'sheet',
   name: 'Yahtzee',
   minPlayers: 1,
   maxPlayers: 4,
@@ -57,7 +61,24 @@ export const YAHTZEE = {
     'yahtzeeBonus', 'total'],
 };
 
-export const GAMES = {yahtzee: YAHTZEE};
+// Rummy: every hand is a custom number per player (negative allowed for variants that
+// subtract cards left in hand), summed into running totals. No target or winner rules.
+export const RUMMY = {
+  id: 'rummy',
+  type: 'rounds',
+  name: 'Rummy',
+  roundLabel: 'Hand',
+  minPlayers: 1,
+  maxPlayers: 4,
+  minScore: -MAX_SCORE,
+  maxScore: MAX_SCORE,
+  maxRounds: 200,
+  // Optional target score: shown and flagged when reached, never enforced.
+  targetPresets: [100, 250, 500, 1000],
+  maxTarget: 99999,
+};
+
+export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY};
 
 // ---- Choices --------------------------------------------------------------------
 
@@ -73,8 +94,8 @@ export function choicesFor(category) {
 }
 
 // Only sanity limits: a whole number that fits the box. No game rules.
-export function isValidScore(value) {
-  return Number.isInteger(value) && value >= 0 && value <= MAX_SCORE;
+export function isValidScore(value, min = 0, max = MAX_SCORE) {
+  return Number.isInteger(value) && value >= min && value <= max;
 }
 
 // ---- Game lifecycle -------------------------------------------------------------
@@ -90,7 +111,9 @@ export function newGame(def, players) {
 //   {t:'clear', p, cat}      empty a category (correction)
 //   {t:'count', p, id, d}    change a counter by d (+1/-1)
 // apply() validates and returns a new game, or throws. Games are never mutated.
+// Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round).
 export function apply(def, game, event) {
+  if (def.type === 'rounds') return applyRounds(def, game, event);
   const state = deriveState(def, game);
   const {p} = event;
   if (!Number.isInteger(p) || p < 0 || p >= game.players.length) throw new RangeError('Bad player');
@@ -110,6 +133,29 @@ export function apply(def, game, event) {
   return {...game, events: [...game.events, {...event}]};
 }
 
+function applyRounds(def, game, event) {
+  const state = deriveRounds(def, game);
+  if (event.t === 'target') {
+    // {t:'target', v}: v = 0 removes the target.
+    if (!isValidScore(event.v, 0, def.maxTarget)) throw new RangeError(`Target must be 0 to ${def.maxTarget}`);
+    if ((state.target ?? 0) === event.v) return game;
+    return {...game, events: [...game.events, {t: 'target', v: event.v}]};
+  }
+  const {p, r} = event;
+  if (!Number.isInteger(p) || p < 0 || p >= game.players.length) throw new RangeError('Bad player');
+  // Rows can be filled in any order, but not past the next empty row (no gaps).
+  if (!Number.isInteger(r) || r < 0 || r > state.rounds || r >= def.maxRounds) throw new RangeError('Bad round');
+  const cur = state.hands[r]?.[p];
+  if (event.t === 'score') {
+    if (!isValidScore(event.v, def.minScore, def.maxScore))
+      throw new RangeError(`Scores are whole numbers from ${def.minScore} to ${def.maxScore}`);
+    if (cur === event.v) return game;
+  } else if (event.t === 'clear') {
+    if (cur === undefined) return game;
+  } else throw new RangeError(`Unknown event ${event.t}`);
+  return {...game, events: [...game.events, {...event}]};
+}
+
 export function undo(game) {
   if (!game.events.length) return game;
   return {...game, events: game.events.slice(0, -1)};
@@ -119,6 +165,7 @@ export function undo(game) {
 
 // Fold the event log into scores, counters, derived totals, and turn info.
 export function deriveState(def, game) {
+  if (def.type === 'rounds') return deriveRounds(def, game);
   const n = game.players.length;
   const scores = Array.from({length: n}, () => ({}));
   const counters = Array.from({length: n}, () => Object.fromEntries(def.counters.map((c) => [c.id, 0])));
@@ -179,4 +226,39 @@ export function thresholdProgress(def, playerScores, rowId) {
     .filter((c) => playerScores[c.id] === undefined)
     .reduce((a, c) => a + Math.max(...choicesFor(c).map((x) => x.value)), 0);
   return {reached: false, need: row.threshold.min - have, possible: have + maxLeft >= row.threshold.min};
+}
+
+// Rounds games: hands[r][p] (undefined = empty), running totals per row, and the row
+// being filled now (the first row with an empty box, or the next new row).
+export function deriveRounds(def, game) {
+  const n = game.players.length;
+  const hands = [];
+  let target = null;
+  for (const e of game.events) {
+    if (e.t === 'target') target = e.v || null;
+    else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;
+    else if (e.t === 'clear' && hands[e.r]) hands[e.r][e.p] = undefined;
+  }
+  for (let r = 0; r < hands.length; r++) hands[r] ??= Array(n).fill(undefined);
+  while (hands.length && hands.at(-1).every((v) => v === undefined)) hands.pop();
+  const running = [];
+  const acc = Array(n).fill(0);
+  for (const row of hands) {
+    row.forEach((v, p) => (acc[p] += v ?? 0));
+    running.push(acc.slice());
+  }
+  const open = hands.findIndex((row) => row.some((v) => v === undefined));
+  const round = open >= 0 ? open : hands.length;
+  return {
+    hands,
+    running,
+    rounds: hands.length,
+    totals: acc,
+    round, // 0-based row being filled
+    target,
+    reached: target ? acc.flatMap((t, p) => (t >= target ? [p] : [])) : [],
+    current: -1,
+    complete: false,
+    winners: [],
+  };
 }

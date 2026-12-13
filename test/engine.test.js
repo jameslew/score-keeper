@@ -102,3 +102,45 @@ test('perfect game is 1575', () => {
   for (let i = 0; i < 12; i++) g = apply(Y, g, {t: 'count', p: 0, id: 'yahtzeeBonus', d: 1});
   assert.equal(deriveState(Y, g).totals[0], 1575);
 });
+
+import {RUMMY as R} from '../src/engine.js';
+
+test('rummy: custom and negative hands, running totals, corrections, undo', () => {
+  let g = newGame(R, ['A', 'B', 'C']);
+  g = apply(R, g, {t: 'score', p: 0, r: 0, v: 35});
+  g = apply(R, g, {t: 'score', p: 1, r: 0, v: -15});
+  let s = deriveState(R, g);
+  assert.equal(s.rounds, 1);
+  assert.equal(s.round, 0); // C still empty in hand 1
+  g = apply(R, g, {t: 'score', p: 2, r: 0, v: 0});
+  g = apply(R, g, {t: 'score', p: 0, r: 1, v: 20});
+  s = deriveState(R, g);
+  assert.deepEqual(s.totals, [55, -15, 0]);
+  assert.deepEqual(s.running[0], [35, -15, 0]);
+  assert.equal(s.round, 1);
+  assert.throws(() => apply(R, g, {t: 'score', p: 0, r: 5, v: 1})); // no gaps
+  assert.throws(() => apply(R, g, {t: 'score', p: 0, r: 1, v: 1000}));
+  g = apply(R, g, {t: 'score', p: 0, r: 0, v: 40}); // correction
+  assert.equal(deriveState(R, g).totals[0], 60);
+  g = apply(R, g, {t: 'clear', p: 0, r: 1});
+  s = deriveState(R, g);
+  assert.equal(s.rounds, 1); // empty trailing row disappears
+  g = undo(undo(g));
+  assert.equal(deriveState(R, g).totals[0], 55);
+});
+
+test('rummy target is shown, never enforced', () => {
+  let g = newGame(R, ['A', 'B']);
+  g = apply(R, g, {t: 'target', v: 100});
+  g = apply(R, g, {t: 'score', p: 0, r: 0, v: 120});
+  g = apply(R, g, {t: 'score', p: 1, r: 0, v: 40});
+  g = apply(R, g, {t: 'score', p: 1, r: 1, v: 10}); // play continues past the target
+  let s = deriveState(R, g);
+  assert.equal(s.target, 100);
+  assert.deepEqual(s.reached, [0]);
+  g = apply(R, g, {t: 'target', v: 0});
+  s = deriveState(R, g);
+  assert.equal(s.target, null);
+  assert.deepEqual(s.reached, []);
+  assert.equal(deriveState(R, undo(g)).target, 100);
+});

@@ -4,7 +4,7 @@ An always-on, paper-like score sheet for tabletop games, aimed at a 7.5" 800x480
 monochrome e-ink device built on an ESP32-S3 (for example the Seeed reTerminal E1001).
 No login, no apps: the current game is always on screen.
 
-**Status:** prototype 0.1, Yahtzee only, running in the browser with a simulated e-ink panel.
+**Status:** prototype 0.2: Yahtzee and Rummy, with a home menu, running in the browser with a simulated e-ink panel.
 
 ## Try it
 
@@ -38,6 +38,14 @@ node --test test/engine.test.js
   math (upper total, 35-point upper bonus, Yahtzee bonus x100, grand total). Common values are
   offered as one-tap shortcuts; lower-section boxes also get a keypad for anything else.
   Upper-section boxes (Ones-Sixes) show only the common values, by choice (`keypad: false`).
+- Rummy: every hand is a custom number (negative allowed), with running totals. An optional
+  target score (presets 100/250/500/1000 or any number) is shown and flagged when reached;
+  play is never stopped.
+- Long sheets page rather than scroll (each page is one e-ink refresh): swipe the sheet, tap the
+  "earlier/later" rows, or use the buttons.
+- Home menu shows only the most recent game (players, date, progress) with Resume, plus
+  "start a new game". Starting one replaces the current game; Undo right after brings it back.
+  Return to the menu by tapping "◀ GAME" in the header, swiping down from it, holding Undo, or Esc/M.
 - "X to play" is only a hint (the player with the fewest filled boxes).
 - Every entry is undoable; corrections are just new entries.
 
