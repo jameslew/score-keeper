@@ -1,0 +1,15 @@
+# Dependencies and tooling
+node_modules/
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# Local scratch (screenshots, test output)
+tmp/
+*.log
+
+# dist/index.html is committed on purpose: it is the double-click prototype.

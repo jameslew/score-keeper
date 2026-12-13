@@ -1,0 +1,4 @@
+# Keep LF line endings everywhere so Windows and Linux checkouts never show phantom diffs.
+* text=auto eol=lf
+*.bdf text eol=lf
+*.png binary
