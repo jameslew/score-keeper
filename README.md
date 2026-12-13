@@ -58,12 +58,17 @@ node --test test/engine.test.js
   menu; a full Yahtzee sheet ends on its own. View the game and Undo to reopen it; scores can
   still be corrected after it ends.
 - Game history on the home screen: one row per game, newest first, all game types together:
-  date, game, each player's final score, winners (highest total, ties included) in bold.
+  date, game, each player's final score, winners (highest total, ties included) in bold with a box.
   Only the scores are kept, not the moves. A game replaced while unfinished is kept with a *.
   Up to 200 games; page with the newer/older buttons or by swiping the list.
   Return to the menu by tapping "◀ GAME" in the header, swiping down from it, holding Undo, or Esc/M.
 - "X to play" is only a hint (the player with the fewest filled boxes).
 - Every entry is undoable; corrections are just new entries.
+- Yahtzee: the upper section and the four fixed boxes (full house, straights, Yahtzee) offer
+  just 0 or the usual score; 3/4 of a kind and Chance keep the keypad. The Yahtzee bonus is four
+  checkboxes tapped right on the sheet (more than four is treated as an exception).
+- Testing aids in the side panel: Sample Yahtzee (12 of 13 rounds, played with real dice and
+  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Clear history.
 
 ## Known simplifications
 

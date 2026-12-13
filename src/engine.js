@@ -35,15 +35,15 @@ export const YAHTZEE = {
     {id: 'sixes', label: 'Sixes', hint: 'sum of 6s', section: 'upper', choice: {kind: 'multiples', face: 6}, keypad: false},
     {id: 'threeKind', label: '3 of a kind', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
     {id: 'fourKind', label: '4 of a kind', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
-    {id: 'fullHouse', label: 'Full house', hint: '25', section: 'lower', choice: {kind: 'fixed', value: 25}},
-    {id: 'smStraight', label: 'Sm straight', hint: '30', section: 'lower', choice: {kind: 'fixed', value: 30}},
-    {id: 'lgStraight', label: 'Lg straight', hint: '40', section: 'lower', choice: {kind: 'fixed', value: 40}},
-    {id: 'yahtzee', label: 'YAHTZEE', hint: '50', section: 'lower', choice: {kind: 'fixed', value: 50}},
+    {id: 'fullHouse', label: 'Full house', hint: '25', section: 'lower', choice: {kind: 'fixed', value: 25}, keypad: false},
+    {id: 'smStraight', label: 'Sm straight', hint: '30', section: 'lower', choice: {kind: 'fixed', value: 30}, keypad: false},
+    {id: 'lgStraight', label: 'Lg straight', hint: '40', section: 'lower', choice: {kind: 'fixed', value: 40}, keypad: false},
+    {id: 'yahtzee', label: 'YAHTZEE', hint: '50', section: 'lower', choice: {kind: 'fixed', value: 50}, keypad: false},
     {id: 'chance', label: 'Chance', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
   ],
   // Bonus counters: tallies a player increments, each worth `per` points.
   counters: [
-    {id: 'yahtzeeBonus', label: 'Yahtzee bonus', hint: '100 each', per: 100, max: 99},
+    {id: 'yahtzeeBonus', label: 'Yahtzee bonus', hint: '100 each', per: 100, max: 4, boxes: true}, // checkboxes on the sheet
   ],
   // Derived rows, evaluated in order. `sum` adds categories of a section (or listed
   // ids, which may name earlier derived rows or counters); `threshold` awards

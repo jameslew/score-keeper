@@ -95,12 +95,13 @@ test('turn order, rounds, completion and winner', () => {
   assert.deepEqual(s.winners, [1]);
 });
 
-test('perfect game is 1575', () => {
+test('best sheet with 4 bonus checks is 775 (more than 4 bonuses does not fit the sheet)', () => {
   let g = newGame(Y, ['A']);
   const max = (c) => Math.max(...choicesFor(c).map((x) => x.value));
   for (const c of Y.categories) g = apply(Y, g, {t: 'score', p: 0, cat: c.id, v: max(c)});
-  for (let i = 0; i < 12; i++) g = apply(Y, g, {t: 'count', p: 0, id: 'yahtzeeBonus', d: 1});
-  assert.equal(deriveState(Y, g).totals[0], 1575);
+  for (let i = 0; i < 4; i++) g = apply(Y, g, {t: 'count', p: 0, id: 'yahtzeeBonus', d: 1});
+  assert.equal(deriveState(Y, g).totals[0], 775);
+  assert.throws(() => apply(Y, g, {t: 'count', p: 0, id: 'yahtzeeBonus', d: 1}));
 });
 
 import {RUMMY as R} from '../src/engine.js';

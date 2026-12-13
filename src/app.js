@@ -6,6 +6,7 @@ import {parseBdf} from '../vendor/epaper-playground/src/bdf.js';
 import {GAMES, newGame, apply, undo, deriveState, winnersOf} from './engine.js';
 import {render, renderHome, renderSetup, roundsWindow, historyWindow, historyBox, setProfile, W, H} from './render.js';
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
+import {sampleYahtzee, sampleRummy} from './sample.js';
 
 const STORE = 'einkScorer.v2';
 const OLD_STORE = 'einkScorer.yahtzee.v1';
@@ -280,6 +281,14 @@ function doAction(a) {
     case 'counter':
       openPicker({p: a.p, id: a.id});
       break;
+    case 'bonusBox': {
+      // Tap an empty box: one more check. Tap a checked one: one fewer.
+      const ctr = defOf(game).counters.find((c) => c.id === a.id);
+      const count = deriveState(defOf(game), game).counters[a.p][a.id];
+      if (a.i >= ctr.max) ui.message = `${ctr.label}: all ${ctr.max} boxes are checked; tap one to remove a check.`;
+      else commit({t: 'count', p: a.p, id: a.id, d: a.i < count ? -1 : 1});
+      break;
+    }
     case 'hand': {
       // In the hand being played, entry runs player to player; older hands are single edits.
       const seq = a.r >= deriveState(defOf(game), game).round;
@@ -801,6 +810,35 @@ $('newGame').addEventListener('click', (ev) => {
   }, 3000);
 });
 $('home').addEventListener('click', () => doAction({type: 'home'}));
+
+// Testing: replace the current game with a sample one (same players), or clear history.
+function fillSample(id) {
+  const def = GAMES[id];
+  const players = (game?.players ?? settings.players ?? DEFAULT_PLAYERS).slice(0, def.maxPlayers);
+  startNewGame(id, players);
+  const events = def.type === 'rounds' ? sampleRummy(def, players.length) : sampleYahtzee(def, players.length);
+  for (const e of events) game = apply(def, game, e);
+  game = {...game, updatedAt: Date.now()};
+  ui.message = `Sample ${def.name} game. New game or Undo to leave it.`;
+  ui.page = null;
+  focusNext();
+  redraw({full: true});
+}
+$('sampleYahtzee').addEventListener('click', () => fillSample('yahtzee'));
+$('sampleRummy').addEventListener('click', () => fillSample('rummy'));
+$('clearHistory').addEventListener('click', (ev) => {
+  const b = ev.currentTarget;
+  if (!b.dataset.confirm) {
+    b.dataset.confirm = '1';
+    b.textContent = 'Tap again to clear';
+    setTimeout(() => { delete b.dataset.confirm; b.textContent = 'Clear history'; }, 3000);
+    return;
+  }
+  delete b.dataset.confirm;
+  b.textContent = 'Clear history';
+  history = [];
+  redraw({full: true});
+});
 
 $('profile').value = settings.profile;
 $('profile').addEventListener('change', (e) => {

@@ -154,7 +154,7 @@ let lastHistoryBox = [0, 0];
 export const historyBox = () => lastHistoryBox;
 
 // Finished games, newest first: date, game, and each player's final score with the
-// winners in bold. Games left unfinished carry a * and no winner.
+// winners in bold and boxed. Games left unfinished carry a * and no winner.
 function drawHistory(g, out, history, ui, y0, y1) {
   const {fonts, box, text, vmid, frame} = g;
   lastHistoryBox = [y0, y1];
@@ -190,8 +190,10 @@ function drawHistory(g, out, history, ui, y0, y1) {
     text(fonts.r16, g.fit(fonts.r16, (GAMES[h.gameId]?.name ?? h.gameId) + (h.finished ? '' : ' *'), gameW - 8), 16 + dateW, vmid(fonts.r16, ry, rh));
     h.players.forEach((name, p) => {
       const x = px0 + p * cellW;
-      // Winners in bold; everyone else regular.
-      const f = h.winners.includes(p) ? fonts.b16 : fonts.r16;
+      // Winners in bold with a box; everyone else regular.
+      const won = h.winners.includes(p);
+      const f = won ? fonts.b16 : fonts.r16;
+      if (won) frame(x + 2, ry + 2, cellW - 4, rh - 4, 2);
       const sw = text(f, String(h.totals[p]), x + cellW - 8, vmid(f, ry, rh), 'right');
       text(f, g.fit(f, name, cellW - 22 - sw), x + 8, vmid(f, ry, rh));
     });
@@ -426,12 +428,26 @@ function drawSheet(g, def, game, st, ui, out) {
           const v = st.scores[p][id];
           // A scratch is written as a plain 0, like on paper.
           if (v !== undefined) text(v === 0 ? fonts.r16 : valueFont, String(v), cx, vmid(v === 0 ? fonts.r16 : valueFont, y, h), 'center');
+        } else if (row.boxes) {
+          // Checkboxes, tapped directly (no dialog): each takes a quarter of the cell
+          // as its touch target; the drawn box is as big as the row allows.
+          const count = st.counters[p][id];
+          const slice = colW / row.max, inner = (colW - 20) / row.max;
+          const bh = Math.min(h - 10, 30), bw = Math.min(inner - 8, Math.round(bh * 1.4));
+          for (let i = 0; i < row.max; i++) {
+            const sx = Math.round(x + i * slice);
+            const bx = Math.round(x + 10 + i * inner + (inner - bw) / 2), by = y + Math.floor((h - bh) / 2);
+            g.frame(bx, by, bw, bh, 2);
+            if (i < count) box(bx + 5, by + 5, bw - 10, bh - 10);
+            out.hits.push({x: sx, y, w: Math.round(slice), h, action: {type: 'bonusBox', p, id, i}});
+          }
         } else {
           const count = st.counters[p][id];
           if (count) text(valueFont, `${count}× = ${count * row.per}`, cx, vmid(valueFont, y, h), 'center');
         }
-        const r = {p, x, y, w: colW, h, action: {type: isCat ? 'cell' : 'counter', p, id}};
-        out.hits.push(r);
+        // Buttons: Select on a checkbox cell adds one check.
+        const r = {p, x, y, w: colW, h, action: isCat ? {type: 'cell', p, id} : row.boxes ? {type: 'bonusBox', p, id, i: st.counters[p][id]} : {type: 'counter', p, id}};
+        if (!row.boxes) out.hits.push(r);
         cells.push(r);
       } else {
         const v = st.derived[p][id];

@@ -115,6 +115,11 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
     </form>
   </section>
   <section>
+    <h2>Testing</h2>
+    <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="clearHistory">Clear history</button></div>
+    <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands to a 500 target. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
+  </section>
+  <section>
     <h2>Buttons and keys</h2>
     <dl>
       <dt><kbd>◀</kbd> <kbd>▶</kbd></dt><dd>Move the cursor down the current player's column, or through picker values. Hold to switch player (or jump 5 values).</dd>
@@ -866,15 +871,15 @@ const YAHTZEE = {
     {id: 'sixes', label: 'Sixes', hint: 'sum of 6s', section: 'upper', choice: {kind: 'multiples', face: 6}, keypad: false},
     {id: 'threeKind', label: '3 of a kind', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
     {id: 'fourKind', label: '4 of a kind', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
-    {id: 'fullHouse', label: 'Full house', hint: '25', section: 'lower', choice: {kind: 'fixed', value: 25}},
-    {id: 'smStraight', label: 'Sm straight', hint: '30', section: 'lower', choice: {kind: 'fixed', value: 30}},
-    {id: 'lgStraight', label: 'Lg straight', hint: '40', section: 'lower', choice: {kind: 'fixed', value: 40}},
-    {id: 'yahtzee', label: 'YAHTZEE', hint: '50', section: 'lower', choice: {kind: 'fixed', value: 50}},
+    {id: 'fullHouse', label: 'Full house', hint: '25', section: 'lower', choice: {kind: 'fixed', value: 25}, keypad: false},
+    {id: 'smStraight', label: 'Sm straight', hint: '30', section: 'lower', choice: {kind: 'fixed', value: 30}, keypad: false},
+    {id: 'lgStraight', label: 'Lg straight', hint: '40', section: 'lower', choice: {kind: 'fixed', value: 40}, keypad: false},
+    {id: 'yahtzee', label: 'YAHTZEE', hint: '50', section: 'lower', choice: {kind: 'fixed', value: 50}, keypad: false},
     {id: 'chance', label: 'Chance', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
   ],
   // Bonus counters: tallies a player increments, each worth `per` points.
   counters: [
-    {id: 'yahtzeeBonus', label: 'Yahtzee bonus', hint: '100 each', per: 100, max: 99},
+    {id: 'yahtzeeBonus', label: 'Yahtzee bonus', hint: '100 each', per: 100, max: 4, boxes: true}, // checkboxes on the sheet
   ],
   // Derived rows, evaluated in order. `sum` adds categories of a section (or listed
   // ids, which may name earlier derived rows or counters); `threshold` awards
@@ -1332,7 +1337,7 @@ let lastHistoryBox = [0, 0];
 const historyBox = () => lastHistoryBox;
 
 // Finished games, newest first: date, game, and each player's final score with the
-// winners in bold. Games left unfinished carry a * and no winner.
+// winners in bold and boxed. Games left unfinished carry a * and no winner.
 function drawHistory(g, out, history, ui, y0, y1) {
   const {fonts, box, text, vmid, frame} = g;
   lastHistoryBox = [y0, y1];
@@ -1368,8 +1373,10 @@ function drawHistory(g, out, history, ui, y0, y1) {
     text(fonts.r16, g.fit(fonts.r16, (GAMES[h.gameId]?.name ?? h.gameId) + (h.finished ? '' : ' *'), gameW - 8), 16 + dateW, vmid(fonts.r16, ry, rh));
     h.players.forEach((name, p) => {
       const x = px0 + p * cellW;
-      // Winners in bold; everyone else regular.
-      const f = h.winners.includes(p) ? fonts.b16 : fonts.r16;
+      // Winners in bold with a box; everyone else regular.
+      const won = h.winners.includes(p);
+      const f = won ? fonts.b16 : fonts.r16;
+      if (won) frame(x + 2, ry + 2, cellW - 4, rh - 4, 2);
       const sw = text(f, String(h.totals[p]), x + cellW - 8, vmid(f, ry, rh), 'right');
       text(f, g.fit(f, name, cellW - 22 - sw), x + 8, vmid(f, ry, rh));
     });
@@ -1604,12 +1611,26 @@ function drawSheet(g, def, game, st, ui, out) {
           const v = st.scores[p][id];
           // A scratch is written as a plain 0, like on paper.
           if (v !== undefined) text(v === 0 ? fonts.r16 : valueFont, String(v), cx, vmid(v === 0 ? fonts.r16 : valueFont, y, h), 'center');
+        } else if (row.boxes) {
+          // Checkboxes, tapped directly (no dialog): each takes a quarter of the cell
+          // as its touch target; the drawn box is as big as the row allows.
+          const count = st.counters[p][id];
+          const slice = colW / row.max, inner = (colW - 20) / row.max;
+          const bh = Math.min(h - 10, 30), bw = Math.min(inner - 8, Math.round(bh * 1.4));
+          for (let i = 0; i < row.max; i++) {
+            const sx = Math.round(x + i * slice);
+            const bx = Math.round(x + 10 + i * inner + (inner - bw) / 2), by = y + Math.floor((h - bh) / 2);
+            g.frame(bx, by, bw, bh, 2);
+            if (i < count) box(bx + 5, by + 5, bw - 10, bh - 10);
+            out.hits.push({x: sx, y, w: Math.round(slice), h, action: {type: 'bonusBox', p, id, i}});
+          }
         } else {
           const count = st.counters[p][id];
           if (count) text(valueFont, `${count}× = ${count * row.per}`, cx, vmid(valueFont, y, h), 'center');
         }
-        const r = {p, x, y, w: colW, h, action: {type: isCat ? 'cell' : 'counter', p, id}};
-        out.hits.push(r);
+        // Buttons: Select on a checkbox cell adds one check.
+        const r = {p, x, y, w: colW, h, action: isCat ? {type: 'cell', p, id} : row.boxes ? {type: 'bonusBox', p, id, i: st.counters[p][id]} : {type: 'counter', p, id}};
+        if (!row.boxes) out.hits.push(r);
         cells.push(r);
       } else {
         const v = st.derived[p][id];
@@ -1837,10 +1858,107 @@ function drawPicker(g, def, game, st, ui, out) {
 
 const ALL_GAMES = GAMES;
 
+// ---- src/sample.js ----
+// Testing aid: event logs for plausible sample games, so layouts can be checked
+// without entering every score by hand. Not part of the product.
+//
+// Yahtzee is played out with real dice and real scoring (a simple greedy player);
+// Rummy hands are random but shaped like real ones (one player goes out per hand,
+// others can go negative).
+
+const FACE = {ones: 1, twos: 2, threes: 3, fours: 4, fives: 5, sixes: 6};
+const roll = (rng) => 1 + Math.floor(rng() * 6);
+
+// Score five dice in a category under the standard rules.
+function yahtzeeScore(cat, dice) {
+  const counts = [0, 0, 0, 0, 0, 0, 0];
+  for (const d of dice) counts[d]++;
+  const sum = dice.reduce((a, b) => a + b, 0);
+  const max = Math.max(...counts);
+  const has = (run) => run.every((f) => counts[f] > 0);
+  if (FACE[cat]) return counts[FACE[cat]] * FACE[cat];
+  switch (cat) {
+    case 'threeKind': return max >= 3 ? sum : 0;
+    case 'fourKind': return max >= 4 ? sum : 0;
+    case 'fullHouse': return counts.includes(3) && counts.includes(2) ? 25 : 0;
+    case 'smStraight': return has([1, 2, 3, 4]) || has([2, 3, 4, 5]) || has([3, 4, 5, 6]) ? 30 : 0;
+    case 'lgStraight': return has([1, 2, 3, 4, 5]) || has([2, 3, 4, 5, 6]) ? 40 : 0;
+    case 'yahtzee': return max === 5 ? 50 : 0;
+    case 'chance': return sum;
+  }
+  return 0;
+}
+
+// One turn: roll, then twice keep the most common face (ties: the higher) and reroll the rest.
+function playTurn(rng) {
+  let dice = Array.from({length: 5}, () => roll(rng));
+  for (let i = 0; i < 2; i++) {
+    const counts = [0, 0, 0, 0, 0, 0, 0];
+    for (const d of dice) counts[d]++;
+    let keep = 6;
+    for (let f = 6; f >= 1; f--) if (counts[f] > counts[keep]) keep = f;
+    dice = dice.map((d) => (d === keep ? d : roll(rng)));
+  }
+  return dice;
+}
+
+// Play `rounds` rounds for every player; returns the events in table order.
+function sampleYahtzee(def, nPlayers, rng = Math.random, rounds = def.categories.length - 1) {
+  const events = [];
+  const open = Array.from({length: nPlayers}, () => new Set(def.categories.map((c) => c.id)));
+  const yahtzee50 = Array(nPlayers).fill(false);
+  const bonus = Array(nPlayers).fill(0);
+  const upper = new Set(def.categories.filter((c) => c.section === 'upper').map((c) => c.id));
+  for (let r = 0; r < rounds; r++) {
+    for (let p = 0; p < nPlayers; p++) {
+      const dice = playTurn(rng);
+      if (yahtzee50[p] && yahtzeeScore('yahtzee', dice) === 50 && bonus[p] < 4) {
+        bonus[p]++;
+        events.push({t: 'count', p, id: 'yahtzeeBonus', d: 1});
+      }
+      // Best open box; upper boxes get a nudge so the 35 bonus sometimes happens, and
+      // Chance is held back unless nothing else scores.
+      let best = null;
+      for (const id of open[p]) {
+        const v = yahtzeeScore(id, dice);
+        const weight = v + (upper.has(id) && v >= 3 * FACE[id] ? 8 : 0) - (id === 'chance' ? 12 : 0);
+        if (!best || weight > best.weight) best = {id, v, weight};
+      }
+      if (best.v === 0) {
+        // Nothing scores: scratch the box that costs least (ones first, then rare boxes).
+        const order = ['ones', 'yahtzee', 'lgStraight', 'twos', 'fourKind', 'smStraight', 'fullHouse', 'threes', 'threeKind', 'fours', 'fives', 'sixes', 'chance'];
+        const id = order.find((x) => open[p].has(x)) ?? [...open[p]][0];
+        best = {id, v: yahtzeeScore(id, dice)};
+      }
+      if (best.id === 'yahtzee' && best.v === 50) yahtzee50[p] = true;
+      open[p].delete(best.id);
+      events.push({t: 'score', p, cat: best.id, v: best.v});
+    }
+  }
+  return events;
+}
+
+// Rummy hands until someone reaches the target (scores in 5s, as with card points).
+function sampleRummy(def, nPlayers, rng = Math.random, target = 500) {
+  const events = [{t: 'target', v: target}];
+  const totals = Array(nPlayers).fill(0);
+  const five = (lo, hi) => 5 * Math.round((lo + rng() * (hi - lo)) / 5);
+  for (let r = 0; r < def.maxRounds && Math.max(...totals) < target; r++) {
+    const out = Math.floor(rng() * nPlayers);
+    for (let p = 0; p < nPlayers; p++) {
+      const v = p === out ? five(30, 120) : five(-60, 85);
+      totals[p] += v;
+      events.push({t: 'score', p, r, v});
+    }
+  }
+  return events;
+}
+
 // ---- src/app.js ----
 // Browser shell: owns UI state, input (touch, simulated buttons, keyboard), power and
 // standby, persistence, and drives the simulated e-paper panel. On the real device this
 // is the firmware main loop; the engine and renderer are what carry over.
+
 
 
 
@@ -2119,6 +2237,14 @@ function doAction(a) {
     case 'counter':
       openPicker({p: a.p, id: a.id});
       break;
+    case 'bonusBox': {
+      // Tap an empty box: one more check. Tap a checked one: one fewer.
+      const ctr = defOf(game).counters.find((c) => c.id === a.id);
+      const count = deriveState(defOf(game), game).counters[a.p][a.id];
+      if (a.i >= ctr.max) ui.message = `${ctr.label}: all ${ctr.max} boxes are checked; tap one to remove a check.`;
+      else commit({t: 'count', p: a.p, id: a.id, d: a.i < count ? -1 : 1});
+      break;
+    }
     case 'hand': {
       // In the hand being played, entry runs player to player; older hands are single edits.
       const seq = a.r >= deriveState(defOf(game), game).round;
@@ -2640,6 +2766,35 @@ $('newGame').addEventListener('click', (ev) => {
   }, 3000);
 });
 $('home').addEventListener('click', () => doAction({type: 'home'}));
+
+// Testing: replace the current game with a sample one (same players), or clear history.
+function fillSample(id) {
+  const def = GAMES[id];
+  const players = (game?.players ?? settings.players ?? DEFAULT_PLAYERS).slice(0, def.maxPlayers);
+  startNewGame(id, players);
+  const events = def.type === 'rounds' ? sampleRummy(def, players.length) : sampleYahtzee(def, players.length);
+  for (const e of events) game = apply(def, game, e);
+  game = {...game, updatedAt: Date.now()};
+  ui.message = `Sample ${def.name} game. New game or Undo to leave it.`;
+  ui.page = null;
+  focusNext();
+  redraw({full: true});
+}
+$('sampleYahtzee').addEventListener('click', () => fillSample('yahtzee'));
+$('sampleRummy').addEventListener('click', () => fillSample('rummy'));
+$('clearHistory').addEventListener('click', (ev) => {
+  const b = ev.currentTarget;
+  if (!b.dataset.confirm) {
+    b.dataset.confirm = '1';
+    b.textContent = 'Tap again to clear';
+    setTimeout(() => { delete b.dataset.confirm; b.textContent = 'Clear history'; }, 3000);
+    return;
+  }
+  delete b.dataset.confirm;
+  b.textContent = 'Clear history';
+  history = [];
+  redraw({full: true});
+});
 
 $('profile').value = settings.profile;
 $('profile').addEventListener('change', (e) => {

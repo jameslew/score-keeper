@@ -17,6 +17,7 @@ const modules = [
   'src/engine.js',
   'src/profiles.js',
   'src/render.js',
+  'src/sample.js',
   'src/app.js',
 ];
 const strip = (src) =>
