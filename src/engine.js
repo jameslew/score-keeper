@@ -1,0 +1,180 @@
+// Scoring engine: pure functions, no DOM, no storage, no clock.
+// Design principle: like a paper sheet, the engine does not enforce game rules. Any
+// whole number 0..MAX_SCORE can go in any box; it only provides the slots and does
+// the arithmetic (totals, threshold bonuses, counters). Choices are suggestions.
+// A game is a data definition; a game in progress is {def, players, events}.
+// State is always derived by folding the event log, so undo = drop the last event,
+// and the log is the only thing that needs persisting (small enough for ESP32 NVS/flash).
+
+// ---- Game definitions -----------------------------------------------------------
+
+export const MAX_SCORE = 999;
+
+// Suggested values offered as one-tap shortcuts (any value can still be typed).
+// Choice kinds (each also suggests 0 = scratch):
+//   {kind:'multiples', face}   0, 1×face … 5×face   (upper section)
+//   {kind:'range', min, max}   any total in min..max (sum of dice)
+//   {kind:'fixed', value}      value or 0
+export const YAHTZEE = {
+  id: 'yahtzee',
+  name: 'Yahtzee',
+  minPlayers: 1,
+  maxPlayers: 4,
+  categories: [
+    {id: 'ones', label: 'Ones', hint: 'sum of 1s', section: 'upper', choice: {kind: 'multiples', face: 1}},
+    {id: 'twos', label: 'Twos', hint: 'sum of 2s', section: 'upper', choice: {kind: 'multiples', face: 2}},
+    {id: 'threes', label: 'Threes', hint: 'sum of 3s', section: 'upper', choice: {kind: 'multiples', face: 3}},
+    {id: 'fours', label: 'Fours', hint: 'sum of 4s', section: 'upper', choice: {kind: 'multiples', face: 4}},
+    {id: 'fives', label: 'Fives', hint: 'sum of 5s', section: 'upper', choice: {kind: 'multiples', face: 5}},
+    {id: 'sixes', label: 'Sixes', hint: 'sum of 6s', section: 'upper', choice: {kind: 'multiples', face: 6}},
+    {id: 'threeKind', label: '3 of a kind', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
+    {id: 'fourKind', label: '4 of a kind', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
+    {id: 'fullHouse', label: 'Full house', hint: '25', section: 'lower', choice: {kind: 'fixed', value: 25}},
+    {id: 'smStraight', label: 'Sm straight', hint: '30', section: 'lower', choice: {kind: 'fixed', value: 30}},
+    {id: 'lgStraight', label: 'Lg straight', hint: '40', section: 'lower', choice: {kind: 'fixed', value: 40}},
+    {id: 'yahtzee', label: 'YAHTZEE', hint: '50', section: 'lower', choice: {kind: 'fixed', value: 50}},
+    {id: 'chance', label: 'Chance', hint: 'sum all', section: 'lower', choice: {kind: 'range', min: 5, max: 30}},
+  ],
+  // Bonus counters: tallies a player increments, each worth `per` points.
+  counters: [
+    {id: 'yahtzeeBonus', label: 'Yahtzee bonus', hint: '100 each', per: 100, max: 99},
+  ],
+  // Derived rows, evaluated in order. `sum` adds categories of a section (or listed
+  // ids, which may name earlier derived rows or counters); `threshold` awards
+  // `award` when `of` reaches `min`.
+  derived: [
+    {id: 'upperTotal', label: 'Upper total', hint: '63 = bonus', sum: {section: 'upper'}},
+    {id: 'upperBonus', label: 'Upper bonus', hint: '35', threshold: {of: 'upperTotal', min: 63, award: 35}},
+    {id: 'lowerTotal', label: 'Lower total', sum: {section: 'lower'}},
+    {id: 'total', label: 'TOTAL', sum: {ids: ['upperTotal', 'upperBonus', 'lowerTotal', 'yahtzeeBonus']}},
+  ],
+  totalId: 'total',
+  // Rows of the printed score sheet, top to bottom (category, derived or counter ids).
+  sheet: ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes', 'upperTotal', 'upperBonus',
+    'threeKind', 'fourKind', 'fullHouse', 'smStraight', 'lgStraight', 'yahtzee', 'chance',
+    'yahtzeeBonus', 'total'],
+};
+
+export const GAMES = {yahtzee: YAHTZEE};
+
+// ---- Choices --------------------------------------------------------------------
+
+// Suggested values for a category, as [{value, label}], scratch (0) first.
+export function choicesFor(category) {
+  const c = category.choice;
+  const out = [{value: 0, label: 'Scratch 0'}];
+  if (c.kind === 'multiples')
+    for (let n = 1; n <= 5; n++) out.push({value: n * c.face, label: `${n}×${c.face} = ${n * c.face}`});
+  else if (c.kind === 'range') for (let v = c.min; v <= c.max; v++) out.push({value: v, label: String(v)});
+  else if (c.kind === 'fixed') out.push({value: c.value, label: String(c.value)});
+  return out;
+}
+
+// Only sanity limits: a whole number that fits the box. No game rules.
+export function isValidScore(value) {
+  return Number.isInteger(value) && value >= 0 && value <= MAX_SCORE;
+}
+
+// ---- Game lifecycle -------------------------------------------------------------
+
+export function newGame(def, players) {
+  if (players.length < def.minPlayers || players.length > def.maxPlayers)
+    throw new RangeError(`${def.name} takes ${def.minPlayers}-${def.maxPlayers} players`);
+  return {gameId: def.id, players: players.slice(), events: []};
+}
+
+// Events:
+//   {t:'score', p, cat, v}   set (or correct) a category
+//   {t:'clear', p, cat}      empty a category (correction)
+//   {t:'count', p, id, d}    change a counter by d (+1/-1)
+// apply() validates and returns a new game, or throws. Games are never mutated.
+export function apply(def, game, event) {
+  const state = deriveState(def, game);
+  const {p} = event;
+  if (!Number.isInteger(p) || p < 0 || p >= game.players.length) throw new RangeError('Bad player');
+  if (event.t === 'score') {
+    const cat = def.categories.find((c) => c.id === event.cat);
+    if (!cat) throw new RangeError(`Unknown category ${event.cat}`);
+    if (!isValidScore(event.v)) throw new RangeError(`Scores are whole numbers from 0 to ${MAX_SCORE}`);
+    if (state.scores[p][cat.id] === event.v) return game; // no-op
+  } else if (event.t === 'clear') {
+    if (state.scores[p][event.cat] === undefined) return game;
+  } else if (event.t === 'count') {
+    const ctr = def.counters.find((c) => c.id === event.id);
+    if (!ctr) throw new RangeError(`Unknown counter ${event.id}`);
+    const next = state.counters[p][ctr.id] + event.d;
+    if (next < 0 || next > ctr.max) throw new RangeError(`${ctr.label} count must stay between 0 and ${ctr.max}`);
+  } else throw new RangeError(`Unknown event ${event.t}`);
+  return {...game, events: [...game.events, {...event}]};
+}
+
+export function undo(game) {
+  if (!game.events.length) return game;
+  return {...game, events: game.events.slice(0, -1)};
+}
+
+// ---- Derived state --------------------------------------------------------------
+
+// Fold the event log into scores, counters, derived totals, and turn info.
+export function deriveState(def, game) {
+  const n = game.players.length;
+  const scores = Array.from({length: n}, () => ({}));
+  const counters = Array.from({length: n}, () => Object.fromEntries(def.counters.map((c) => [c.id, 0])));
+  const lastFilled = Array(n).fill(-1);
+  game.events.forEach((e, i) => {
+    if (e.t === 'score') {
+      scores[e.p][e.cat] = e.v;
+      lastFilled[e.p] = i;
+    } else if (e.t === 'clear') delete scores[e.p][e.cat];
+    else if (e.t === 'count') counters[e.p][e.id] += e.d;
+  });
+  const derived = scores.map((s, p) => computeDerived(def, s, counters[p]));
+  const filled = scores.map((s) => def.categories.filter((c) => s[c.id] !== undefined).length);
+  const minFilled = Math.min(...filled);
+  const complete = minFilled === def.categories.length;
+  // Whose turn: the first player (in seating order) with the fewest boxes filled.
+  const current = complete ? -1 : filled.indexOf(minFilled);
+  const totals = derived.map((d) => d[def.totalId]);
+  const best = Math.max(...totals);
+  return {
+    scores,
+    counters,
+    derived,
+    filled,
+    totals,
+    round: Math.min(minFilled + 1, def.categories.length),
+    current,
+    complete,
+    winners: complete ? totals.flatMap((t, p) => (t === best ? [p] : [])) : [],
+  };
+}
+
+export function computeDerived(def, playerScores, playerCounters) {
+  const out = {};
+  for (const ctr of def.counters) out[ctr.id] = (playerCounters[ctr.id] || 0) * ctr.per;
+  const lookup = (id) => out[id] ?? playerScores[id] ?? 0;
+  for (const row of def.derived) {
+    if (row.sum?.section)
+      out[row.id] = def.categories
+        .filter((c) => c.section === row.sum.section)
+        .reduce((acc, c) => acc + (playerScores[c.id] ?? 0), 0);
+    else if (row.sum?.ids) out[row.id] = row.sum.ids.reduce((acc, id) => acc + lookup(id), 0);
+    else if (row.threshold) out[row.id] = lookup(row.threshold.of) >= row.threshold.min ? row.threshold.award : 0;
+  }
+  return out;
+}
+
+// How far a player is from a threshold row (e.g. "need 15 for the upper bonus").
+// Returns null once reached or no longer reachable.
+export function thresholdProgress(def, playerScores, rowId) {
+  const row = def.derived.find((r) => r.id === rowId);
+  if (!row?.threshold) return null;
+  const src = def.derived.find((r) => r.id === row.threshold.of);
+  const cats = def.categories.filter((c) => c.section === src?.sum?.section);
+  const have = cats.reduce((a, c) => a + (playerScores[c.id] ?? 0), 0);
+  if (have >= row.threshold.min) return {reached: true, need: 0, possible: true};
+  const maxLeft = cats
+    .filter((c) => playerScores[c.id] === undefined)
+    .reduce((a, c) => a + Math.max(...choicesFor(c).map((x) => x.value)), 0);
+  return {reached: false, need: row.threshold.min - have, possible: have + maxLeft >= row.threshold.min};
+}
