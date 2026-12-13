@@ -204,6 +204,7 @@ function redraw({full = false} = {}) {
     ui.hint = ui.sleeping || ui.picker ? '' : ui.showFocus ? '◀ ▶ move · Select opens · hold ▶ next player' : '';
     layout = render(fctx, fonts, def, game, st, ui);
   } else if (ui.screen === 'setup') {
+    if (ui.keyboard) ui.keyboard.suggestions = nameSuggestions(ui.setup, ui.keyboard);
     layout = renderSetup(fctx, fonts, ui.setup, ui);
   } else {
     ui.screen = 'home';
@@ -216,11 +217,15 @@ function redraw({full = false} = {}) {
   const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd);
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
+  // No automatic (every-N-partials) full refresh while a dialog is open: typing a
+  // score should never flash the screen. The close refresh above takes its place.
+  display.panel.fullEvery = overlayOpen || settings.fullEvery >= 21 ? Infinity : settings.fullEvery;
   display.submit(frameCanvas, {full});
   save();
   showStats();
   syncPlayersForm();
   window.__state = {game, ui: {...ui}, st}; // for tests
+  window.__act = doAction;
 }
 
 // ---- Actions ----
@@ -400,6 +405,9 @@ function doAction(a) {
       }
       break;
     }
+    case 'kbPick':
+      ui.keyboard.text = a.name;
+      return doAction({type: 'kbDone'});
     case 'kbDone': {
       const kb = ui.keyboard;
       ui.setup.names[kb.i] = kb.text.trim() || `Player ${kb.i + 1}`;
@@ -428,6 +436,28 @@ function doAction(a) {
   }
   redraw();
 }
+// Name suggestions for the setup keyboard: everyone who played in the last month
+// (history plus the current and previous game), most recent first, so the last few
+// days' players lead. De-duplicated ignoring case and spaces, keeping the most recent
+// spelling. Names already in the lineup are left out; typed letters narrow the list.
+// The renderer shows as many as fit.
+function nameSuggestions(setup, kb) {
+  const since = Date.now() - 31 * 864e5;
+  const seen = [];
+  for (const h of history) h.players.forEach((n) => seen.push({name: n, at: h.endedAt}));
+  for (const g of [game, prevGame]) g?.players.forEach((n) => seen.push({name: n, at: g.updatedAt || g.startedAt || 0}));
+  const key = (n) => n.trim().replace(/\s+/g, ' ').toLowerCase();
+  const lineup = new Set(setup.names.slice(0, setup.count).map(key));
+  const typed = key(kb.text);
+  const out = new Map();
+  for (const {name, at} of seen.filter((r) => r.at >= since).sort((a, b) => b.at - a.at)) {
+    const k = key(name);
+    if (!k || out.has(k) || lineup.has(k) || /^player \d$/.test(k) || (typed && !k.startsWith(typed))) continue;
+    out.set(k, name.trim().replace(/\s+/g, ' '));
+  }
+  return [...out.values()];
+}
+
 // New-game setup: count and names, with "same players as last game" one tap away.
 function openSetup(id) {
   const last = settings.players ?? game?.players ?? null;

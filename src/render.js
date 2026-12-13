@@ -70,7 +70,7 @@ function painter(ctx, fonts) {
     box(x, y, w, h);
     ctx.fillStyle = '#000';
   };
-  return {fonts, box, white, frame, text, vmid, fit, dotted, ring, dialog};
+  return {fonts, box, white, frame, text, vmid, fit, dotted, ring, dialog, measure};
 }
 
 function clear(ctx) {
@@ -88,7 +88,7 @@ function sleepBadge(g, ui) {
 
 function footer(g, ui) {
   const footY = H - FOOT_H;
-  if (ui.message) g.text(g.fonts.r16, g.fit(g.fonts.r16, ui.message, W - 300), 10, g.vmid(g.fonts.r16, footY, FOOT_H));
+  if (ui.message) g.text(g.fonts.r16, g.fit(g.fonts.r16, ui.message, W - 360), 10, g.vmid(g.fonts.r16, footY, FOOT_H));
   return footY;
 }
 
@@ -258,21 +258,36 @@ function drawKeyboard(g, setup, ui, out) {
   out.hits = [];
   out.focusables = [];
   const {fonts, text, vmid, frame} = g;
-  const rect = g.dialog(Math.min(720, W - 12), 320);
+  const SUG = 52; // suggestion row
+  const rect = g.dialog(Math.min(720, W - 12), 320 + SUG);
   const {x: px, y: py, w: PW} = rect;
   text(fonts.b20, `Player ${ui.keyboard.i + 1} name`, px + 16, py + 12);
   frame(px + 16, py + 42, PW - 32, 44, 2);
   text(fonts.b24, `${ui.keyboard.text}_`, px + 28, vmid(fonts.b24, py + 42, 44));
+  // Recent players, one tap each (only as many as fit; filtered by what is typed).
+  const sy = py + 94;
+  let sx = px + 16;
+  const names = ui.keyboard.suggestions ?? [];
+  let shown = 0;
+  for (const name of names) {
+    const bw = Math.max(90, g.measure(fonts.b16, name) + 28);
+    if (sx + bw > px + PW - 16) break;
+    button(g, out, sx, sy, bw, 44, name, '', {type: 'kbPick', name}, {prefer: shown === 0});
+    sx += bw + 8;
+    shown++;
+  }
+  if (!shown) text(fonts.r14, ui.keyboard.text ? 'No recent player starts like that' : 'Names from recent games show up here', px + 16, vmid(fonts.r14, sy, 44));
+  const ky = py + 98 + SUG;
   const gap = 6, kh = 44, kw = Math.min(60, Math.floor((PW - 32 - 9 * gap) / 10));
   KB_ROWS.forEach((row, ri) => {
     const rowW = row.length * kw + (row.length - 1) * gap + (ri === 2 ? gap + 96 : 0);
     const x0 = px + (PW - rowW) / 2;
     [...row].forEach((ch, i) =>
-      button(g, out, x0 + i * (kw + gap), py + 98 + ri * (kh + gap), kw, kh, ch, '', {type: 'kb', k: ch}, {prefer: ri === 0 && i === 0}),
+      button(g, out, x0 + i * (kw + gap), ky + ri * (kh + gap), kw, kh, ch, '', {type: 'kb', k: ch}, {prefer: !shown && ri === 0 && i === 0}),
     );
-    if (ri === 2) button(g, out, x0 + row.length * (kw + gap), py + 98 + ri * (kh + gap), 96, kh, '←', '', {type: 'kb', k: 'back'});
+    if (ri === 2) button(g, out, x0 + row.length * (kw + gap), ky + ri * (kh + gap), 96, kh, '←', '', {type: 'kb', k: 'back'});
   });
-  const ay = py + 98 + 3 * (kh + gap) + 6;
+  const ay = ky + 3 * (kh + gap) + 6;
   button(g, out, px + 16, ay, 200, kh, 'Space', '', {type: 'kb', k: ' '});
   button(g, out, px + 224, ay, 140, kh, 'Clear', '', {type: 'kb', k: 'clear'});
   button(g, out, px + PW - 16 - 180, ay, 180, kh, 'Done', '', {type: 'kbDone'}, {selected: true});
@@ -320,7 +335,10 @@ export function render(ctx, fonts, def, game, st, ui) {
     fx -= 8;
   };
   footBtn('Undo', 90, {type: 'undo'});
-  if (st.complete) footBtn('New game', 130, {type: 'newGame'}, true);
+  if (st.complete) {
+    footBtn('New game', 130, {type: 'newGame'}, true);
+    footBtn('Menu', 90, {type: 'home'});
+  }
   else footBtn('End game', 130, {type: 'endGame'});
   if (!st.complete) text(fonts.r14, ui.hint || '', fx - 4, vmid(fonts.r14, footY, FOOT_H), 'right');
 
@@ -433,12 +451,12 @@ function drawSheet(g, def, game, st, ui, out) {
           // as its touch target; the drawn box is as big as the row allows.
           const count = st.counters[p][id];
           const slice = colW / row.max, inner = (colW - 20) / row.max;
-          const bh = Math.min(h - 10, 30), bw = Math.min(inner - 8, Math.round(bh * 1.4));
+          const bh = Math.min(h - (h < 30 ? 6 : 10), 30), bw = Math.min(inner - 8, Math.round(bh * 1.4)), inset = bh < 20 ? 3 : 5;
           for (let i = 0; i < row.max; i++) {
             const sx = Math.round(x + i * slice);
             const bx = Math.round(x + 10 + i * inner + (inner - bw) / 2), by = y + Math.floor((h - bh) / 2);
             g.frame(bx, by, bw, bh, 2);
-            if (i < count) box(bx + 5, by + 5, bw - 10, bh - 10);
+            if (i < count) box(bx + inset, by + inset, bw - 2 * inset, bh - 2 * inset);
             out.hits.push({x: sx, y, w: Math.round(slice), h, action: {type: 'bonusBox', p, id, i}});
           }
         } else {
@@ -596,7 +614,9 @@ function pickerSpec(def, game, st, pk) {
     return {title: `${who} · ${row.label}`, sub: `${row.per} points each · now ${current}`, current, counter: row};
   }
   const current = st.scores[pk.p][pk.id];
-  return {title: `${who} · ${row.label}`, sub: current === undefined ? `Usually: ${row.hint}` : `Now ${current}`, current, row, choices: choicesFor(row), keypad: row.keypad !== false, signed: false};
+  // Sums of dice (3/4 of a kind, Chance) have no common values: keypad only.
+  const choices = row.choice.kind === 'range' ? [] : choicesFor(row);
+  return {title: `${who} · ${row.label}`, sub: current === undefined ? `Usually: ${row.hint}` : `Now ${current}`, current, row, choices, keypad: row.keypad !== false, signed: false};
 }
 
 function drawPicker(g, def, game, st, ui, out) {

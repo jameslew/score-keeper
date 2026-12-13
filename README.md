@@ -67,6 +67,11 @@ node --test test/engine.test.js
 - Yahtzee: the upper section and the four fixed boxes (full house, straights, Yahtzee) offer
   just 0 or the usual score; 3/4 of a kind and Chance keep the keypad. The Yahtzee bonus is four
   checkboxes tapped right on the sheet (more than four is treated as an exception).
+- Pickers for 3/4 of a kind and Chance are keypad only (no "common" values for sums of dice).
+- A finished game's footer has Menu, New game and Undo.
+- Name keyboard suggests recent players (last month, most recent first, de-duplicated, minus
+  the lineup, narrowed by typed letters); one tap fills the name.
+- No automatic every-N full refresh while a dialog is open; closing it does one full refresh.
 - Testing aids in the side panel: Sample Yahtzee (12 of 13 rounds, played with real dice and
   scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Clear history.
 
