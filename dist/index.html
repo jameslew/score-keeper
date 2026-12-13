@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>E-ink tabletop scorer prototype</title>
+<title>Score Keeper prototype</title>
 <meta name="claude:search" content="A browser prototype of a tabletop e-ink score sheet for up to four players of Yahtzee or Rummy, drawn on a simulated 7.5 inch 800x480 monochrome e-paper panel. Tap a box to enter a score, or use simulated physical buttons; the panel shows partial and full refreshes, ghosting and standby. Side controls tune refresh timing and players.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9e6df,#17181a);--ink:light-dark(#1b1c1e,#e8e6e1);--muted:light-dark(#5d5f63,#a2a4a8);--card:light-dark(#f7f5f0,#222326);--line:light-dark(#cfcac0,#36383c);--accent:light-dark(#1f6f5c,#5cc2a6);--bezel:#2b2d31;--bezel2:#1d1e21}
@@ -61,8 +61,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <body>
 <main>
 <div class="wrap">
-  <h1>Tabletop e-ink scorer</h1>
-  <p class="sub">Prototype 0.5 (Yahtzee and Rummy) on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
+  <h1>Score Keeper</h1>
+  <p class="sub">Prototype 0.6 (Yahtzee and Rummy, with game history): an e-ink tabletop scorer on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
   <div class="device">
     <button class="hw power" data-btn="power" aria-label="Power / standby"></button>
     <span class="led" id="led" title="Power LED"></span>
@@ -941,9 +941,12 @@ function newGame(def, players) {
 //   {t:'score', p, cat, v}   set (or correct) a category
 //   {t:'clear', p, cat}      empty a category (correction)
 //   {t:'count', p, id, d}    change a counter by d (+1/-1)
+//   {t:'end'}                players call the game over (any game type; Undo reopens it).
+//                            Scores can still be corrected after it.
 // apply() validates and returns a new game, or throws. Games are never mutated.
 // Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round).
 function apply(def, game, event) {
+  if (event.t === 'end') return isEnded(game) ? game : {...game, events: [...game.events, {t: 'end'}]};
   if (def.type === 'rounds') return applyRounds(def, game, event);
   const state = deriveState(def, game);
   const {p} = event;
@@ -987,6 +990,14 @@ function applyRounds(def, game, event) {
   return {...game, events: [...game.events, {...event}]};
 }
 
+const isEnded = (game) => game.events.some((e) => e.t === 'end');
+
+// Winners: highest total (all tied players). A game definition may set lowWins.
+function winnersOf(def, totals) {
+  const best = def.lowWins ? Math.min(...totals) : Math.max(...totals);
+  return totals.flatMap((t, p) => (t === best ? [p] : []));
+}
+
 function undo(game) {
   if (!game.events.length) return game;
   return {...game, events: game.events.slice(0, -1)};
@@ -1011,11 +1022,11 @@ function deriveState(def, game) {
   const derived = scores.map((s, p) => computeDerived(def, s, counters[p]));
   const filled = scores.map((s) => def.categories.filter((c) => s[c.id] !== undefined).length);
   const minFilled = Math.min(...filled);
-  const complete = minFilled === def.categories.length;
+  const ended = isEnded(game);
+  const complete = ended || minFilled === def.categories.length;
   // Whose turn: the first player (in seating order) with the fewest boxes filled.
   const current = complete ? -1 : filled.indexOf(minFilled);
   const totals = derived.map((d) => d[def.totalId]);
-  const best = Math.max(...totals);
   return {
     scores,
     counters,
@@ -1024,8 +1035,9 @@ function deriveState(def, game) {
     totals,
     round: Math.min(minFilled + 1, def.categories.length),
     current,
+    ended,
     complete,
-    winners: complete ? totals.flatMap((t, p) => (t === best ? [p] : [])) : [],
+    winners: complete ? winnersOf(def, totals) : [],
   };
 }
 
@@ -1080,6 +1092,7 @@ function deriveRounds(def, game) {
   }
   const open = hands.findIndex((row) => row.some((v) => v === undefined));
   const round = open >= 0 ? open : hands.length;
+  const ended = isEnded(game);
   return {
     hands,
     running,
@@ -1089,8 +1102,9 @@ function deriveRounds(def, game) {
     target,
     reached: target ? acc.flatMap((t, p) => (t >= target ? [p] : [])) : [],
     current: -1,
-    complete: false,
-    winners: [],
+    ended,
+    complete: ended, // rounds games end only when the players say so
+    winners: ended ? winnersOf(def, acc) : [],
   };
 }
 
@@ -1258,50 +1272,110 @@ function footer(g, ui) {
 
 // ---- Home screen: resume the most recent game, or start a new one ----
 // `recent` is {def, game, st} or null. Only the most recent game is kept and shown.
-function renderHome(ctx, fonts, recent, ui, describeDate) {
+function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
   const g = painter(ctx, fonts);
   const {box, text, vmid, frame} = g;
   clear(ctx);
   const out = {hits: [], focusables: [], preferred: 0};
-  text(fonts.b24, 'SCORE SHEET', 10, vmid(fonts.b24, 0, HEAD_H));
+  text(fonts.b24, 'SCORE KEEPER', 10, vmid(fonts.b24, 0, HEAD_H));
   sleepBadge(g, ui);
   box(0, HEAD_H - 2, W, 2);
-  let y = HEAD_H + 14;
+  const tight = H < 600;
+  let y = HEAD_H + (tight ? 8 : 14);
   if (recent) {
     const {def, game, st} = recent;
-    const cardH = 150;
+    const cardH = tight ? 124 : 150;
+    const ls = tight ? [8, 28, 58, 80, 102] : [10, 30, 64, 88, 112];
     frame(16, y, W - 32, cardH, 3);
-    text(fonts.r14, 'Most recent game', 32, y + 10);
-    text(fonts.b24, def.name, 32, y + 30);
-    text(fonts.r16, g.fit(fonts.r16, game.players.join(', '), 480), 32, y + 64);
-    const where = def.type === 'rounds' ? `${def.roundLabel} ${st.round + 1}` : st.complete ? 'finished' : `round ${st.round} of ${def.categories.length}`;
-    text(fonts.r16, g.fit(fonts.r16, `${describeDate(game.updatedAt || game.startedAt)} · ${where}`, 480), 32, y + 88);
-    const best = Math.max(...st.totals);
-    const leaders = st.totals.flatMap((t, p) => (t === best ? [game.players[p]] : []));
-    if (game.events.length) text(fonts.r16, g.fit(fonts.r16, `High: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}`, 480), 32, y + 112);
-    homeButton(g, out, W - 16 - 16 - 220, y + 40, 220, 64, 'Resume', {type: 'resume'}, {selected: true, prefer: true});
-    y += cardH + 24;
-  } else {
-    text(fonts.b20, 'No game in progress', 32, y + 10);
-    y += 50;
+    text(fonts.r14, st.complete ? 'Last game (finished)' : 'Game in progress', 32, y + ls[0]);
+    text(fonts.b24, def.name, 32, y + ls[1]);
+    text(fonts.r16, g.fit(fonts.r16, game.players.join(', '), 480), 32, y + ls[2]);
+    const where = st.complete ? 'finished' : def.type === 'rounds' ? `${def.roundLabel} ${st.round + 1}` : `round ${st.round} of ${def.categories.length}`;
+    text(fonts.r16, g.fit(fonts.r16, `${describeDate(game.updatedAt || game.startedAt)} · ${where}`, 480), 32, y + ls[3]);
+    const lead = st.complete ? st.winners : winnersOf(def, st.totals);
+    const names = lead.map((p) => game.players[p]);
+    const best = st.totals[lead[0]];
+    if (game.events.length)
+      text(fonts.r16, g.fit(fonts.r16, `${st.complete ? 'Won' : 'High'}: ${names.length > 2 ? `${names.length} tied` : names.join(' & ')} ${best}`, 480), 32, y + ls[4]);
+    homeButton(g, out, W - 16 - 16 - 220, y + (cardH - 64) / 2, 220, 64, st.complete ? 'View' : 'Resume', {type: 'resume'}, {selected: !st.complete, prefer: !st.complete});
+    y += cardH + (tight ? 12 : 22);
   }
-  text(fonts.b20, recent ? 'Or start a new game' : 'Start a new game', 16, y);
-  y += 32;
+  text(fonts.b20, recent && !recent.st.complete ? 'Or start a new game' : 'Start a new game', 16, y);
+  y += 28;
   const games = Object.values(GAMES);
+  const startPref = !recent || recent.st.complete;
   if (H > W) {
     // Portrait: one big button per game, stacked.
-    games.forEach((d, i) => homeButton(g, out, 16, y + i * 96, W - 32, 84, d.name, {type: 'start', id: d.id}, {prefer: !recent && i === 0}));
-    y += games.length * 96 + 4;
+    games.forEach((d, i) => homeButton(g, out, 16, y + i * 76, W - 32, 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
+    y += games.length * 76 + 8;
   } else {
     const bw = Math.floor((W - 32 - (games.length - 1) * 16) / games.length);
-    games.forEach((d, i) => homeButton(g, out, 16 + i * (bw + 16), y, bw, 64, d.name, {type: 'start', id: d.id}, {prefer: !recent && i === 0}));
-    y += 64 + 10;
+    games.forEach((d, i) => homeButton(g, out, 16 + i * (bw + 16), y, bw, tight ? 52 : 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
+    y += (tight ? 52 : 64) + (tight ? 12 : 20);
   }
-  if (recent) text(fonts.r14, 'Starting a new game replaces the one above; Undo right after brings it back.', 16, y);
   const footY = footer(g, ui);
+  drawHistory(g, out, history, ui, y, footY - 4);
   text(fonts.r14, 'In a game, tap ◀ and its name at the top to come back here', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
   if (ui.showFocus && out.focusables.length) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
+}
+
+// Rows of history that fit between y0 and y1, and the paging that goes with them.
+function historyWindow(count, page, y0 = 0, y1 = 0) {
+  const rowH = H < 600 ? 24 : 30;
+  const fit = Math.max(1, Math.floor((y1 - y0 - 26) / rowH));
+  const maxStart = Math.max(0, count - fit);
+  const start = Math.min(page ?? 0, maxStart);
+  return {start, fit, rowH, maxStart, up: start > 0, down: start < maxStart};
+}
+let lastHistoryBox = [0, 0];
+const historyBox = () => lastHistoryBox;
+
+// Finished games, newest first: date, game, and each player's final score with the
+// winners shown in reverse. Games left unfinished carry a * and no winner.
+function drawHistory(g, out, history, ui, y0, y1) {
+  const {fonts, box, text, vmid, frame} = g;
+  lastHistoryBox = [y0, y1];
+  text(fonts.b20, 'Game history', 16, y0);
+  if (!history.length) {
+    text(fonts.r14, 'Finished games show up here, newest first.', 170, y0 + 4);
+    return;
+  }
+  const win = historyWindow(history.length, ui.histPage, y0, y1);
+  const shown = history.slice(win.start, win.start + win.fit);
+  const range = `${win.start + 1}–${win.start + shown.length} of ${history.length}`;
+  text(fonts.r14, history.some((h) => !h.finished) ? `${range} · * not finished` : range, 170, y0 + 4);
+  // Pager buttons (also: swipe up/down on the list).
+  const pb = (label, dir, x, enabled) => {
+    const r = {x, y: y0 - 4, w: 110, h: 24, action: {type: 'histPage', dir}};
+    if (!enabled) return text(fonts.r14, label, x + 55, vmid(fonts.r14, r.y, r.h), 'center');
+    frame(r.x, r.y, r.w, r.h, 1);
+    text(fonts.b16, label, x + 55, vmid(fonts.b16, r.y, r.h), 'center');
+    out.hits.push(r);
+    out.focusables.push(r);
+  };
+  if (win.up || win.down) {
+    pb('▲ newer', -1, W - 16 - 230, win.up);
+    pb('▼ older', 1, W - 16 - 110, win.down);
+  }
+  const ty = y0 + 26;
+  const dateW = 76, gameW = H > W ? 96 : 120, px0 = 16 + dateW + gameW, cellW = Math.floor((W - 16 - px0) / 4);
+  box(16, ty - 2, W - 32, 1);
+  shown.forEach((h, i) => {
+    const ry = ty + i * win.rowH, rh = win.rowH;
+    const d = new Date(h.endedAt);
+    text(fonts.r16, d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}), 20, vmid(fonts.r16, ry, rh));
+    text(fonts.r16, g.fit(fonts.r16, (GAMES[h.gameId]?.name ?? h.gameId) + (h.finished ? '' : ' *'), gameW - 8), 16 + dateW, vmid(fonts.r16, ry, rh));
+    h.players.forEach((name, p) => {
+      const x = px0 + p * cellW;
+      const won = h.winners.includes(p);
+      if (won) box(x + 2, ry + 2, cellW - 4, rh - 4);
+      const score = String(h.totals[p]);
+      const sw = text(fonts.b16, score, x + cellW - 8, vmid(fonts.b16, ry, rh), 'right', won);
+      text(fonts.r16, g.fit(fonts.r16, name, cellW - 22 - sw), x + 8, vmid(fonts.r16, ry, rh), 'left', won);
+    });
+    g.dotted(ry + rh - 1);
+  });
 }
 
 // ---- New-game setup: player count and names, or "same players as last game" ----
@@ -1408,23 +1482,26 @@ function render(ctx, fonts, def, game, st, ui) {
   const table = def.type === 'rounds' ? drawRounds(g, def, game, st, ui, out) : drawSheet(g, def, game, st, ui, out);
 
   const footY = footer(g, ui);
+  // Footer buttons, right to left: Undo (touch devices have no Undo key), then
+  // End game while playing or New game once it is over.
   const foot = [];
-  if (st.complete) {
-    const r = {x: W - 158, y: footY + 4, w: 150, h: FOOT_H - 8, action: {type: 'newGame'}};
+  let fx = W - 8;
+  const footBtn = (label, w, action, bold) => {
+    fx -= w;
+    const r = {x: fx, y: footY + 3, w, h: FOOT_H - 6, action};
     g.frame(r.x, r.y, r.w, r.h, 2);
-    text(fonts.b16, 'New game', r.x + r.w / 2, vmid(fonts.b16, r.y, r.h), 'center');
+    if (bold) g.box(r.x, r.y, r.w, r.h);
+    text(fonts.b16, label, r.x + r.w / 2, vmid(fonts.b16, r.y, r.h), 'center', bold);
     out.hits.push(r);
-    foot.push(r);
-  } else {
-    // On-screen Undo: touch devices (the E1003) have no Undo key.
-    const r = {x: W - 98, y: footY + 3, w: 90, h: FOOT_H - 6, action: {type: 'undo'}};
-    g.frame(r.x, r.y, r.w, r.h, 2);
-    text(fonts.b16, 'Undo', r.x + r.w / 2, vmid(fonts.b16, r.y, r.h), 'center');
-    out.hits.push(r);
-    foot.push(r);
-    text(fonts.r14, ui.hint || '', W - 108, vmid(fonts.r14, footY, FOOT_H), 'right');
-  }
+    foot.unshift(r);
+    fx -= 8;
+  };
+  footBtn('Undo', 90, {type: 'undo'});
+  if (st.complete) footBtn('New game', 130, {type: 'newGame'}, true);
+  else footBtn('End game', 130, {type: 'endGame'});
+  if (!st.complete) text(fonts.r14, ui.hint || '', fx - 4, vmid(fonts.r14, footY, FOOT_H), 'right');
 
+  if (ui.confirmEnd) return drawConfirmEnd({...g, ui}, def, game, st, out);
   if (ui.picker) return drawPicker(g, def, game, st, ui, out);
   // Button navigation walks one player's column, then extras, then "◀ home".
   out.focusables = [...table.column, ...table.extras, ...foot, home];
@@ -1432,7 +1509,35 @@ function render(ctx, fonts, def, game, st, ui) {
   return out;
 }
 
+// "End game?" confirmation: shows who wins if the game ends now.
+function drawConfirmEnd(g, def, game, st, out) {
+  out.hits = [];
+  out.focusables = [];
+  const {fonts, text} = g;
+  const rect = g.dialog(560, 190);
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, `End this ${def.name} game?`, px + 16, py + 12);
+  const lead = winnersOf(def, st.totals);
+  const names = lead.map((p) => game.players[p]);
+  const who = lead.length > 2 ? `${lead.length}-way tie at ${st.totals[lead[0]]}` : `${names.join(' & ')} ${lead.length > 1 ? 'tie' : 'wins'} with ${st.totals[lead[0]]}`;
+  text(fonts.r16, g.fit(fonts.r16, `${who}.`, PW - 32), px + 16, py + 50);
+  text(fonts.r14, 'It goes into the game history. Undo reopens it.', px + 16, py + 78);
+  const bw = Math.floor((PW - 40) / 2), ay = py + PH - 64;
+  button(g, out, px + 16, ay, bw, 48, 'Keep playing', '', {type: 'keepPlaying'});
+  button(g, out, px + 24 + bw, ay, bw, 48, 'End game', '', {type: 'confirmEnd'}, {selected: true, prefer: true});
+  out.hits.push({...rect, action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'keepPlaying'}});
+  if (g.ui?.showFocus) g.ring(out.focusables[Math.min(g.ui.focusIndex < 0 ? out.preferred : g.ui.focusIndex, out.focusables.length - 1)], 3);
+  return out;
+}
+
 function statusLine(def, game, st) {
+  if (st.complete) {
+    const best = st.totals[st.winners[0]];
+    const names = st.winners.map((p) => game.players[p]).join(' & ');
+    return st.winners.length > 2
+      ? `Game over · ${st.winners.length}-way tie at ${best}`
+      : `Game over · ${names} ${st.winners.length > 1 ? 'tie' : 'wins'} with ${best}`;
+  }
   if (def.type === 'rounds') {
     const target = st.target ? ` / ${st.target}` : '';
     if (st.reached.length) {
@@ -1443,13 +1548,6 @@ function statusLine(def, game, st) {
     const best = Math.max(...st.totals);
     const leaders = st.totals.flatMap((t, p) => (t === best ? [game.players[p]] : []));
     return `${def.roundLabel} ${st.round + 1} · high: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
-  }
-  if (st.complete) {
-    const best = st.totals[st.winners[0]];
-    const names = st.winners.map((p) => game.players[p]).join(' & ');
-    return st.winners.length > 2
-      ? `Game over · ${st.winners.length}-way tie at ${best}`
-      : `Game over · ${names} ${st.winners.length > 1 ? 'tie' : 'wins'} with ${best}`;
   }
   return `Round ${st.round} of ${def.categories.length} · ${game.players[st.current]} to play`;
 }
@@ -1540,7 +1638,8 @@ function roundsWindow(st, page) {
   const top = HEAD_H + NAMES_H + 1;
   const bottom = H - FOOT_H - TOTAL_H;
   const cap = Math.floor((bottom - top) / P.roundRowH);
-  const total = st.rounds + 1; // filled rows plus the next new hand
+  // Filled rows plus the next new hand (none once the game has been ended).
+  const total = Math.max(1, st.rounds + (st.ended && st.round >= st.rounds ? 0 : 1));
   if (total <= cap) return {start: 0, count: total, up: false, down: false, cap, total};
   const maxStart = total - (cap - 1);
   const start = Math.max(0, Math.min(page ?? maxStart, maxStart));
@@ -1785,7 +1884,7 @@ const valid = (g) => {
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE));
-    if (s?.v === 2) return s;
+    if (s?.v === 2) return s; // history added later in v2; older saves simply have none
     const old = JSON.parse(localStorage.getItem(OLD_STORE)); // prototype 0.1 data
     if (old?.v === 1) return {v: 2, game: old.game, prevGame: old.prevGame, settings: old.settings};
   } catch {}
@@ -1794,6 +1893,29 @@ function load() {
 const saved = load();
 let game = valid(saved?.game) ? saved.game : null;
 let prevGame = valid(saved?.prevGame) ? saved.prevGame : null;
+// Game history: one small row per game (no event logs), newest first, capped.
+// Kept in step with the current game: a finished (or ended) game has a row; if Undo
+// reopens it, the row goes away. A game replaced while unfinished is kept, marked.
+const HISTORY_MAX = 200;
+let history = Array.isArray(saved?.history) ? saved.history : [];
+const historyKey = (g) => `${g.gameId}:${g.startedAt}`;
+function historyRow(g, finished) {
+  const def = defOf(g);
+  const st = deriveState(def, g);
+  return {key: historyKey(g), gameId: g.gameId, endedAt: g.updatedAt || g.startedAt, players: g.players.slice(), totals: st.totals.slice(), winners: finished ? st.winners.slice() : [], finished};
+}
+function putHistory(row) {
+  history = [row, ...history.filter((h) => h.key !== row.key)].sort((a, b) => b.endedAt - a.endedAt).slice(0, HISTORY_MAX);
+}
+function syncHistory() {
+  if (!game) return;
+  const key = historyKey(game);
+  if (game.events.length && deriveState(defOf(game), game).complete) {
+    const row = historyRow(game, true);
+    const old = history.find((h) => h.key === key);
+    if (JSON.stringify(old) !== JSON.stringify(row)) putHistory(row);
+  } else if (history.some((h) => h.key === key)) history = history.filter((h) => h.key !== key);
+}
 const settings = {...DEFAULT_SETTINGS, ...saved?.settings};
 if (!PROFILES[settings.profile] || !saved?.settings?.profile) {
   // Saves from before device profiles: move to the default device and its timings.
@@ -1804,7 +1926,7 @@ setProfile(profile);
 const defOf = (g) => GAMES[g.gameId];
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({v: 2, game, prevGame, settings}));
+    localStorage.setItem(STORE, JSON.stringify({v: 2, game, prevGame, settings, history}));
   } catch {}
 }
 function fresh(id, players) {
@@ -1924,15 +2046,16 @@ function redraw({full = false} = {}) {
   } else {
     ui.screen = 'home';
     const recent = game ? {def: defOf(game), game, st: deriveState(defOf(game), game)} : null;
-    layout = renderHome(fctx, fonts, recent, ui, describeDate);
+    layout = renderHome(fctx, fonts, recent, ui, describeDate, history);
   }
   if (ui.focusIndex < 0) ui.focusIndex = layout.preferred ?? 0;
   // Closing a dialog leaves its ghost on the sheet: clean it with one full refresh.
   // A dialog that stays open across steps (Rummy player-by-player) refreshes once, at the end.
-  const overlayOpen = !!(ui.picker || ui.keyboard);
+  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd);
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
   display.submit(frameCanvas, {full});
+  syncHistory();
   save();
   showStats();
   syncPlayersForm();
@@ -1943,6 +2066,7 @@ function redraw({full = false} = {}) {
 function describe(e, g) {
   const def = defOf(g);
   const who = g.players[e.p];
+  if (e.t === 'end') return 'game ended';
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
   if (def.type === 'rounds') return e.t === 'score' ? `${who} · ${def.roundLabel} ${e.r + 1}: ${e.v}` : `${who} · cleared ${def.roundLabel} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
@@ -2061,6 +2185,27 @@ function doAction(a) {
     }
     case 'undo':
       return doUndo();
+    case 'endGame':
+      ui.confirmEnd = true;
+      ui.tableFocus = ui.focusIndex;
+      ui.focusIndex = -1;
+      break;
+    case 'keepPlaying':
+      ui.confirmEnd = false;
+      ui.focusIndex = ui.tableFocus ?? 0;
+      break;
+    case 'confirmEnd':
+      ui.confirmEnd = false;
+      commit({t: 'end'});
+      ui.message = 'Game over. Saved to the history; Undo reopens it.';
+      ui.focusIndex = 0;
+      break;
+    case 'histPage': {
+      const win = historyWindow(history.length, ui.histPage, ...historyBox());
+      ui.histPage = Math.max(0, Math.min(win.maxStart, win.start + a.dir * win.fit));
+      ui.focusIndex = Math.max(0, layout.focusables.findIndex((f) => f.action.type === 'histPage' && f.action.dir === a.dir));
+      break;
+    }
     case 'newGame':
       return openSetup(game.gameId);
     case 'setupSame':
@@ -2095,6 +2240,8 @@ function doAction(a) {
     }
     case 'home':
       ui.screen = 'home';
+      ui.histPage = 0;
+      ui.confirmEnd = false;
       ui.setup = null;
       ui.keyboard = null;
       ui.picker = null;
@@ -2137,6 +2284,7 @@ function closePicker(advance) {
 }
 function doUndo() {
   if (ui.keyboard) return doAction({type: 'kbDone'});
+  if (ui.confirmEnd) return doAction({type: 'keepPlaying'});
   if (ui.screen === 'setup') return doAction({type: 'home'});
   if (ui.picker) {
     closePicker(false);
@@ -2161,7 +2309,10 @@ function startNewGame(id, players) {
   settings.players = players.slice();
   ui.setup = null;
   ui.keyboard = null;
-  if (game?.events.length) prevGame = game;
+  if (game?.events.length) {
+    prevGame = game;
+    if (!deriveState(defOf(game), game).complete) putHistory(historyRow(game, false));
+  }
   game = fresh(id, players);
   ui.screen = 'game';
   ui.picker = null;
@@ -2269,7 +2420,12 @@ canvas.addEventListener('pointerup', (ev) => {
   const {x, y} = toPanel(ev);
   const dy = y - start.y;
   ui.showFocus = false;
-  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(x - start.x) && ui.screen === 'game' && !ui.picker) {
+  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(x - start.x) && ui.screen === 'home' && start.y >= historyBox()[0]) {
+    const win = historyWindow(history.length, ui.histPage, ...historyBox());
+    if ((dy > 0 && win.up) || (dy < 0 && win.down)) return doAction({type: 'histPage', dir: dy > 0 ? -1 : 1});
+    return;
+  }
+  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(x - start.x) && ui.screen === 'game' && !ui.picker && !ui.confirmEnd) {
     if (start.y < 30 && dy > 0) return doAction({type: 'home'});
     if (defOf(game).type === 'rounds') {
       const win = roundsWindow(deriveState(defOf(game), game), ui.page);
@@ -2344,7 +2500,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' || ev.key === 'm' || ev.key === 'M') {
     ev.preventDefault();
     bumpIdle();
-    return doAction(ui.picker ? {type: 'cancel'} : {type: 'home'});
+    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : {type: 'home'});
   }
   if (ui.picker && ev.key === 'Backspace' && ui.entry) {
     doAction({type: 'key', k: 'back'});

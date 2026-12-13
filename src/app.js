@@ -3,8 +3,8 @@
 // is the firmware main loop; the engine and renderer are what carry over.
 import {createEpaperDisplay} from '../vendor/epaper-playground/src/display.js';
 import {parseBdf} from '../vendor/epaper-playground/src/bdf.js';
-import {GAMES, newGame, apply, undo, deriveState} from './engine.js';
-import {render, renderHome, renderSetup, roundsWindow, setProfile, W, H} from './render.js';
+import {GAMES, newGame, apply, undo, deriveState, winnersOf} from './engine.js';
+import {render, renderHome, renderSetup, roundsWindow, historyWindow, historyBox, setProfile, W, H} from './render.js';
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
 
 const STORE = 'einkScorer.v2';
@@ -44,7 +44,7 @@ const valid = (g) => {
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE));
-    if (s?.v === 2) return s;
+    if (s?.v === 2) return s; // history added later in v2; older saves simply have none
     const old = JSON.parse(localStorage.getItem(OLD_STORE)); // prototype 0.1 data
     if (old?.v === 1) return {v: 2, game: old.game, prevGame: old.prevGame, settings: old.settings};
   } catch {}
@@ -53,6 +53,29 @@ function load() {
 const saved = load();
 let game = valid(saved?.game) ? saved.game : null;
 let prevGame = valid(saved?.prevGame) ? saved.prevGame : null;
+// Game history: one small row per game (no event logs), newest first, capped.
+// Kept in step with the current game: a finished (or ended) game has a row; if Undo
+// reopens it, the row goes away. A game replaced while unfinished is kept, marked.
+const HISTORY_MAX = 200;
+let history = Array.isArray(saved?.history) ? saved.history : [];
+const historyKey = (g) => `${g.gameId}:${g.startedAt}`;
+function historyRow(g, finished) {
+  const def = defOf(g);
+  const st = deriveState(def, g);
+  return {key: historyKey(g), gameId: g.gameId, endedAt: g.updatedAt || g.startedAt, players: g.players.slice(), totals: st.totals.slice(), winners: finished ? st.winners.slice() : [], finished};
+}
+function putHistory(row) {
+  history = [row, ...history.filter((h) => h.key !== row.key)].sort((a, b) => b.endedAt - a.endedAt).slice(0, HISTORY_MAX);
+}
+function syncHistory() {
+  if (!game) return;
+  const key = historyKey(game);
+  if (game.events.length && deriveState(defOf(game), game).complete) {
+    const row = historyRow(game, true);
+    const old = history.find((h) => h.key === key);
+    if (JSON.stringify(old) !== JSON.stringify(row)) putHistory(row);
+  } else if (history.some((h) => h.key === key)) history = history.filter((h) => h.key !== key);
+}
 const settings = {...DEFAULT_SETTINGS, ...saved?.settings};
 if (!PROFILES[settings.profile] || !saved?.settings?.profile) {
   // Saves from before device profiles: move to the default device and its timings.
@@ -63,7 +86,7 @@ setProfile(profile);
 const defOf = (g) => GAMES[g.gameId];
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({v: 2, game, prevGame, settings}));
+    localStorage.setItem(STORE, JSON.stringify({v: 2, game, prevGame, settings, history}));
   } catch {}
 }
 function fresh(id, players) {
@@ -183,15 +206,16 @@ function redraw({full = false} = {}) {
   } else {
     ui.screen = 'home';
     const recent = game ? {def: defOf(game), game, st: deriveState(defOf(game), game)} : null;
-    layout = renderHome(fctx, fonts, recent, ui, describeDate);
+    layout = renderHome(fctx, fonts, recent, ui, describeDate, history);
   }
   if (ui.focusIndex < 0) ui.focusIndex = layout.preferred ?? 0;
   // Closing a dialog leaves its ghost on the sheet: clean it with one full refresh.
   // A dialog that stays open across steps (Rummy player-by-player) refreshes once, at the end.
-  const overlayOpen = !!(ui.picker || ui.keyboard);
+  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd);
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
   display.submit(frameCanvas, {full});
+  syncHistory();
   save();
   showStats();
   syncPlayersForm();
@@ -202,6 +226,7 @@ function redraw({full = false} = {}) {
 function describe(e, g) {
   const def = defOf(g);
   const who = g.players[e.p];
+  if (e.t === 'end') return 'game ended';
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
   if (def.type === 'rounds') return e.t === 'score' ? `${who} · ${def.roundLabel} ${e.r + 1}: ${e.v}` : `${who} · cleared ${def.roundLabel} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
@@ -320,6 +345,27 @@ function doAction(a) {
     }
     case 'undo':
       return doUndo();
+    case 'endGame':
+      ui.confirmEnd = true;
+      ui.tableFocus = ui.focusIndex;
+      ui.focusIndex = -1;
+      break;
+    case 'keepPlaying':
+      ui.confirmEnd = false;
+      ui.focusIndex = ui.tableFocus ?? 0;
+      break;
+    case 'confirmEnd':
+      ui.confirmEnd = false;
+      commit({t: 'end'});
+      ui.message = 'Game over. Saved to the history; Undo reopens it.';
+      ui.focusIndex = 0;
+      break;
+    case 'histPage': {
+      const win = historyWindow(history.length, ui.histPage, ...historyBox());
+      ui.histPage = Math.max(0, Math.min(win.maxStart, win.start + a.dir * win.fit));
+      ui.focusIndex = Math.max(0, layout.focusables.findIndex((f) => f.action.type === 'histPage' && f.action.dir === a.dir));
+      break;
+    }
     case 'newGame':
       return openSetup(game.gameId);
     case 'setupSame':
@@ -354,6 +400,8 @@ function doAction(a) {
     }
     case 'home':
       ui.screen = 'home';
+      ui.histPage = 0;
+      ui.confirmEnd = false;
       ui.setup = null;
       ui.keyboard = null;
       ui.picker = null;
@@ -396,6 +444,7 @@ function closePicker(advance) {
 }
 function doUndo() {
   if (ui.keyboard) return doAction({type: 'kbDone'});
+  if (ui.confirmEnd) return doAction({type: 'keepPlaying'});
   if (ui.screen === 'setup') return doAction({type: 'home'});
   if (ui.picker) {
     closePicker(false);
@@ -420,7 +469,10 @@ function startNewGame(id, players) {
   settings.players = players.slice();
   ui.setup = null;
   ui.keyboard = null;
-  if (game?.events.length) prevGame = game;
+  if (game?.events.length) {
+    prevGame = game;
+    if (!deriveState(defOf(game), game).complete) putHistory(historyRow(game, false));
+  }
   game = fresh(id, players);
   ui.screen = 'game';
   ui.picker = null;
@@ -528,7 +580,12 @@ canvas.addEventListener('pointerup', (ev) => {
   const {x, y} = toPanel(ev);
   const dy = y - start.y;
   ui.showFocus = false;
-  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(x - start.x) && ui.screen === 'game' && !ui.picker) {
+  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(x - start.x) && ui.screen === 'home' && start.y >= historyBox()[0]) {
+    const win = historyWindow(history.length, ui.histPage, ...historyBox());
+    if ((dy > 0 && win.up) || (dy < 0 && win.down)) return doAction({type: 'histPage', dir: dy > 0 ? -1 : 1});
+    return;
+  }
+  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(x - start.x) && ui.screen === 'game' && !ui.picker && !ui.confirmEnd) {
     if (start.y < 30 && dy > 0) return doAction({type: 'home'});
     if (defOf(game).type === 'rounds') {
       const win = roundsWindow(deriveState(defOf(game), game), ui.page);
@@ -603,7 +660,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' || ev.key === 'm' || ev.key === 'M') {
     ev.preventDefault();
     bumpIdle();
-    return doAction(ui.picker ? {type: 'cancel'} : {type: 'home'});
+    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : {type: 'home'});
   }
   if (ui.picker && ev.key === 'Backspace' && ui.entry) {
     doAction({type: 'key', k: 'back'});

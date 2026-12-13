@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>E-ink tabletop scorer prototype</title>
+<title>Score Keeper prototype</title>
 <meta name="claude:search" content="A browser prototype of a tabletop e-ink score sheet for up to four players of Yahtzee or Rummy, drawn on a simulated 7.5 inch 800x480 monochrome e-paper panel. Tap a box to enter a score, or use simulated physical buttons; the panel shows partial and full refreshes, ghosting and standby. Side controls tune refresh timing and players.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9e6df,#17181a);--ink:light-dark(#1b1c1e,#e8e6e1);--muted:light-dark(#5d5f63,#a2a4a8);--card:light-dark(#f7f5f0,#222326);--line:light-dark(#cfcac0,#36383c);--accent:light-dark(#1f6f5c,#5cc2a6);--bezel:#2b2d31;--bezel2:#1d1e21}
@@ -61,8 +61,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <body>
 <main>
 <div class="wrap">
-  <h1>Tabletop e-ink scorer</h1>
-  <p class="sub">Prototype 0.5 (Yahtzee and Rummy) on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
+  <h1>Score Keeper</h1>
+  <p class="sub">Prototype 0.6 (Yahtzee and Rummy, with game history): an e-ink tabletop scorer on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
   <div class="device">
     <button class="hw power" data-btn="power" aria-label="Power / standby"></button>
     <span class="led" id="led" title="Power LED"></span>

@@ -1,10 +1,12 @@
-# einkScorer
+# Score Keeper
+
+(Repository name for now: einkScorer.)
 
 An always-on, paper-like score sheet for tabletop games, aimed at a 7.5" 800x480
 monochrome e-ink device built on an ESP32-S3 (for example the Seeed reTerminal E1001).
 No login, no apps: the current game is always on screen.
 
-**Status:** prototype 0.5: Yahtzee and Rummy, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
+**Status:** prototype 0.6: Yahtzee and Rummy with game history, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
 
 ## Try it
 
@@ -52,6 +54,12 @@ node --test test/engine.test.js
   "earlier/later" rows, or use the buttons.
 - Home menu shows only the most recent game (players, date, progress) with Resume, plus
   "start a new game". Starting one replaces the current game; Undo right after brings it back.
+- "End game" (footer, with a confirmation showing who wins) ends any game; a full Yahtzee sheet
+  ends on its own. Undo reopens an ended game, and scores can still be corrected after it.
+- Game history on the home screen: one row per game, newest first, all game types together:
+  date, game, each player's final score, winners (highest total, ties included) in reverse.
+  Only the scores are kept, not the moves. A game replaced while unfinished is kept with a *.
+  Up to 200 games; page with the newer/older buttons or by swiping the list.
   Return to the menu by tapping "◀ GAME" in the header, swiping down from it, holding Undo, or Esc/M.
 - "X to play" is only a hint (the player with the fewest filled boxes).
 - Every entry is undoable; corrections are just new entries.

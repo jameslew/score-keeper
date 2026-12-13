@@ -110,9 +110,12 @@ export function newGame(def, players) {
 //   {t:'score', p, cat, v}   set (or correct) a category
 //   {t:'clear', p, cat}      empty a category (correction)
 //   {t:'count', p, id, d}    change a counter by d (+1/-1)
+//   {t:'end'}                players call the game over (any game type; Undo reopens it).
+//                            Scores can still be corrected after it.
 // apply() validates and returns a new game, or throws. Games are never mutated.
 // Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round).
 export function apply(def, game, event) {
+  if (event.t === 'end') return isEnded(game) ? game : {...game, events: [...game.events, {t: 'end'}]};
   if (def.type === 'rounds') return applyRounds(def, game, event);
   const state = deriveState(def, game);
   const {p} = event;
@@ -156,6 +159,14 @@ function applyRounds(def, game, event) {
   return {...game, events: [...game.events, {...event}]};
 }
 
+export const isEnded = (game) => game.events.some((e) => e.t === 'end');
+
+// Winners: highest total (all tied players). A game definition may set lowWins.
+export function winnersOf(def, totals) {
+  const best = def.lowWins ? Math.min(...totals) : Math.max(...totals);
+  return totals.flatMap((t, p) => (t === best ? [p] : []));
+}
+
 export function undo(game) {
   if (!game.events.length) return game;
   return {...game, events: game.events.slice(0, -1)};
@@ -180,11 +191,11 @@ export function deriveState(def, game) {
   const derived = scores.map((s, p) => computeDerived(def, s, counters[p]));
   const filled = scores.map((s) => def.categories.filter((c) => s[c.id] !== undefined).length);
   const minFilled = Math.min(...filled);
-  const complete = minFilled === def.categories.length;
+  const ended = isEnded(game);
+  const complete = ended || minFilled === def.categories.length;
   // Whose turn: the first player (in seating order) with the fewest boxes filled.
   const current = complete ? -1 : filled.indexOf(minFilled);
   const totals = derived.map((d) => d[def.totalId]);
-  const best = Math.max(...totals);
   return {
     scores,
     counters,
@@ -193,8 +204,9 @@ export function deriveState(def, game) {
     totals,
     round: Math.min(minFilled + 1, def.categories.length),
     current,
+    ended,
     complete,
-    winners: complete ? totals.flatMap((t, p) => (t === best ? [p] : [])) : [],
+    winners: complete ? winnersOf(def, totals) : [],
   };
 }
 
@@ -249,6 +261,7 @@ export function deriveRounds(def, game) {
   }
   const open = hands.findIndex((row) => row.some((v) => v === undefined));
   const round = open >= 0 ? open : hands.length;
+  const ended = isEnded(game);
   return {
     hands,
     running,
@@ -258,7 +271,8 @@ export function deriveRounds(def, game) {
     target,
     reached: target ? acc.flatMap((t, p) => (t >= target ? [p] : [])) : [],
     current: -1,
-    complete: false,
-    winners: [],
+    ended,
+    complete: ended, // rounds games end only when the players say so
+    winners: ended ? winnersOf(def, acc) : [],
   };
 }

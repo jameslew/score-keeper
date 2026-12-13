@@ -144,3 +144,23 @@ test('rummy target is shown, never enforced', () => {
   assert.deepEqual(s.reached, []);
   assert.equal(deriveState(R, undo(g)).target, 100);
 });
+
+test('end game: any type, records winners, Undo reopens, corrections still allowed', () => {
+  let g = newGame(R, ['A', 'B', 'C']);
+  g = apply(R, g, {t: 'score', p: 0, r: 0, v: 40});
+  g = apply(R, g, {t: 'score', p: 1, r: 0, v: 40});
+  g = apply(R, g, {t: 'score', p: 2, r: 0, v: -5});
+  assert.equal(deriveState(R, g).complete, false);
+  g = apply(R, g, {t: 'end'});
+  assert.equal(apply(R, g, {t: 'end'}), g); // already ended: no-op
+  let st = deriveState(R, g);
+  assert.deepEqual([st.ended, st.complete, st.winners], [true, true, [0, 1]]);
+  g = apply(R, g, {t: 'score', p: 1, r: 0, v: 45});
+  assert.deepEqual(deriveState(R, g).winners, [1]);
+  assert.equal(deriveState(R, undo(undo(g))).complete, false);
+  let y = newGame(Y, ['A', 'B']);
+  y = apply(Y, y, {t: 'score', p: 1, cat: 'chance', v: 20});
+  y = apply(Y, y, {t: 'end'});
+  st = deriveState(Y, y);
+  assert.deepEqual([st.complete, st.current, st.winners], [true, -1, [1]]);
+});
