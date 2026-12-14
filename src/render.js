@@ -55,8 +55,8 @@ function painter(ctx, fonts) {
     for (let x = 0; x < W; x += 2) box(x, y, 1, 1);
   };
   const ring = (r, inset) => frame(r.x - inset - 1, r.y - inset - 1, r.w + 2 * inset + 2, r.h + 2 * inset + 2, 3);
-  const dialog = (PW, PH) => {
-    const px = (W - PW) / 2;
+  const dialog = (PW, PH, atX) => {
+    const px = atX ?? (W - PW) / 2;
     const py = Math.max(36, Math.floor((H - PH) / 2));
     box(px + 6, py + 6, PW, PH);
     ctx.fillStyle = '#fff';
@@ -546,8 +546,10 @@ function drawRounds(g, def, game, st, ui, out) {
       const x = colX(p);
       const v = st.hands[r]?.[p];
       if (v !== undefined) {
-        text(fonts.b16, String(v), x + colW / 2 + 4, vmid(fonts.b16, y, ROUND_ROW_H), 'right');
-        text(fonts.r12, String(st.running[r][p]), x + colW - 8, vmid(fonts.r12, y, ROUND_ROW_H) + 1, 'right');
+        // Hand score large; running total smaller at the right (bigger on tall rows).
+        const run = ROUND_ROW_H >= 28 ? fonts.r16 : fonts.r12;
+        text(fonts.b20, String(v), x + colW / 2 + 8, vmid(fonts.b20, y, ROUND_ROW_H), 'right');
+        text(run, String(st.running[r][p]), x + colW - 8, vmid(run, y, ROUND_ROW_H) + 1, 'right');
       }
       const cell = {p, r, x, y, w: colW, h: ROUND_ROW_H, action: {type: 'hand', p, r}};
       out.hits.push(cell);
@@ -625,7 +627,10 @@ function drawPicker(g, def, game, st, ui, out) {
   const {fonts, text, vmid, frame} = g;
   const spec = pickerSpec(def, game, st, ui.picker);
   const small = !!spec.counter || !spec.keypad;
-  const rect = g.dialog(640, small ? 200 : 316);
+  // Rounds games: the dialog sits over the first player column, near the cells being
+  // tapped, instead of mid-screen.
+  const atX = def.type === 'rounds' && ui.picker.kind !== 'target' ? Math.max(6, Math.min(110, W - 640 - 6)) : undefined;
+  const rect = g.dialog(640, small ? 200 : 316, atX);
   const {x: px, y: py, w: PW, h: PH} = rect;
   text(fonts.b20, spec.title, px + 16, py + 12);
   text(fonts.r14, spec.sub, px + PW - 16, py + 16, 'right');

@@ -117,7 +117,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
   <section>
     <h2>Testing</h2>
     <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="clearHistory">Clear history</button></div>
-    <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands until someone passes a 500 target, which ends the game. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
+    <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands until someone passes the target (the current game's, or 500), which ends the game. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
   </section>
   <section>
     <h2>Buttons and keys</h2>
@@ -911,6 +911,7 @@ const RUMMY = {
   maxRounds: 200,
   // Optional target score: shown and flagged when reached, never enforced.
   targetPresets: [100, 250, 500, 1000],
+  defaultTarget: 500, // new games start with this target; "None" removes it
   maxTarget: 99999,
 };
 
@@ -939,7 +940,10 @@ function isValidScore(value, min = 0, max = MAX_SCORE) {
 function newGame(def, players) {
   if (players.length < def.minPlayers || players.length > def.maxPlayers)
     throw new RangeError(`${def.name} takes ${def.minPlayers}-${def.maxPlayers} players`);
-  return {gameId: def.id, players: players.slice(), events: []};
+  const game = {gameId: def.id, players: players.slice(), events: []};
+  // Rounds games start with the default target; games saved before it existed have none.
+  if (def.defaultTarget) game.startTarget = def.defaultTarget;
+  return game;
 }
 
 // Events:
@@ -1081,7 +1085,7 @@ function thresholdProgress(def, playerScores, rowId) {
 function deriveRounds(def, game) {
   const n = game.players.length;
   const hands = [];
-  let target = null;
+  let target = game.startTarget ?? null;
   for (const e of game.events) {
     if (e.t === 'target') target = e.v || null;
     else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;
@@ -1242,8 +1246,8 @@ function painter(ctx, fonts) {
     for (let x = 0; x < W; x += 2) box(x, y, 1, 1);
   };
   const ring = (r, inset) => frame(r.x - inset - 1, r.y - inset - 1, r.w + 2 * inset + 2, r.h + 2 * inset + 2, 3);
-  const dialog = (PW, PH) => {
-    const px = (W - PW) / 2;
+  const dialog = (PW, PH, atX) => {
+    const px = atX ?? (W - PW) / 2;
     const py = Math.max(36, Math.floor((H - PH) / 2));
     box(px + 6, py + 6, PW, PH);
     ctx.fillStyle = '#fff';
@@ -1733,8 +1737,10 @@ function drawRounds(g, def, game, st, ui, out) {
       const x = colX(p);
       const v = st.hands[r]?.[p];
       if (v !== undefined) {
-        text(fonts.b16, String(v), x + colW / 2 + 4, vmid(fonts.b16, y, ROUND_ROW_H), 'right');
-        text(fonts.r12, String(st.running[r][p]), x + colW - 8, vmid(fonts.r12, y, ROUND_ROW_H) + 1, 'right');
+        // Hand score large; running total smaller at the right (bigger on tall rows).
+        const run = ROUND_ROW_H >= 28 ? fonts.r16 : fonts.r12;
+        text(fonts.b20, String(v), x + colW / 2 + 8, vmid(fonts.b20, y, ROUND_ROW_H), 'right');
+        text(run, String(st.running[r][p]), x + colW - 8, vmid(run, y, ROUND_ROW_H) + 1, 'right');
       }
       const cell = {p, r, x, y, w: colW, h: ROUND_ROW_H, action: {type: 'hand', p, r}};
       out.hits.push(cell);
@@ -1812,7 +1818,10 @@ function drawPicker(g, def, game, st, ui, out) {
   const {fonts, text, vmid, frame} = g;
   const spec = pickerSpec(def, game, st, ui.picker);
   const small = !!spec.counter || !spec.keypad;
-  const rect = g.dialog(640, small ? 200 : 316);
+  // Rounds games: the dialog sits over the first player column, near the cells being
+  // tapped, instead of mid-screen.
+  const atX = def.type === 'rounds' && ui.picker.kind !== 'target' ? Math.max(6, Math.min(110, W - 640 - 6)) : undefined;
+  const rect = g.dialog(640, small ? 200 : 316, atX);
   const {x: px, y: py, w: PW, h: PH} = rect;
   text(fonts.b20, spec.title, px + 16, py + 12);
   text(fonts.r14, spec.sub, px + PW - 16, py + 16, 'right');
@@ -1963,8 +1972,9 @@ function sampleYahtzee(def, nPlayers, rng = Math.random, rounds = def.categories
 }
 
 // Rummy hands until someone reaches the target (scores in 5s, as with card points).
-function sampleRummy(def, nPlayers, rng = Math.random, target = 500) {
-  const events = [{t: 'target', v: target}];
+// Uses the given target (the one already set, if any); with none it plays to 500.
+function sampleRummy(def, nPlayers, rng = Math.random, target = def.defaultTarget ?? 500) {
+  const events = target === def.defaultTarget ? [] : [{t: 'target', v: target}]; // new games start at the default
   const totals = Array(nPlayers).fill(0);
   const five = (lo, hi) => 5 * Math.round((lo + rng() * (hi - lo)) / 5);
   for (let r = 0; r < def.maxRounds && Math.max(...totals) < target; r++) {
@@ -2825,8 +2835,10 @@ $('home').addEventListener('click', () => doAction({type: 'home'}));
 function fillSample(id) {
   const def = GAMES[id];
   const players = (game?.players ?? settings.players ?? DEFAULT_PLAYERS).slice(0, def.maxPlayers);
+  // Keep a target already chosen in the current game of this kind.
+  const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
-  const events = def.type === 'rounds' ? sampleRummy(def, players.length) : sampleYahtzee(def, players.length);
+  const events = def.type === 'rounds' ? sampleRummy(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
   for (const e of events) game = apply(def, game, e);
   game = {...game, updatedAt: Date.now()};
   ui.message = `Sample ${def.name} game. New game or Undo to leave it.`;

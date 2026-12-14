@@ -177,5 +177,7 @@ test('rummy with a target ends when a full hand leaves someone at or past it', (
   g = apply(R, g, {t: 'score', p: 1, r: 0, v: 20}); // correction below target: back in play? A still reached
   assert.deepEqual(deriveState(R, g).winners, [0]);
   assert.equal(deriveState(R, undo(undo(g))).complete, false);
-  assert.equal(deriveState(R, apply(R, newGame(R, ['A']), {t: 'score', p: 0, r: 0, v: 500})).complete, false); // no target
+  assert.equal(deriveState(R, newGame(R, ['A'])).target, 500); // default target
+  const none = apply(R, newGame(R, ['A']), {t: 'target', v: 0});
+  assert.equal(deriveState(R, apply(R, none, {t: 'score', p: 0, r: 0, v: 500})).complete, false); // target removed
 });

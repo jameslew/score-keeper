@@ -845,8 +845,10 @@ $('home').addEventListener('click', () => doAction({type: 'home'}));
 function fillSample(id) {
   const def = GAMES[id];
   const players = (game?.players ?? settings.players ?? DEFAULT_PLAYERS).slice(0, def.maxPlayers);
+  // Keep a target already chosen in the current game of this kind.
+  const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
-  const events = def.type === 'rounds' ? sampleRummy(def, players.length) : sampleYahtzee(def, players.length);
+  const events = def.type === 'rounds' ? sampleRummy(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
   for (const e of events) game = apply(def, game, e);
   game = {...game, updatedAt: Date.now()};
   ui.message = `Sample ${def.name} game. New game or Undo to leave it.`;

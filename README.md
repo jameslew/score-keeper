@@ -44,6 +44,8 @@ node --test test/engine.test.js
 - Rummy: every hand is a custom number (negative allowed), with running totals. An optional
   target score (presets 100/250/500/1000 or any number) is shown and flagged when reached;
   once a full hand leaves someone at or past it, the game is over (Undo reopens it).
+- Rummy: new games start with a 500 target (tap it to change or remove). Hand scores are large,
+  running totals smaller beside them; the entry dialog sits over the first player column.
 - Rummy hands are entered back to back: Next (or OK) saves and moves to the next player, Back
   returns to the previous one, and the last player gets Done instead of Next. Next with nothing
   typed leaves that box as it is. Tapping outside the dialog stops early and keeps what was

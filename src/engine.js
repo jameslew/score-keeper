@@ -75,6 +75,7 @@ export const RUMMY = {
   maxRounds: 200,
   // Optional target score: shown and flagged when reached, never enforced.
   targetPresets: [100, 250, 500, 1000],
+  defaultTarget: 500, // new games start with this target; "None" removes it
   maxTarget: 99999,
 };
 
@@ -103,7 +104,10 @@ export function isValidScore(value, min = 0, max = MAX_SCORE) {
 export function newGame(def, players) {
   if (players.length < def.minPlayers || players.length > def.maxPlayers)
     throw new RangeError(`${def.name} takes ${def.minPlayers}-${def.maxPlayers} players`);
-  return {gameId: def.id, players: players.slice(), events: []};
+  const game = {gameId: def.id, players: players.slice(), events: []};
+  // Rounds games start with the default target; games saved before it existed have none.
+  if (def.defaultTarget) game.startTarget = def.defaultTarget;
+  return game;
 }
 
 // Events:
@@ -245,7 +249,7 @@ export function thresholdProgress(def, playerScores, rowId) {
 export function deriveRounds(def, game) {
   const n = game.players.length;
   const hands = [];
-  let target = null;
+  let target = game.startTarget ?? null;
   for (const e of game.events) {
     if (e.t === 'target') target = e.v || null;
     else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;

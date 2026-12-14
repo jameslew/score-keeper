@@ -78,8 +78,9 @@ export function sampleYahtzee(def, nPlayers, rng = Math.random, rounds = def.cat
 }
 
 // Rummy hands until someone reaches the target (scores in 5s, as with card points).
-export function sampleRummy(def, nPlayers, rng = Math.random, target = 500) {
-  const events = [{t: 'target', v: target}];
+// Uses the given target (the one already set, if any); with none it plays to 500.
+export function sampleRummy(def, nPlayers, rng = Math.random, target = def.defaultTarget ?? 500) {
+  const events = target === def.defaultTarget ? [] : [{t: 'target', v: target}]; // new games start at the default
   const totals = Array(nPlayers).fill(0);
   const five = (lo, hi) => 5 * Math.round((lo + rng() * (hi - lo)) / 5);
   for (let r = 0; r < def.maxRounds && Math.max(...totals) < target; r++) {
