@@ -72,8 +72,11 @@ node --test test/engine.test.js
   still be corrected after it ends.
 - Game history on the home screen: one row per game, newest first, all game types together:
   date, game, each player's final score, winners (highest total, ties included) in bold with a box.
-  Only the scores are kept, not the moves. A game replaced while unfinished is kept with a *.
+  A game replaced while unfinished is kept with a *.
   Up to 200 games; page with the newer/older buttons or by swiping the list.
+  Each row keeps the whole game: tap it to open the score sheet read only ("◀ HISTORY" or
+  Back returns), with Delete to remove it from the history. Rows saved before full games
+  were kept hold only the scores; tapping one offers Delete.
   Return to the menu by tapping "◀ GAME" in the header, swiping down from it, holding Undo, or Esc/M.
 - "X to play" is only a hint (the player with the fewest filled boxes).
 - Every entry is undoable; corrections are just new entries.

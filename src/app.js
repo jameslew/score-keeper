@@ -7,6 +7,7 @@ import {GAMES, maxDigits, newGame, apply, undo, deriveState, winnersOf} from './
 import {render, renderHome, renderSetup, roundsWindow, historyWindow, historyBox, setProfile, W, H} from './render.js';
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
 import {sampleYahtzee, sampleRummy, sampleFarkle} from './sample.js';
+import {defOf, historyRow, putHistory, syncHistory, rowGame, deleteGame, nameSuggestions, reorderPlayers} from './session.js';
 
 const STORE = 'einkScorer.v2';
 const OLD_STORE = 'einkScorer.yahtzee.v1';
@@ -54,29 +55,11 @@ function load() {
 const saved = load();
 let game = valid(saved?.game) ? saved.game : null;
 let prevGame = valid(saved?.prevGame) ? saved.prevGame : null;
-// Game history: one small row per game (no event logs), newest first, capped.
-// Kept in step with the current game: a finished (or ended) game has a row; if Undo
-// reopens it, the row goes away. A game replaced while unfinished is kept, marked.
-const HISTORY_MAX = 200;
+// Game history (src/session.js): one row per game, newest first, capped at 200. Each row
+// keeps the whole game, so a finished game can be opened read only. Kept in step with
+// the current game: a finished (or ended) game has a row; if Undo reopens it, the row
+// goes away. A game replaced while unfinished is kept, marked.
 let history = Array.isArray(saved?.history) ? saved.history : [];
-const historyKey = (g) => `${g.gameId}:${g.startedAt}`;
-function historyRow(g, finished) {
-  const def = defOf(g);
-  const st = deriveState(def, g);
-  return {key: historyKey(g), gameId: g.gameId, endedAt: g.updatedAt || g.startedAt, players: g.players.slice(), totals: st.totals.slice(), winners: finished ? st.winners.slice() : [], finished};
-}
-function putHistory(row) {
-  history = [row, ...history.filter((h) => h.key !== row.key)].sort((a, b) => b.endedAt - a.endedAt).slice(0, HISTORY_MAX);
-}
-function syncHistory() {
-  if (!game) return;
-  const key = historyKey(game);
-  if (game.events.length && deriveState(defOf(game), game).complete) {
-    const row = historyRow(game, true);
-    const old = history.find((h) => h.key === key);
-    if (JSON.stringify(old) !== JSON.stringify(row)) putHistory(row);
-  } else if (history.some((h) => h.key === key)) history = history.filter((h) => h.key !== key);
-}
 const settings = {...DEFAULT_SETTINGS, ...saved?.settings};
 if (!PROFILES[settings.profile] || !saved?.settings?.profile) {
   // Saves from before device profiles: move to the default device and its timings.
@@ -84,7 +67,6 @@ if (!PROFILES[settings.profile] || !saved?.settings?.profile) {
 }
 let profile = PROFILES[settings.profile];
 setProfile(profile);
-const defOf = (g) => GAMES[g.gameId];
 function save() {
   try {
     localStorage.setItem(STORE, JSON.stringify({v: 2, game, prevGame, settings, history}));
@@ -185,7 +167,7 @@ window.addEventListener('resize', () => !settings.zoom && applyPanelSettings());
 
 let overlayWasOpen = false;
 function redraw({full = false} = {}) {
-  syncHistory(); // before drawing, so the menu shows a game the moment it ends
+  history = syncHistory(history, game); // before drawing, so the menu shows a game the moment it ends
   let st = null;
   if (ui.screen === 'game' && game) {
     const def = defOf(game);
@@ -203,8 +185,15 @@ function redraw({full = false} = {}) {
     } else if (ui.focusIndex <= -2) ui.focusIndex = 0;
     ui.hint = ui.sleeping || ui.picker ? '' : ui.showFocus ? '◀ ▶ move · Select opens · hold ▶ next player' : '';
     layout = render(fctx, fonts, def, game, st, ui);
+  } else if (ui.screen === 'view' && ui.view) {
+    // A finished game from the history, read only.
+    const vg = ui.view.game;
+    st = deriveState(defOf(vg), vg);
+    ui.hint = '';
+    layout = render(fctx, fonts, defOf(vg), vg, st, {...ui, picker: null, readOnly: true});
   } else if (ui.screen === 'setup') {
-    if (ui.keyboard) ui.keyboard.suggestions = nameSuggestions(ui.setup, ui.keyboard);
+    if (ui.keyboard)
+      ui.keyboard.suggestions = nameSuggestions({history, games: [game, prevGame], lineup: ui.setup.names.slice(0, ui.setup.count), typed: ui.keyboard.text, now: Date.now()});
     layout = renderSetup(fctx, fonts, ui.setup, ui);
   } else {
     ui.screen = 'home';
@@ -214,7 +203,7 @@ function redraw({full = false} = {}) {
   if (ui.focusIndex < 0) ui.focusIndex = layout.preferred ?? 0;
   // Closing a dialog leaves its ghost on the sheet: clean it with one full refresh.
   // A dialog that stays open across steps (Rummy player-by-player) refreshes once, at the end.
-  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd || ui.dealerPick || ui.playerMenu);
+  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd || ui.dealerPick || ui.playerMenu || ui.confirmDelete);
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
   // No automatic (every-N-partials) full refresh while a dialog is open: typing a
@@ -355,7 +344,8 @@ function doAction(a) {
       closePicker(false);
       break;
     case 'page': {
-      const win = roundsWindow(deriveState(defOf(game), game), ui.page);
+      const pg = ui.screen === 'view' ? ui.view.game : game;
+      const win = roundsWindow(deriveState(defOf(pg), pg), ui.page);
       const next = win.start + a.dir * win.step;
       ui.page = a.dir > 0 && next >= win.maxStart ? null : Math.max(0, next);
       ui.focusIndex = 0;
@@ -374,7 +364,8 @@ function doAction(a) {
         for (let p = 0; p < n; p++) if (!order.includes(p)) order.push(p);
         // Columns go into deal order; the first tapped deals the hand being played.
         // Games with a fixed turn order (Farkle) only reorder the columns.
-        reorderPlayers(order);
+        game = {...reorderPlayers(game, order), updatedAt: Date.now()};
+        settings.players = game.players.slice();
         const dealt = defOf(game).dealer;
         if (dealt) commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
         const seat = ui.dealerPick.mode === 'seat';
@@ -487,8 +478,54 @@ function doAction(a) {
       ui.focusIndex = kb.from ?? 0;
       break;
     }
+    case 'openHistory': {
+      const row = history.find((h) => h.key === a.key);
+      if (!row) break;
+      const vg = rowGame(row);
+      ui.message = '';
+      if (!vg) {
+        // Saved before full games were kept: only the summary exists.
+        ui.confirmDelete = {key: a.key, summary: true};
+        ui.tableFocus = ui.focusIndex;
+        ui.focusIndex = -1;
+        break;
+      }
+      ui.view = {key: a.key, game: vg};
+      ui.screen = 'view';
+      ui.page = null;
+      ui.focusIndex = 0;
+      ui.message = '';
+      return redraw({full: true});
+    }
+    case 'closeView':
+      ui.view = null;
+      ui.confirmDelete = null;
+      ui.screen = 'home';
+      ui.focusIndex = -1;
+      ui.message = '';
+      return redraw({full: true});
+    case 'askDelete':
+      ui.confirmDelete = {key: a.key};
+      ui.tableFocus = ui.focusIndex;
+      ui.focusIndex = -1;
+      break;
+    case 'cancelDelete':
+      ui.confirmDelete = null;
+      ui.focusIndex = ui.tableFocus ?? 0;
+      break;
+    case 'doDelete':
+      ({history, game, prevGame} = deleteGame({history, game, prevGame}, a.key));
+      ui.confirmDelete = null;
+      ui.view = null;
+      ui.screen = 'home';
+      ui.histPage = Math.min(ui.histPage || 0, Math.max(0, history.length - 1));
+      ui.focusIndex = -1;
+      ui.message = 'Game deleted from the history.';
+      return redraw({full: true});
     case 'home':
       ui.screen = 'home';
+      ui.view = null;
+      ui.confirmDelete = null;
       ui.histPage = 0;
       ui.confirmEnd = false;
       ui.setup = null;
@@ -508,51 +545,6 @@ function doAction(a) {
   }
   redraw();
 }
-// Put the player columns in a new order (order[i] = old index of new column i). Scores
-// move with their players. Dealers of hands already played are pinned so the change
-// only affects the deal from now on.
-function reorderPlayers(order) {
-  const def = defOf(game);
-  if (order.every((o, i) => o === i)) return;
-  const old = deriveState(def, game);
-  const inv = [];
-  order.forEach((o, i) => (inv[o] = i));
-  game = {
-    ...game,
-    players: order.map((o) => game.players[o]),
-    events: game.events.map((e) => (e.p === undefined ? e : {...e, p: inv[e.p]})),
-    updatedAt: Date.now(),
-  };
-  if (old.dealerOf && old.dealer !== null)
-    for (let r = 0; r < old.round; r++) {
-      const want = inv[old.dealerOf(r)];
-      if (deriveState(def, game).dealerOf(r) !== want) game = apply(def, game, {t: 'dealer', p: want, r});
-    }
-  settings.players = game.players.slice();
-}
-
-// Name suggestions for the setup keyboard: everyone who played in the last month
-// (history plus the current and previous game), most recent first, so the last few
-// days' players lead. De-duplicated ignoring case and spaces, keeping the most recent
-// spelling. Names already in the lineup are left out; typed letters narrow the list.
-// The renderer shows as many as fit.
-function nameSuggestions(setup, kb) {
-  const since = Date.now() - 31 * 864e5;
-  const seen = [];
-  for (const h of history) h.players.forEach((n) => seen.push({name: n, at: h.endedAt}));
-  for (const g of [game, prevGame]) g?.players.forEach((n) => seen.push({name: n, at: g.updatedAt || g.startedAt || 0}));
-  const key = (n) => n.trim().replace(/\s+/g, ' ').toLowerCase();
-  const lineup = new Set(setup.names.slice(0, setup.count).map(key));
-  const typed = key(kb.text);
-  const out = new Map();
-  for (const {name, at} of seen.filter((r) => r.at >= since).sort((a, b) => b.at - a.at)) {
-    const k = key(name);
-    if (!k || out.has(k) || lineup.has(k) || /^player \d$/.test(k) || (typed && !k.startsWith(typed))) continue;
-    out.set(k, name.trim().replace(/\s+/g, ' '));
-  }
-  return [...out.values()];
-}
-
 // New-game setup: count and names, with "same players as last game" one tap away.
 function openSetup(id) {
   const last = settings.players ?? game?.players ?? null;
@@ -578,6 +570,8 @@ function closePicker(advance) {
 }
 function doUndo() {
   if (ui.keyboard) return doAction({type: 'kbDone'});
+  if (ui.confirmDelete) return doAction({type: 'cancelDelete'});
+  if (ui.screen === 'view') return doAction({type: 'closeView'});
   if (ui.dealerPick) return doAction({type: 'skipDealer'});
   if (ui.playerMenu) return doAction({type: 'closeMenu'});
   if (ui.confirmEnd) return doAction({type: 'keepPlaying'});
@@ -607,7 +601,7 @@ function startNewGame(id, players) {
   ui.keyboard = null;
   if (game?.events.length) {
     prevGame = game;
-    if (!deriveState(defOf(game), game).complete) putHistory(historyRow(game, false));
+    if (!deriveState(defOf(game), game).complete) history = putHistory(history, historyRow(game, false));
   }
   game = fresh(id, players);
   ui.screen = 'game';
@@ -724,10 +718,11 @@ canvas.addEventListener('pointerup', (ev) => {
     if ((dy > 0 && win.up) || (dy < 0 && win.down)) return doAction({type: 'histPage', dir: dy > 0 ? -1 : 1});
     return;
   }
-  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(x - start.x) && ui.screen === 'game' && !ui.picker && !ui.confirmEnd) {
-    if (start.y < 30 && dy > 0) return doAction({type: 'home'});
-    if (defOf(game).type === 'rounds') {
-      const win = roundsWindow(deriveState(defOf(game), game), ui.page);
+  if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(x - start.x) && (ui.screen === 'game' || ui.screen === 'view') && !ui.picker && !ui.confirmEnd && !ui.confirmDelete) {
+    const pg = ui.screen === 'view' ? ui.view.game : game;
+    if (start.y < 30 && dy > 0) return doAction({type: ui.screen === 'view' ? 'closeView' : 'home'});
+    if (defOf(pg).type === 'rounds') {
+      const win = roundsWindow(deriveState(defOf(pg), pg), ui.page);
       if ((dy > 0 && win.up) || (dy < 0 && win.down)) return doAction({type: 'page', dir: dy > 0 ? -1 : 1});
     }
     return;
@@ -799,7 +794,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' || ev.key === 'm' || ev.key === 'M') {
     ev.preventDefault();
     bumpIdle();
-    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : ui.dealerPick ? {type: 'skipDealer'} : ui.playerMenu ? {type: 'closeMenu'} : {type: 'home'});
+    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : ui.confirmDelete ? {type: 'cancelDelete'} : ui.screen === 'view' ? {type: 'closeView'} : ui.dealerPick ? {type: 'skipDealer'} : ui.playerMenu ? {type: 'closeMenu'} : {type: 'home'});
   }
   if (ui.picker && ev.key === 'Backspace' && ui.entry) {
     doAction({type: 'key', k: 'back'});

@@ -15,6 +15,7 @@ const modules = [
   'vendor/epaper-playground/src/display.js',
   'vendor/epaper-playground/src/presets.js',
   'src/engine.js',
+  'src/session.js',
   'src/profiles.js',
   'src/render.js',
   'src/sample.js',
