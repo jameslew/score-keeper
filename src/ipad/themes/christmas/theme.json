@@ -88,5 +88,11 @@
     "file": "holly.svg",
     "width": 56,
     "height": 36
+  },
+  "backdrop": {
+    "file": "tree.svg",
+    "size": 440,
+    "light": "#f1e8d6",
+    "dark": "#15231a"
   }
 }

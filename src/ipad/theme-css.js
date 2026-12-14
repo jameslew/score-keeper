@@ -7,15 +7,23 @@
 // {
 //   "name": "Christmas",
 //   "description": "One line for the picker",
-//   "season": {"from": "12-01", "to": "12-31"},   // optional; repeats yearly, may wrap
+//   "season": {"from": "12-01", "to": "12-31"},   // optional; repeats yearly, may wrap,
+//          or {"until": "11-thu-4", "days": 14}  // the 14 days up to a holiday (here the
+//                                                // 4th Thursday of November); see src/themes.js
+//   "default": true,                              // optional, one theme at most: Automatic
+//                                                 // shows it when no season is on
 //   "light": {"bg": "#...", "accent": "#...", ...}, // any of COLOR_KEYS
 //   "dark":  {...},                                 // same keys as light
 //   "header": {"light": {...}, "dark": {...}, "border": {"width": 4, "light": "#..", "dark": "#.."}},
 //   "titles": {"font": "sans" | "serif", "weight": 400-900, "soft": 0-100, "wonk": true},
 //   "pattern": {"file": "snow.svg", "size": 240, "light": "#..", "dark": "#.."},
-//   "ornament": {"file": "holly.svg", "width": 64, "height": 40}
+//   "ornament": {"file": "holly.svg", "width": 64, "height": 40},
+//   "backdrop": {"file": "tree.svg", "size": 460, "light": "#..", "dark": "#.."}
 // }
-// In pattern SVGs, currentColor is replaced by the light / dark color.
+// pattern: small art tiled behind the page; it scrolls with it.
+// backdrop: one large picture fixed in the lower right corner, behind everything. Keep its
+// colors close to the background (low contrast) so scores stay easy to read.
+// In pattern and backdrop SVGs, currentColor is replaced by the light / dark color.
 
 export const COLOR_KEYS = ['bg', 'paper', 'ink', 'muted', 'faint', 'line', 'rule', 'accent', 'accent-ink', 'accent-soft', 'open', 'win', 'danger', 'p0', 'p1', 'p2', 'p3'];
 // What the header (.top) uses; a theme can give the header its own palette.
@@ -24,6 +32,7 @@ export const HEADER_KEYS = ['bg', 'ink', 'muted', 'faint', 'line', 'rule', 'pape
 const COLOR = /^(#[0-9a-f]{3}|#[0-9a-f]{4}|#[0-9a-f]{6}|#[0-9a-f]{8}|rgb\(\s*\d{1,3}\s+\d{1,3}\s+\d{1,3}(\s*\/\s*(0|1|0?\.\d+))?\s*\))$/i;
 const ID = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const MONTH_DAY = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const HOLIDAY = /^(0[1-9]|1[0-2])-((0[1-9]|[12]\d|3[01])|(sun|mon|tue|wed|thu|fri|sat)-[1-5])$/;
 
 function fail(id, msg) {
   throw new Error(`theme ${id}: ${msg}`);
@@ -44,7 +53,7 @@ function palette(id, where, light, dark, keys) {
 
 // SVG art goes into CSS as a data URL. Only plain shapes: no scripts, links or external refs.
 function svgUrl(id, svg, fill) {
-  if (!/^\s*<svg[\s>]/.test(svg) || /<script|<foreignObject|\bon\w+\s*=|href\s*=|url\(|@import/i.test(svg)) fail(id, 'SVG art must be plain shapes');
+  if (!/^\s*<svg[\s>]/.test(svg) || /<script|<foreignObject|\bon\w+\s*=|href\s*=|url\((?!\s*#)|@import/i.test(svg)) fail(id, 'SVG art must be plain shapes');
   const s = (fill ? svg.replaceAll('currentColor', fill) : svg).replace(/\s+/g, ' ').trim();
   return `url("data:image/svg+xml,${encodeURIComponent(s).replace(/'/g, '%27')}")`;
 }
@@ -55,10 +64,16 @@ export function compileTheme(id, theme, readArt) {
   const sel = `[data-theme="${id}"]`;
   const meta = {id, name: text(id, 'name', theme.name, 30), description: theme.description ? text(id, 'description', theme.description, 90) : ''};
   if (theme.season) {
-    const {from, to} = theme.season;
-    if (!MONTH_DAY.test(from ?? '') || !MONTH_DAY.test(to ?? '')) fail(id, 'season needs from and to as MM-DD');
-    meta.season = {from, to};
+    const {from, to, until, days} = theme.season;
+    if (until !== undefined) {
+      if (!HOLIDAY.test(until)) fail(id, 'season.until is MM-DD or MM-weekday-n, e.g. 11-thu-4');
+      meta.season = {until, days: int(id, 'season.days', days, 1, 60)};
+    } else {
+      if (!MONTH_DAY.test(from ?? '') || !MONTH_DAY.test(to ?? '')) fail(id, 'season needs from and to as MM-DD');
+      meta.season = {from, to};
+    }
   }
+  if (theme.default === true) meta.isDefault = true;
   const vars = palette(id, 'colors', theme.light, theme.dark, COLOR_KEYS);
   const t = theme.titles ?? {};
   if (t.font) vars.push(`--serif: ${{sans: 'var(--sans-stack)', serif: 'var(--serif-stack)'}[t.font] ?? fail(id, 'titles.font is sans or serif')};`);
@@ -86,6 +101,16 @@ export function compileTheme(id, theme, readArt) {
     const dark = svgUrl(id, svg, color(id, 'pattern.dark', p.dark));
     css.push(`html${sel} main { background-image: ${light}; background-size: ${size}px; background-attachment: local; }`);
     css.push(`@media (prefers-color-scheme: dark) { html${sel} main { background-image: ${dark}; } }`);
+  }
+  if (theme.backdrop) {
+    const b = theme.backdrop;
+    const svg = readArt(text(id, 'backdrop.file', b.file, 60));
+    const size = int(id, 'backdrop.size', b.size, 100, 1200);
+    const light = svgUrl(id, svg, color(id, 'backdrop.light', b.light));
+    const dark = svgUrl(id, svg, color(id, 'backdrop.dark', b.dark));
+    const place = `background-repeat: no-repeat; background-position: right calc(var(--safe-r) + 16px) bottom calc(var(--safe-b) + 72px); background-size: min(${size}px, 48vw);`;
+    css.push(`html${sel} body { background-image: ${light}; ${place} }`);
+    css.push(`@media (prefers-color-scheme: dark) { html${sel} body { background-image: ${dark}; } }`);
   }
   if (theme.ornament) {
     const o = theme.ornament;

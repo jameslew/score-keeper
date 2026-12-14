@@ -1,0 +1,97 @@
+{
+  "name": "Fourth of July",
+  "description": "Red, white and blue, with fireworks.",
+  "season": {
+    "until": "07-04",
+    "days": 14
+  },
+  "light": {
+    "bg": "#f7f8fb",
+    "paper": "#ffffff",
+    "ink": "#13203a",
+    "muted": "#5f6a80",
+    "faint": "#a2aabb",
+    "line": "#e2e6ee",
+    "rule": "#c3cad8",
+    "accent": "#b22234",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#fbe5e8",
+    "open": "#fff7e0",
+    "win": "#e3ebfb",
+    "p0": "#b22234",
+    "p1": "#1f3f8f",
+    "p2": "#0f7a6b",
+    "p3": "#8a5a00"
+  },
+  "dark": {
+    "bg": "#0b1224",
+    "paper": "#121b33",
+    "ink": "#eef1f8",
+    "muted": "#a3adc4",
+    "faint": "#66708a",
+    "line": "#222d4a",
+    "rule": "#34426a",
+    "accent": "#ff6b7a",
+    "accent-ink": "#2a0508",
+    "accent-soft": "#3a1c2a",
+    "open": "#2a2614",
+    "win": "#1e2d55",
+    "p0": "#ff6b7a",
+    "p1": "#86a8ff",
+    "p2": "#5fd4bf",
+    "p3": "#f2c14e"
+  },
+  "header": {
+    "light": {
+      "bg": "#1c2a55",
+      "ink": "#ffffff",
+      "muted": "#b9c3dd",
+      "faint": "#8390b3",
+      "line": "#2d3d6e",
+      "rule": "#4a5a8a",
+      "paper": "#26356a",
+      "accent": "#ff8a96",
+      "accent-ink": "#2a0508",
+      "accent-soft": "#33447a"
+    },
+    "dark": {
+      "bg": "#070d1c",
+      "ink": "#eef1f8",
+      "muted": "#a3adc4",
+      "faint": "#66708a",
+      "line": "#222d4a",
+      "rule": "#34426a",
+      "paper": "#121b33",
+      "accent": "#ff8a96",
+      "accent-ink": "#2a0508",
+      "accent-soft": "#1e2a4d"
+    },
+    "border": {
+      "width": 5,
+      "light": "#b22234",
+      "dark": "#d63a4a"
+    }
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 700,
+    "soft": 0
+  },
+  "pattern": {
+    "file": "stars.svg",
+    "size": 200,
+    "light": "#e8ebf2",
+    "dark": "#111a31"
+  },
+  "backdrop": {
+    "file": "fireworks.svg",
+    "size": 440,
+    "light": "#e6eaf2",
+    "dark": "#16203c"
+  },
+  "ornament": {
+    "file": "star.svg",
+    "width": 40,
+    "height": 40
+  }
+}
