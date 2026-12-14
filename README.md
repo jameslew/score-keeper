@@ -1,6 +1,6 @@
 # Score Keeper
 
-(Repository name for now: einkScorer.)
+(Repository: [jameslew/score-keeper](https://github.com/jameslew/score-keeper); the local folder is still einkScorer.)
 
 An always-on, paper-like score sheet for tabletop games, aimed at a 7.5" 800x480
 monochrome e-ink device built on an ESP32-S3 (for example the Seeed reTerminal E1001).
@@ -119,10 +119,10 @@ node --test test/session.test.js
 | `build-ipad.js` | Builds `dist/ipad/`: a self-contained `index.html` plus `manifest.webmanifest`, `sw.js` and `icons/`. |
 | `vendor/fonts/` | Inter and Fraunces (SIL OFL 1.1, Latin subsets from Fontsource), inlined by the build. |
 
-To install it, open https://jameslew.github.io/einkScorer/ipad/ in Safari on the iPad,
+To install it, open https://jameslew.github.io/score-keeper/ipad/ in Safari on the iPad,
 then Share > Add to Home Screen. `.github/workflows/pages.yml` publishes the committed
 `dist/` folder to GitHub Pages on every push to `main` (the e-ink prototype is at
-https://jameslew.github.io/einkScorer/). Opening `index.html` from disk works
+https://jameslew.github.io/score-keeper/). Opening `index.html` from disk works
 for trying it out, but without https there is no offline cache.
 
 History export/import: the menu's Export writes `score-keeper-history-YYYY-MM-DD.json`
