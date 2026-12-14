@@ -289,3 +289,12 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
 .sechead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .sechead h2 { margin: 0; flex: 1; }
 .sechead .btn { min-height: 40px; font-size: 15px; padding: 0 14px; }
+
+/* History sync */
+.field { font: 500 19px var(--sans); padding: 12px 16px; border-radius: 12px; border: 1px solid var(--rule);
+  background: var(--paper); color: var(--ink); width: 100%; }
+.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dlg p.status { color: var(--ink); font-size: 15px; }
+.sechead .btn.sync::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); opacity: .5; }
+.sechead .btn.sync.ok::before { background: #2e9d5b; opacity: 1; }
+.sechead .btn.sync.bad::before { background: var(--danger); opacity: 1; }

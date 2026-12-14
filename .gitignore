@@ -17,3 +17,9 @@ tmp/
 # Device sync leftovers
 *.bundle
 ipad-changed.txt
+
+# Sync server local data
+data/
+__pycache__/
+*.py[cod]
+.pytest_cache/
