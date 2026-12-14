@@ -195,3 +195,29 @@ test('rummy dealer rotates one seat per hand; resetting it and Undo stay consist
   assert.deepEqual([st.dealer, st.dealerOf(0), st.dealerOf(2)], [1, 2, 2]); // hand 1 keeps its dealer
   assert.equal(deriveState(R, undo(g)).dealer, 0);
 });
+
+import {FARKLE as F, GAMES, maxDigits} from '../src/engine.js';
+
+test('farkle: turn scores in the thousands, farkles as 0, target 10000 ends after a full turn', () => {
+  assert.equal(GAMES.farkle, F);
+  assert.equal(maxDigits(F), 4);
+  assert.equal(maxDigits(R), 3);
+  let g = newGame(F, ['A', 'B']);
+  let s = deriveState(F, g);
+  assert.equal(s.target, 10000);
+  assert.equal(s.dealer, null); // no dealer in Farkle
+  g = apply(F, g, {t: 'score', p: 0, r: 0, v: 9500});
+  g = apply(F, g, {t: 'score', p: 1, r: 0, v: 0}); // farkle
+  g = apply(F, g, {t: 'score', p: 0, r: 1, v: 600});
+  s = deriveState(F, g);
+  assert.deepEqual(s.reached, [0]);
+  assert.equal(s.complete, false); // B still gets the turn
+  g = apply(F, g, {t: 'score', p: 1, r: 1, v: 1350}); // odd values allowed: no rule enforced
+  s = deriveState(F, g);
+  assert.equal(s.complete, true);
+  assert.deepEqual(s.totals, [10100, 1350]);
+  assert.deepEqual(s.winners, [0]);
+  assert.throws(() => apply(F, g, {t: 'score', p: 1, r: 1, v: 10000}));
+  g = apply(F, g, {t: 'score', p: 1, r: 1, v: -500}); // penalty variants
+  assert.equal(deriveState(F, g).totals[1], -500);
+});

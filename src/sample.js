@@ -94,3 +94,17 @@ export function sampleRummy(def, nPlayers, rng = Math.random, target = def.defau
   }
   return events;
 }
+
+// Farkle turns until someone reaches the target: about one turn in four farkles (0),
+// the rest bank 300-2000 in 50s.
+export function sampleFarkle(def, nPlayers, rng = Math.random, target = def.defaultTarget ?? 10000) {
+  const events = target === def.defaultTarget ? [] : [{t: 'target', v: target}];
+  const totals = Array(nPlayers).fill(0);
+  for (let r = 0; r < def.maxRounds && Math.max(...totals) < target; r++)
+    for (let p = 0; p < nPlayers; p++) {
+      const v = rng() < 0.25 ? 0 : 50 * Math.round((300 + rng() * rng() * 1700) / 50);
+      totals[p] += v;
+      events.push({t: 'score', p, r, v});
+    }
+  return events;
+}

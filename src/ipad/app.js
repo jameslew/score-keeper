@@ -2,7 +2,7 @@
 // Same engine and the same product decisions as the e-ink prototype, with a touch UI
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
-import {GAMES, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
+import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
 import {defOf, isValidGame, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, describeEvent, exportHistory, importHistory} from '../session.js';
 
 const STORE = 'scoreKeeper.v2'; // same shape as the e-ink save: {v:2, game, prevGame, settings, history}
@@ -61,6 +61,14 @@ const ART = {
     <g transform="rotate(16 48 66)"><rect x="32" y="6" width="38" height="54" rx="6" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
       <text x="38" y="24" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="var(--accent-ink)">A</text>
       <path d="M51 34c-4 5-8 7-8 11a4 4 0 0 0 7 2l-1 5h4l-1-5a4 4 0 0 0 7-2c0-4-4-6-8-11Z" fill="var(--accent-ink)"/></g></svg>`,
+  // Three dice showing the scoring faces: 1, 5, 1.
+  farkle: `<svg viewBox="0 0 96 72" aria-hidden="true">
+    <g transform="rotate(-8 22 46)"><rect x="4" y="30" width="34" height="34" rx="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
+    <g color="var(--ink)">${pip(21, 47)}</g></g>
+    <g transform="rotate(6 48 26)"><rect x="31" y="8" width="34" height="34" rx="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
+    <g color="var(--ink)">${pip(40, 17)}${pip(56, 17)}${pip(48, 25)}${pip(40, 33)}${pip(56, 33)}</g></g>
+    <g transform="rotate(14 74 46)"><rect x="57" y="30" width="34" height="34" rx="7" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
+    <g color="var(--accent-ink)">${pip(74, 47)}</g></g></svg>`,
 };
 
 // ---- Helpers ----
@@ -151,6 +159,7 @@ function homeView() {
       <section><h2>New game</h2><div class="starts">
         <button class="start" data-act="start" data-id="yahtzee">${ART.yahtzee}<div><b>Yahtzee</b><span>13 boxes each, bonuses added for you</span></div></button>
         <button class="start" data-act="start" data-id="rummy">${ART.rummy}<div><b>Rummy</b><span>Hand by hand, running totals, dealer and target</span></div></button>
+        <button class="start" data-act="start" data-id="farkle">${ART.farkle}<div><b>Farkle</b><span>Turn by turn, one-tap Farkle, playing to 10,000</span></div></button>
       </div></section>
       <section><div class="sechead"><h2>History</h2>
         <button class="btn" data-act="import">Import</button><button class="btn" data-act="export" ${history.length ? '' : 'disabled'}>Export</button></div>
@@ -352,10 +361,14 @@ function renderPanel() {
     } else {
       acts = `${v !== undefined ? '<button class="btn danger" data-act="clear">Clear</button>' : ''}<button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>OK</button>`;
     }
-    html = `${head}${steps}<div class="pgrid"><div>${display(ph)}</div>${keypad(true)}</div><div class="acts">${acts}</div>`;
+    // One-tap row (Farkle): a value that saves at once, or digits added to the entry.
+    const quick = (def.quickPicks ?? [])
+      .map((q) => (q.append ? `<button class="chip" data-act="key" data-k="${q.append}">+${q.append}</button>` : `<button class="chip ${v === q.value ? 'on' : ''}" data-act="choose" data-v="${q.value}">${esc(q.text)}</button>`))
+      .join('');
+    html = `${head}${steps}${quick ? `<div class="presets quick">${quick}</div>` : ''}<div class="pgrid"><div>${display(ph)}</div>${keypad(true)}</div><div class="acts">${acts}</div>`;
   } else if (pk.kind === 'target') {
     const presets = def.targetPresets.map((t) => `<button class="chip ${st.target === t ? 'on' : ''}" data-act="choose" data-v="${t}">${t}</button>`).join('');
-    html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full hand leaves someone at or past it.</div></div>${close}</div>
+    html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full ${esc(def.roundLabel.toLowerCase())} leaves someone at or past it.</div></div>${close}</div>
       <div class="presets">${presets}<button class="chip ${st.target ? '' : 'on'}" data-act="choose" data-v="0">None</button></div>
       <div class="pgrid"><div>${display(st.target ? String(st.target) : 'None')}</div>${keypad(false)}</div>
       <div class="acts"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>Set</button></div>`;
@@ -374,7 +387,20 @@ function renderDialog() {
     return;
   }
   let html = '';
-  if (d.kind === 'dealer') {
+  if (d.kind === 'dealer' && !defOf(game).dealer) {
+    // Fixed turn order, no dealer.
+    const seat = d.mode === 'seat';
+    const list = game.players
+      .map((n, p) => {
+        const k = d.order.indexOf(p);
+        return `<button class="${k >= 0 ? 'on' : ''}" data-act="dorder" data-p="${p}"><i>${k >= 0 ? k + 1 : ''}</i>${esc(n)}<small>${k === 0 ? 'goes first' : ''}</small></button>`;
+      })
+      .join('');
+    html = `<div class="dlg"><h3>${seat ? 'Turn order' : 'Who goes first?'}</h3>
+      <p>Tap the players in turn order. The columns will follow that order. The last one fills in by itself.</p>
+      <div class="order">${list}</div>
+      <div class="acts"><button class="btn" data-act="dreset" ${d.order.length ? '' : 'disabled'}>Start over</button><button class="btn" data-act="dskip">${seat ? 'Cancel' : 'Keep as entered'}</button></div></div>`;
+  } else if (d.kind === 'dealer') {
     const seat = d.mode === 'seat';
     const list = game.players
       .map((n, p) => {
@@ -440,7 +466,7 @@ function key(k) {
     if (pk.kind !== 'hand') return;
     ui.entry = neg ? digits : `-${digits}`;
     return;
-  } else if (digits.length < (pk.kind === 'target' ? 5 : 3)) digits = (digits === '0' ? '' : digits) + k;
+  } else if (digits.length + k.length <= (pk.kind === 'target' ? 5 : maxDigits(defOf(game)))) digits = (digits + k).replace(/^0+(?=\d)/, ''); // k: 0-9, '00' or '50'
   ui.entry = (neg ? '-' : '') + digits;
 }
 function ok() {
@@ -500,7 +526,8 @@ function startNewGame(id, players) {
   }
   game = fresh(id, players);
   go('game');
-  if (GAMES[id].dealer && players.length > 1) ui.dialog = {kind: 'dealer', order: [], mode: 'new'};
+  // Dealer games ask the deal order; turn-order games (Farkle) who goes first.
+  if ((GAMES[id].dealer || GAMES[id].turnOrder) && players.length > 1) ui.dialog = {kind: 'dealer', order: [], mode: 'new'};
   toast(prevGame ? 'New game. Undo brings back the last one.' : 'New game.');
 }
 
@@ -607,7 +634,8 @@ function act(a) {
       ui.dialog = null;
       break;
     case 'pmenu':
-      if (!ui.panel) ui.dialog = {kind: 'pmenu', p: Number(a.p)};
+      // No dealer to set (Farkle): a name goes straight to the turn order.
+      if (!ui.panel) ui.dialog = defOf(game).dealer ? {kind: 'pmenu', p: Number(a.p)} : game.players.length > 1 && !st().complete ? {kind: 'dealer', order: [], mode: 'seat'} : null;
       break;
     case 'setDealer': {
       const p = Number(a.p);
@@ -623,7 +651,7 @@ function act(a) {
       ui.dialog.order = [];
       break;
     case 'dskip':
-      if (ui.dialog.mode === 'new') toast('Dealer not tracked. Tap a name at the top to set one later.');
+      if (ui.dialog.mode === 'new') toast(defOf(game).dealer ? 'Dealer not tracked. Tap a name at the top to set one later.' : 'Turn order as entered. Tap a name at the top to change it.');
       ui.dialog = null;
       break;
     case 'dorder': {
@@ -638,8 +666,12 @@ function act(a) {
         for (let q = 0; q < n; q++) if (!d.order.includes(q)) d.order.push(q);
         game = {...reorderPlayers(game, d.order), updatedAt: Date.now()};
         settings.players = game.players.slice();
-        commit({t: 'dealer', p: 0, r: st().round});
         ui.dialog = null;
+        if (!defOf(game).dealer) {
+          toast(d.mode === 'seat' ? 'Turn order updated.' : `${game.players[0]} goes first.`);
+          break;
+        }
+        commit({t: 'dealer', p: 0, r: st().round});
         const s = st();
         toast(d.mode === 'seat' ? `Seating updated. ${game.players[s.dealer]} deals.` : `${game.players[s.dealer]} deals first. Tap a name at the top to change it.`);
       }

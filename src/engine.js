@@ -80,7 +80,35 @@ export const RUMMY = {
   maxTarget: 99999,
 };
 
-export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY};
+// Farkle: one row per turn, each player's banked points (0 = farkled). Players keep a
+// fixed turn order (no dealer), so setup only asks who goes first and the columns
+// follow it. Turn scores run to four digits; negatives allowed for penalty variants.
+export const FARKLE = {
+  id: 'farkle',
+  type: 'rounds',
+  name: 'Farkle',
+  roundLabel: 'Turn',
+  minPlayers: 1,
+  maxPlayers: 4,
+  minScore: -9999,
+  maxScore: 9999,
+  maxRounds: 200,
+  targetPresets: [2500, 5000, 10000],
+  defaultTarget: 10000,
+  maxTarget: 99999,
+  turnOrder: true, // ask the turn order at setup; columns follow it (display only)
+  // One-tap entries on the keypad: a value, or keys appended to what is typed.
+  quickPicks: [
+    {value: 0, text: 'Farkle', small: '0'},
+    {append: '00', text: '00'},
+    {append: '50', text: '50'},
+  ],
+};
+
+export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE};
+
+// Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
+export const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
 
 // ---- Choices --------------------------------------------------------------------
 
