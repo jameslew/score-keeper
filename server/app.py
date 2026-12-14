@@ -10,6 +10,7 @@ The container also serves the built web apps from dist/ (the iPad app at /ipad/)
 the app and its API share one https address behind the NAS reverse proxy.
 """
 import json
+import re
 import os
 import sqlite3
 import threading
@@ -28,7 +29,8 @@ DB_PATH = Path(os.getenv("DATABASE_PATH", str(ROOT / "data" / "score-keeper.db")
 DIST = Path(os.getenv("STATIC_DIR", str(ROOT / "dist")))
 # Web pages on other addresses that may sync here (the GitHub Pages copy by default).
 ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "https://jameslew.github.io").split(",") if o.strip()]
-GAME_IDS = {"yahtzee", "rummy"}
+# Any game id the apps define (yahtzee, rummy, farkle, ...): short lowercase names.
+GAME_ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 MAX_CHANGES = 1000
 
 app = FastAPI(title="Score Keeper sync", version="0.1.0")
@@ -83,7 +85,7 @@ def clean_row(key: str, rev: int, r: dict) -> Optional[dict]:
         totals = r["totals"]
         winners = r.get("winners", [])
         ok = (
-            r.get("gameId") in GAME_IDS
+            isinstance(r.get("gameId"), str) and GAME_ID.match(r["gameId"])
             and isinstance(players, list) and 1 <= len(players) <= 8 and all(isinstance(n, str) and len(n) <= 40 for n in players)
             and isinstance(totals, list) and len(totals) == len(players) and all(isinstance(t, (int, float)) and not isinstance(t, bool) for t in totals)
             and isinstance(winners, list) and all(isinstance(p, int) and 0 <= p < len(players) for p in winners)

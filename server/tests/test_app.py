@@ -37,9 +37,12 @@ def test_sync_rules():
     c = sync(1, [{"key": "rummy:1", "rev": 200, "row": None}])
     assert c["changes"] == [{"key": "rummy:1", "rev": 200, "row": None, "seq": 2}]
     # Junk rows are dropped.
-    d = sync(2, [{"key": "x:1", "rev": 1, "row": {"gameId": "chess", "players": ["A"], "totals": [1]}}])
+    d = sync(2, [{"key": "x:1", "rev": 1, "row": {"gameId": "Not A Game!", "players": ["A"], "totals": [1]}}])
     assert d["changes"] == []
-    assert client.get("/api/history?since=0").json()["cursor"] == 2
+    # New game types (Farkle) need no server change.
+    e = sync(2, [{"key": "farkle:1", "rev": 300, "row": {**row("farkle:1", 300), "gameId": "farkle"}}])
+    assert e["changes"][0]["row"]["gameId"] == "farkle"
+    assert client.get("/api/history?since=0").json()["cursor"] == 3
 
 
 def test_cors_for_pages_copy():
