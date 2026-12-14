@@ -137,7 +137,8 @@ export function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
   }
   const footY = footer(g, ui);
   drawHistory(g, out, history, ui, y, footY - 4);
-  if (!ui.message) text(fonts.r14, 'In a game, tap ◀ and its name at the top to come back here', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
+  if (!ui.message) text(fonts.r14, history.length ? 'Tap a past game to open it' : 'In a game, tap ◀ and its name at the top to come back here', W - 10, vmid(fonts.r14, footY, FOOT_H), 'right');
+  if (ui.confirmDelete) return drawConfirmDelete(g, ui, out);
   if (ui.showFocus && out.focusables.length) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
 }
@@ -191,13 +192,17 @@ function drawHistory(g, out, history, ui, y0, y1) {
     h.players.forEach((name, p) => {
       const x = px0 + p * cellW;
       // Winners in bold with a box; everyone else regular.
-      const won = h.winners.includes(p);
+      const won = (h.winners || []).includes(p);
       const f = won ? fonts.b16 : fonts.r16;
       if (won) frame(x + 2, ry + 2, cellW - 4, rh - 4, 2);
       const sw = text(f, String(h.totals[p]), x + cellW - 8, vmid(f, ry, rh), 'right');
       text(f, g.fit(f, name, cellW - 22 - sw), x + 8, vmid(f, ry, rh));
     });
     g.dotted(ry + rh - 1);
+    // Tap a game to open it read only (or to delete it).
+    const hit = {x: 16, y: ry, w: W - 32, h: rh, action: {type: 'openHistory', key: h.key}};
+    out.hits.push(hit);
+    out.focusables.push(hit);
   });
 }
 
@@ -308,16 +313,19 @@ export function render(ctx, fonts, def, game, st, ui) {
   clear(ctx);
   const out = {hits: [], focusables: [], preferred: 0};
 
-  // Header: "◀ GAME" returns to the home screen; status line.
-  const title = `◀ ${def.name.toUpperCase()}`;
+  // Header: "◀ GAME" returns to the home screen; status line. A finished game opened
+  // from the history is read only and "◀ HISTORY" goes back.
+  const ro = !!ui.readOnly;
+  const title = ro ? '◀ HISTORY' : `◀ ${def.name.toUpperCase()}`;
   const tw = text(fonts.b24, title, 8, vmid(fonts.b24, 0, HEAD_H));
-  const home = {x: 0, y: 0, w: tw + 20, h: HEAD_H, action: {type: 'home'}};
+  const home = {x: 0, y: 0, w: tw + 20, h: HEAD_H, action: {type: ro ? 'closeView' : 'home'}};
   out.hits.push(home);
   text(fonts.b20, g.fit(fonts.b20, statusLine(def, game, st), 520), W / 2 + 70, vmid(fonts.b20, 0, HEAD_H), 'center');
   sleepBadge(g, ui);
   box(0, HEAD_H - 2, W, 2);
 
   const table = def.type === 'rounds' ? drawRounds(g, def, game, st, ui, out) : drawSheet(g, def, game, st, ui, out);
+  if (ro) return readOnlyFooter(g, def, game, ui, out, home);
 
   const footY = footer(g, ui);
   // Footer buttons, right to left: Undo (touch devices have no Undo key), then
@@ -349,6 +357,45 @@ export function render(ctx, fonts, def, game, st, ui) {
   // Button navigation walks one player's column, then extras, then "◀ home".
   out.focusables = [...table.column, ...table.extras, ...foot, home];
   if (ui.showFocus && out.focusables.length) g.ring(out.focusables[Math.max(0, Math.min(ui.focusIndex, out.focusables.length - 1))], -3);
+  return out;
+}
+
+// Read-only footer for a game opened from the history: only paging, Back and Delete.
+function readOnlyFooter(g, def, game, ui, out, home) {
+  const {fonts, text, vmid} = g;
+  out.hits = out.hits.filter((h) => h === home || h.action.type === 'page');
+  const pagers = out.hits.filter((h) => h.action.type === 'page');
+  const footY = footer(g, {...ui, message: ui.message || `${def.name} · ${game.players.length} players · read only`});
+  const btn = (label, x, w, action) => {
+    const r = {x, y: footY + 3, w, h: FOOT_H - 6, action};
+    g.frame(r.x, r.y, r.w, r.h, 2);
+    text(fonts.b16, label, r.x + r.w / 2, vmid(fonts.b16, r.y, r.h), 'center');
+    out.hits.push(r);
+    return r;
+  };
+  const del = btn('Delete', W - 8 - 110, 110, {type: 'askDelete', key: ui.view.key});
+  const back = btn('Back', W - 8 - 110 - 8 - 110, 110, {type: 'closeView'});
+  if (ui.confirmDelete) return drawConfirmDelete(g, ui, out);
+  out.focusables = [back, ...pagers, del];
+  if (ui.showFocus) g.ring(out.focusables[Math.max(0, Math.min(ui.focusIndex, out.focusables.length - 1))], 3);
+  return out;
+}
+
+// "Delete this game?" (from a game opened read only, or a history row with no full game).
+function drawConfirmDelete(g, ui, out) {
+  out.hits = [];
+  out.focusables = [];
+  const {fonts, text} = g;
+  const rect = g.dialog(560, 190);
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, 'Delete this game from the history?', px + 16, py + 12);
+  text(fonts.r14, ui.confirmDelete.summary ? 'Only its final scores were saved, so it cannot be opened.' : 'This cannot be undone.', px + 16, py + 46);
+  if (ui.syncOn) text(fonts.r14, 'With sync on, it is deleted on the other devices too.', px + 16, py + 70);
+  const bw = Math.floor((PW - 40) / 2), ay = py + PH - 64;
+  button(g, out, px + 16, ay, bw, 48, ui.confirmDelete.summary ? 'Close' : 'Keep it', '', {type: 'cancelDelete'}, {prefer: true});
+  button(g, out, px + 24 + bw, ay, bw, 48, 'Delete', '', {type: 'doDelete', key: ui.confirmDelete.key}, {selected: true});
+  out.hits.push({...rect, action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'cancelDelete'}});
+  if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
 }
 
@@ -587,7 +634,7 @@ function drawRounds(g, def, game, st, ui, out) {
   const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
   text(fonts.r12, 'target', 8, HEAD_H + 2);
   text(fonts.b16, st.target ? String(st.target) : 'none', 8, HEAD_H + 13);
-  if (!st.target || st.target < 10000) text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right'); // no room beside 5 digits
+  if (!ui.readOnly && (!st.target || st.target < 10000)) text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right'); // no room beside 5 digits
   out.hits.push(targetRect);
   const win = roundsWindow(st, ui.page);
   let y = HEAD_H + NAMES_H + 1;
