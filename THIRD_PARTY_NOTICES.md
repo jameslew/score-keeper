@@ -16,5 +16,7 @@ This project's own code is under the license in `LICENSE`. It includes:
   (`vendor/epaper-playground/fonts/LICENSE-terminus.txt`), with Reserved Font Name "Terminus Font".
 - Use: the bitmap fonts drawn on the simulated panel, as trimmed by epaper-playground.
   `build.js` further subsets them to Latin, punctuation, arrows and shapes when it embeds
-  them in `dist/index.html`. Before shipping firmware or a product, re-check that the
-  subset fonts are not presented under the reserved name.
+  them in `dist/index.html`, and modifies the digit zero (slash removed, so 0 is not
+  mistaken for 8 on e-ink). Because the embedded copies are Modified Versions, `build.js`
+  renames them "ScoreKeeper Mono" (no Reserved Font Name). They remain under the
+  SIL Open Font License 1.1. The vendored originals in `vendor/` are unmodified.

@@ -44,14 +44,35 @@ function trimBdf(text) {
       buf.push(line);
       if (line.startsWith('ENCODING')) cp = Number(line.split(/\s+/)[1]);
       if (line === 'ENDCHAR') {
+        if (cp === 48) plainZero(buf);
         if (keep(cp)) out.push(...buf);
         buf = null;
       }
       continue;
     }
-    if (!line.startsWith('CHARS ')) out.push(line);
+    if (!line.startsWith('CHARS ')) out.push(line.replace(/Terminus/g, 'ScoreKeeper Mono'));
   }
   return out.join('\n');
+}
+
+// Plain zero: Terminus draws 0 with a slash, which reads like 8 on e-ink. Replace the
+// glyph's middle rows with its plain two-wall row (the row with the widest gap between
+// the side strokes). This makes a modified font, so per the OFL's Reserved Font Name it
+// is renamed "ScoreKeeper Mono" in the build; the vendored Terminus files are untouched.
+function plainZero(buf) {
+  const start = buf.indexOf('BITMAP') + 1, end = buf.indexOf('ENDCHAR');
+  const hex = buf.slice(start, end);
+  const w = hex[0].length * 4;
+  const rows = hex.map((h) => parseInt(h, 16).toString(2).padStart(w, '0'));
+  const runs = (b) => [...b.matchAll(/1+/g)].map((m) => [m.index, m.index + m[0].length]);
+  const two = rows.map((b, i) => i).filter((i) => runs(rows[i]).length === 2);
+  if (!two.length) return;
+  const gap = (b) => runs(b)[1][0] - runs(b)[0][1];
+  const ref = two.map((i) => rows[i]).reduce((a, b) => (gap(b) > gap(a) ? b : a));
+  const idx = two.filter((i) => rows[i] === ref);
+  for (let i = idx[0]; i <= idx.at(-1); i++) rows[i] = ref;
+  const fmt = (b) => parseInt(b, 2).toString(16).toUpperCase().padStart(hex[0].length, '0');
+  buf.splice(start, hex.length, ...rows.map(fmt));
 }
 const fontIds = ['terminus-12', 'terminus-14', 'terminus-16', 'terminus-16-bold', 'terminus-20-bold', 'terminus-24-bold', 'terminus-24', 'terminus-28', 'terminus-32', 'terminus-32-bold'];
 const fonts = Object.fromEntries(fontIds.map((id) => [id, trimBdf(read(`vendor/epaper-playground/fonts/${id}.bdf`))]));
