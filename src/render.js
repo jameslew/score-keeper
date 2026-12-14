@@ -383,6 +383,10 @@ function statusLine(def, game, st) {
   }
   if (def.type === 'rounds') {
     const target = st.target ? ` / ${st.target}` : '';
+    if (st.final) {
+      const last = st.lastTurn.p === st.final.p ? '' : ` · last turn: ${game.players[st.lastTurn.p]}`;
+      return `Final round: ${game.players[st.final.p]} reached ${st.target}${last}`;
+    }
     if (st.reached.length) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
@@ -429,8 +433,14 @@ function drawDealerPick(g, def, game, ui, out) {
   const rect = g.dialog(Math.min(720, W - 12), 210);
   const {x: px, y: py, w: PW, h: PH} = rect;
   const seat = ui.dealerPick.mode === 'seat';
-  text(fonts.b20, n > 2 ? (seat ? 'Tap players in seating order' : 'Tap players in deal order') : 'Who deals first?', px + 16, py + 12);
-  text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}; the last one fills in itself. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
+  if (def.dealer) {
+    text(fonts.b20, n > 2 ? (seat ? 'Tap players in seating order' : 'Tap players in deal order') : 'Who deals first?', px + 16, py + 12);
+    text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}; the last one fills in itself. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
+  } else {
+    // Fixed turn order (Farkle): no dealer, just who plays first, second...
+    text(fonts.b20, n > 2 ? 'Tap players in turn order' : 'Who goes first?', px + 16, py + 12);
+    text(fonts.r14, n > 2 ? 'First player first; the last one fills in itself. Columns follow this order.' : 'Columns follow this order.', px + 16, py + 42);
+  }
   const bw = Math.floor((PW - 32 - (n - 1) * 8) / n);
   game.players.forEach((name, p) => {
     const k = order.indexOf(p);
@@ -438,7 +448,7 @@ function drawDealerPick(g, def, game, ui, out) {
     button(g, out, bx, by, bw, 60, g.fit(fonts.b20, name, bw - 12), k >= 0 ? ['1st', '2nd', '3rd', '4th'][k] : '', {type: 'pickDealer', p}, {selected: k >= 0, prefer: p === 0 && !order.length});
   });
   if (order.length) button(g, out, px + 16, py + PH - 56, 160, 42, 'Start over', '', {type: 'resetDealer'});
-  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, seat ? 'Cancel' : "Don't track", '', {type: 'skipDealer'});
+  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, seat ? 'Cancel' : def.dealer ? "Don't track" : 'Keep as is', '', {type: 'skipDealer'});
   out.hits.push({...rect, action: {type: 'none'}});
   if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
@@ -577,7 +587,7 @@ function drawRounds(g, def, game, st, ui, out) {
   const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
   text(fonts.r12, 'target', 8, HEAD_H + 2);
   text(fonts.b16, st.target ? String(st.target) : 'none', 8, HEAD_H + 13);
-  text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right');
+  if (!st.target || st.target < 10000) text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right'); // no room beside 5 digits
   out.hits.push(targetRect);
   const win = roundsWindow(st, ui.page);
   let y = HEAD_H + NAMES_H + 1;
@@ -628,6 +638,8 @@ function drawRounds(g, def, game, st, ui, out) {
     const x = colX(p);
     if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
     text(fonts.b20, String(st.totals[p]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
+    // Farkle: not on the board yet (no single turn of entryMin or more). Display only.
+    if (st.onBoard && !st.onBoard[p]) text(fonts.r12, 'not on', x + 6, ty + 2), text(fonts.r12, 'board', x + 6, ty + 14);
   }
   box(0, ty + TOTAL_H - 1, W, 2);
   for (let p = 0; p < n; p++) box(colX(p), HEAD_H, 1, ty + TOTAL_H - HEAD_H);
@@ -668,8 +680,10 @@ function pickerSpec(def, game, st, pk) {
   if (def.type === 'rounds') {
     const current = st.hands[pk.r]?.[pk.p];
     const n = game.players.length;
-    const sub = pk.seq ? `Player ${pk.p + 1} of ${n}${current === undefined ? '' : ` · now ${current}`}` : current === undefined ? 'Enter the score for this hand' : `Now ${current}`;
-    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub, current, choices: [], keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: pk.p < n - 1 ? game.players[pk.p + 1] : null} : null};
+    const sub = pk.seq ? `Player ${pk.p + 1} of ${n}${current === undefined ? '' : ` · now ${current}`}` : current === undefined ? `Enter the score for this ${def.roundLabel.toLowerCase()}` : `Now ${current}`;
+    // In a final round the last player still to go gets Done, not Next.
+    const last = pk.p >= n - 1 || (st.lastTurn?.r === pk.r && st.lastTurn.p === pk.p);
+    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub, current, choices: [], quick: def.quickPicks ?? [], keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: last ? null : game.players[pk.p + 1]} : null};
   }
   const row = def.categories.find((c) => c.id === pk.id) || def.counters.find((c) => c.id === pk.id);
   if (def.counters.includes(row)) {
@@ -742,13 +756,22 @@ function drawPicker(g, def, game, st, ui, out) {
           prefer: o.value === spec.current || (spec.current === undefined && fixedValue),
         });
       });
+    } else if (spec.quick?.length) {
+      // One-tap row (Farkle): a value that saves at once, or keys that add digits.
+      const qn = spec.quick.length;
+      const qw = Math.floor((rw - (qn - 1) * 8) / qn);
+      spec.quick.forEach((o, i) => {
+        const action = o.append ? {type: 'key', k: o.append} : {type: 'choose', v: o.value};
+        button(g, out, rx + i * (qw + 8), ky + 54, qw, kh, o.text, o.small ?? (o.append ? 'add' : ''), action, {selected: !o.append && o.value === spec.current});
+      });
     } else if (spec.signed) text(fonts.r14, 'Minus hand? Tap +/− any time.', rx, ky + 58);
     if (spec.seq) {
       // Back-to-back entry: Next saves and moves on; the last player gets Done instead.
-      text(fonts.r14, spec.seq.next ? `Next up: ${spec.seq.next}` : 'Last player in this hand', rx, ky + 80);
+      const sy = spec.quick?.length ? ky + 132 : ky + 104;
+      text(fonts.r14, spec.seq.next ? `Next up: ${spec.seq.next}` : `Last player in this ${def.roundLabel.toLowerCase()}`, rx, sy - 24);
       const sw = Math.floor((rw - 8) / 2);
-      button(g, out, rx, ky + 104, sw, 46, '◀ Back', '', {type: 'seq', dir: -1}, {disabled: !spec.seq.back});
-      button(g, out, rx + sw + 8, ky + 104, sw, 46, spec.seq.next ? 'Next ▶' : 'Done', '', {type: 'seq', dir: 1}, {selected: !spec.seq.next});
+      button(g, out, rx, sy, sw, 46, '◀ Back', '', {type: 'seq', dir: -1}, {disabled: !spec.seq.back});
+      button(g, out, rx + sw + 8, sy, sw, 46, spec.seq.next ? 'Next ▶' : 'Done', '', {type: 'seq', dir: 1}, {selected: !spec.seq.next});
     }
     if (spec.current !== undefined && !ui.picker.kind) button(g, out, rx, ay, aw, 40, 'Clear box', '', {type: 'clear'});
   }

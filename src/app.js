@@ -3,10 +3,10 @@
 // is the firmware main loop; the engine and renderer are what carry over.
 import {createEpaperDisplay} from '../vendor/epaper-playground/src/display.js';
 import {parseBdf} from '../vendor/epaper-playground/src/bdf.js';
-import {GAMES, newGame, apply, undo, deriveState, winnersOf} from './engine.js';
+import {GAMES, maxDigits, newGame, apply, undo, deriveState, winnersOf} from './engine.js';
 import {render, renderHome, renderSetup, roundsWindow, historyWindow, historyBox, setProfile, W, H} from './render.js';
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
-import {sampleYahtzee, sampleRummy} from './sample.js';
+import {sampleYahtzee, sampleRummy, sampleFarkle} from './sample.js';
 
 const STORE = 'einkScorer.v2';
 const OLD_STORE = 'einkScorer.yahtzee.v1';
@@ -306,7 +306,8 @@ function doAction(a) {
       if (a.dir > 0 && /\d/.test(ui.entry || '')) return doAction({type: 'choose', v: Number(ui.entry)});
       const next = pk.p + a.dir;
       if (next < 0) break;
-      if (next >= game.players.length) closePicker(true);
+      const lt = deriveState(defOf(game), game).lastTurn;
+      if (next >= game.players.length || (a.dir > 0 && lt?.r === pk.r && lt.p === pk.p)) closePicker(true);
       else openPicker({...pk, p: next});
       break;
     }
@@ -320,7 +321,8 @@ function doAction(a) {
         if (digits) digits = digits.slice(0, -1);
         else if (neg) return setEntry('');
       } else if (a.k === 'neg') return setEntry(neg ? digits : `-${digits}`);
-      else if (digits.length < (pk?.kind === 'target' ? 5 : 3)) digits = (digits === '0' ? '' : digits) + a.k;
+      else if (digits.length + a.k.length <= (pk?.kind === 'target' ? 5 : maxDigits(defOf(game))))
+        digits = (digits + a.k).replace(/^0+(?=\d)/, ''); // keys may be 0-9 or '00'/'50'
       return setEntry((neg ? '-' : '') + digits);
     }
     case 'enter':
@@ -333,7 +335,8 @@ function doAction(a) {
       if (pk.kind === 'target') changed = commit({t: 'target', v: a.v});
       else if (pk.r !== undefined) changed = commit({t: 'score', p: pk.p, r: pk.r, v: a.v});
       else changed = commit({t: 'score', p: pk.p, cat: pk.id, v: a.v});
-      if (pk.seq && pk.p + 1 < game.players.length) {
+      // Back to back until the row is done, or a final round's last turn ends the game.
+      if (pk.seq && pk.p + 1 < game.players.length && !deriveState(defOf(game), game).complete) {
         openPicker({...pk, p: pk.p + 1});
         break;
       }
@@ -370,22 +373,32 @@ function doAction(a) {
       if (order.length >= n - 1) {
         for (let p = 0; p < n; p++) if (!order.includes(p)) order.push(p);
         // Columns go into deal order; the first tapped deals the hand being played.
+        // Games with a fixed turn order (Farkle) only reorder the columns.
         reorderPlayers(order);
-        commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
+        const dealt = defOf(game).dealer;
+        if (dealt) commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
         const seat = ui.dealerPick.mode === 'seat';
         ui.dealerPick = false;
         const st = deriveState(defOf(game), game);
-        ui.message = seat
-          ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
-          : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
+        ui.message = !dealt
+          ? `${seat ? 'Turn order updated' : `${game.players[0]} goes first`}. Tap a name at the top to change the order.`
+          : seat
+            ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
+            : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
         if (seat) ui.focusIndex = 0;
         focusNext();
       }
       break;
     }
     case 'playerMenu':
-      ui.playerMenu = {p: a.p};
       ui.tableFocus = ui.focusIndex;
+      // No dealer to pick: tapping a name goes straight to the turn order.
+      if (!defOf(game).dealer) {
+        ui.dealerPick = {order: [], mode: 'seat'};
+        ui.focusIndex = -1;
+        break;
+      }
+      ui.playerMenu = {p: a.p};
       ui.focusIndex = -1;
       break;
     case 'closeMenu':
@@ -407,7 +420,7 @@ function doAction(a) {
         break;
       }
       ui.dealerPick = false;
-      ui.message = 'Dealer not tracked.';
+      ui.message = defOf(game).dealer ? 'Dealer not tracked.' : 'Turn order as entered.';
       focusNext();
       break;
     case 'setDealer': {
@@ -604,8 +617,8 @@ function startNewGame(id, players) {
   ui.focusIndex = 0;
   ui.message = prevGame ? 'New game. Undo brings back the last one.' : 'New game.';
   focusNext();
-  // Games that track the dealer ask who deals first.
-  ui.dealerPick = GAMES[id].dealer && players.length > 1 ? {order: []} : false;
+  // Games that track the dealer ask who deals first; turn-order games who goes first.
+  ui.dealerPick = (GAMES[id].dealer || GAMES[id].turnOrder) && players.length > 1 ? {order: []} : false;
   if (ui.dealerPick) ui.focusIndex = -1;
   redraw({full: true});
 }
@@ -935,7 +948,8 @@ function fillSample(id) {
   // Keep a target already chosen in the current game of this kind.
   const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
-  const events = def.type === 'rounds' ? sampleRummy(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
+  const sample = {rummy: sampleRummy, farkle: sampleFarkle}[id];
+  const events = sample ? sample(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
   ui.dealerPick = false;
   for (const e of events) game = apply(def, game, e);
   game = {...game, updatedAt: Date.now()};
@@ -946,6 +960,7 @@ function fillSample(id) {
 }
 $('sampleYahtzee').addEventListener('click', () => fillSample('yahtzee'));
 $('sampleRummy').addEventListener('click', () => fillSample('rummy'));
+$('sampleFarkle').addEventListener('click', () => fillSample('farkle'));
 $('clearHistory').addEventListener('click', (ev) => {
   const b = ev.currentTarget;
   if (!b.dataset.confirm) {

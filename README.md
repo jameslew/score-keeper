@@ -6,7 +6,7 @@ An always-on, paper-like score sheet for tabletop games, aimed at a 7.5" 800x480
 monochrome e-ink device built on an ESP32-S3 (for example the Seeed reTerminal E1001).
 No login, no apps: the current game is always on screen.
 
-**Status:** prototype 0.6: Yahtzee and Rummy with game history, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
+**Status:** prototype 0.7: Yahtzee, Rummy and Farkle with game history, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
 
 ## Try it
 
@@ -54,6 +54,13 @@ node --test test/engine.test.js
   returns to the previous one, and the last player gets Done instead of Next. Next with nothing
   typed leaves that box as it is. Tapping outside the dialog stops early and keeps what was
   saved. Tapping an older hand edits just that box (with Cancel).
+- Farkle: one row per turn, entered back to back like Rummy. Turn scores up to 9999 (negative
+  allowed for penalty variants); the keypad has one-tap Farkle (0) and "00"/"50" keys, so 1500
+  is 1, 5, 00. New games start at a 10,000 target (presets 2500/5000/10000). Jim's house
+  rules: reaching the target starts a final round in which everyone else gets one more turn,
+  then the game is over; players are marked "not on the board" until one turn banks 500.
+  No three-farkle penalty (negatives are allowed if that changes). No dealer: a new game asks
+  the turn order, and tapping a name changes it mid-game. Nothing is enforced.
 - Every new game starts with a setup screen: one tap for "same players as last game", or pick
   1-4 players and edit names on an on-screen keyboard.
 - Long sheets page rather than scroll (each page is one e-ink refresh): swipe the sheet, tap the
@@ -79,7 +86,7 @@ node --test test/engine.test.js
   the lineup, narrowed by typed letters); one tap fills the name.
 - No automatic every-N full refresh while a dialog is open; closing it does one full refresh.
 - Testing aids in the side panel: Sample Yahtzee (12 of 13 rounds, played with real dice and
-  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Clear history.
+  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Sample Farkle (random turns to 10,000), Clear history.
 
 ## Known simplifications
 

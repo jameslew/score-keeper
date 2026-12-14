@@ -80,7 +80,38 @@ export const RUMMY = {
   maxTarget: 99999,
 };
 
-export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY};
+// Farkle: one row per turn, each player's banked points (0 = farkled). Players keep a
+// fixed turn order (no dealer), so setup only asks who goes first and the columns
+// follow it. Turn scores run to four digits; negatives allowed for penalty variants.
+export const FARKLE = {
+  id: 'farkle',
+  type: 'rounds',
+  name: 'Farkle',
+  roundLabel: 'Turn',
+  minPlayers: 1,
+  maxPlayers: 4,
+  minScore: -9999,
+  maxScore: 9999,
+  maxRounds: 200,
+  targetPresets: [2500, 5000, 10000],
+  defaultTarget: 10000,
+  maxTarget: 99999,
+  turnOrder: true, // ask the turn order at setup; columns follow it (display only)
+  // Jim's house rules (2026-12-14), all display only:
+  entryMin: 500, // "on the board" once a single turn banks this much; marked until then
+  finalRound: true, // reaching the target gives everyone else one last turn, then it's over
+  // One-tap entries on the keypad: a value, or keys appended to what is typed.
+  quickPicks: [
+    {value: 0, text: 'Farkle', small: '0'},
+    {append: '00', text: '00'},
+    {append: '50', text: '50'},
+  ],
+};
+
+export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE};
+
+// Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
+export const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
 
 // ---- Choices --------------------------------------------------------------------
 
@@ -288,7 +319,20 @@ export function deriveRounds(def, game) {
   // With a target set, the game is over once a full hand leaves someone at or past it
   // (Jim's call). Derived, so Undo or a correction below the target reopens it.
   const reached = target ? acc.flatMap((t, p) => (t >= target ? [p] : [])) : [];
-  const complete = ended || (reached.length > 0 && open < 0);
+  // finalRound games (Farkle): the first box, in turn order, that takes a player to the
+  // target starts the final round; it ends once everyone else has had one more turn
+  // (the rest of that row, then the next row up to the player before).
+  let final = null;
+  if (def.finalRound && target)
+    for (let r = 0; r < hands.length && !final; r++)
+      for (let p = 0; p < n && !final; p++) if (hands[r][p] !== undefined && running[r][p] >= target) final = {r, p};
+  const finalDone =
+    !!final && hands[final.r].every((v) => v !== undefined) && (final.p === 0 || (hands[final.r + 1] ?? Array(n).fill(undefined)).slice(0, final.p).every((v) => v !== undefined));
+  const complete = ended || (def.finalRound ? finalDone : reached.length > 0 && open < 0);
+  // entryMin games (Farkle): on the board once a single turn banks at least entryMin.
+  const onBoard = def.entryMin ? Array.from({length: n}, (_, p) => hands.some((row) => (row[p] ?? 0) >= def.entryMin)) : null;
+  // In the final round, the last player still to go (entry ends there).
+  const lastTurn = final && !complete ? (final.p === 0 ? {r: final.r, p: n - 1} : {r: final.r + 1, p: final.p - 1}) : null;
   return {
     hands,
     running,
@@ -299,6 +343,9 @@ export function deriveRounds(def, game) {
     dealerOf,
     dealer: dealerOf(round), // deals the hand being filled
     reached,
+    final, // {r, p}: who started the final round, or null
+    lastTurn, // {r, p}: the last turn of the final round still to be played, or null
+    onBoard, // per player, or null when the game has no entry minimum
     current: -1,
     ended,
     complete,

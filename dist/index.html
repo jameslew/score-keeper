@@ -62,7 +62,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <main>
 <div class="wrap">
   <h1>Score Keeper</h1>
-  <p class="sub">Prototype 0.6 (Yahtzee and Rummy, with game history): an e-ink tabletop scorer on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
+  <p class="sub">Prototype 0.7 (Yahtzee, Rummy and Farkle, with game history): an e-ink tabletop scorer on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
   <div class="device">
     <button class="hw power" data-btn="power" aria-label="Power / standby"></button>
     <span class="led" id="led" title="Power LED"></span>
@@ -116,7 +116,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
   </section>
   <section>
     <h2>Testing</h2>
-    <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="clearHistory">Clear history</button></div>
+    <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="sampleFarkle">Sample Farkle</button><button class="ctl" id="clearHistory">Clear history</button></div>
     <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands until someone passes the target (the current game's, or 500), which ends the game. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
   </section>
   <section>
@@ -916,7 +916,38 @@ const RUMMY = {
   maxTarget: 99999,
 };
 
-const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY};
+// Farkle: one row per turn, each player's banked points (0 = farkled). Players keep a
+// fixed turn order (no dealer), so setup only asks who goes first and the columns
+// follow it. Turn scores run to four digits; negatives allowed for penalty variants.
+const FARKLE = {
+  id: 'farkle',
+  type: 'rounds',
+  name: 'Farkle',
+  roundLabel: 'Turn',
+  minPlayers: 1,
+  maxPlayers: 4,
+  minScore: -9999,
+  maxScore: 9999,
+  maxRounds: 200,
+  targetPresets: [2500, 5000, 10000],
+  defaultTarget: 10000,
+  maxTarget: 99999,
+  turnOrder: true, // ask the turn order at setup; columns follow it (display only)
+  // Jim's house rules (2026-12-14), all display only:
+  entryMin: 500, // "on the board" once a single turn banks this much; marked until then
+  finalRound: true, // reaching the target gives everyone else one last turn, then it's over
+  // One-tap entries on the keypad: a value, or keys appended to what is typed.
+  quickPicks: [
+    {value: 0, text: 'Farkle', small: '0'},
+    {append: '00', text: '00'},
+    {append: '50', text: '50'},
+  ],
+};
+
+const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE};
+
+// Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
+const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
 
 // ---- Choices --------------------------------------------------------------------
 
@@ -1124,7 +1155,20 @@ function deriveRounds(def, game) {
   // With a target set, the game is over once a full hand leaves someone at or past it
   // (Jim's call). Derived, so Undo or a correction below the target reopens it.
   const reached = target ? acc.flatMap((t, p) => (t >= target ? [p] : [])) : [];
-  const complete = ended || (reached.length > 0 && open < 0);
+  // finalRound games (Farkle): the first box, in turn order, that takes a player to the
+  // target starts the final round; it ends once everyone else has had one more turn
+  // (the rest of that row, then the next row up to the player before).
+  let final = null;
+  if (def.finalRound && target)
+    for (let r = 0; r < hands.length && !final; r++)
+      for (let p = 0; p < n && !final; p++) if (hands[r][p] !== undefined && running[r][p] >= target) final = {r, p};
+  const finalDone =
+    !!final && hands[final.r].every((v) => v !== undefined) && (final.p === 0 || (hands[final.r + 1] ?? Array(n).fill(undefined)).slice(0, final.p).every((v) => v !== undefined));
+  const complete = ended || (def.finalRound ? finalDone : reached.length > 0 && open < 0);
+  // entryMin games (Farkle): on the board once a single turn banks at least entryMin.
+  const onBoard = def.entryMin ? Array.from({length: n}, (_, p) => hands.some((row) => (row[p] ?? 0) >= def.entryMin)) : null;
+  // In the final round, the last player still to go (entry ends there).
+  const lastTurn = final && !complete ? (final.p === 0 ? {r: final.r, p: n - 1} : {r: final.r + 1, p: final.p - 1}) : null;
   return {
     hands,
     running,
@@ -1135,6 +1179,9 @@ function deriveRounds(def, game) {
     dealerOf,
     dealer: dealerOf(round), // deals the hand being filled
     reached,
+    final, // {r, p}: who started the final round, or null
+    lastTurn, // {r, p}: the last turn of the final round still to be played, or null
+    onBoard, // per player, or null when the game has no entry minimum
     current: -1,
     ended,
     complete,
@@ -1595,6 +1642,10 @@ function statusLine(def, game, st) {
   }
   if (def.type === 'rounds') {
     const target = st.target ? ` / ${st.target}` : '';
+    if (st.final) {
+      const last = st.lastTurn.p === st.final.p ? '' : ` · last turn: ${game.players[st.lastTurn.p]}`;
+      return `Final round: ${game.players[st.final.p]} reached ${st.target}${last}`;
+    }
     if (st.reached.length) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
@@ -1641,8 +1692,14 @@ function drawDealerPick(g, def, game, ui, out) {
   const rect = g.dialog(Math.min(720, W - 12), 210);
   const {x: px, y: py, w: PW, h: PH} = rect;
   const seat = ui.dealerPick.mode === 'seat';
-  text(fonts.b20, n > 2 ? (seat ? 'Tap players in seating order' : 'Tap players in deal order') : 'Who deals first?', px + 16, py + 12);
-  text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}; the last one fills in itself. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
+  if (def.dealer) {
+    text(fonts.b20, n > 2 ? (seat ? 'Tap players in seating order' : 'Tap players in deal order') : 'Who deals first?', px + 16, py + 12);
+    text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}; the last one fills in itself. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
+  } else {
+    // Fixed turn order (Farkle): no dealer, just who plays first, second...
+    text(fonts.b20, n > 2 ? 'Tap players in turn order' : 'Who goes first?', px + 16, py + 12);
+    text(fonts.r14, n > 2 ? 'First player first; the last one fills in itself. Columns follow this order.' : 'Columns follow this order.', px + 16, py + 42);
+  }
   const bw = Math.floor((PW - 32 - (n - 1) * 8) / n);
   game.players.forEach((name, p) => {
     const k = order.indexOf(p);
@@ -1650,7 +1707,7 @@ function drawDealerPick(g, def, game, ui, out) {
     button(g, out, bx, by, bw, 60, g.fit(fonts.b20, name, bw - 12), k >= 0 ? ['1st', '2nd', '3rd', '4th'][k] : '', {type: 'pickDealer', p}, {selected: k >= 0, prefer: p === 0 && !order.length});
   });
   if (order.length) button(g, out, px + 16, py + PH - 56, 160, 42, 'Start over', '', {type: 'resetDealer'});
-  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, seat ? 'Cancel' : "Don't track", '', {type: 'skipDealer'});
+  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, seat ? 'Cancel' : def.dealer ? "Don't track" : 'Keep as is', '', {type: 'skipDealer'});
   out.hits.push({...rect, action: {type: 'none'}});
   if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
@@ -1789,7 +1846,7 @@ function drawRounds(g, def, game, st, ui, out) {
   const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
   text(fonts.r12, 'target', 8, HEAD_H + 2);
   text(fonts.b16, st.target ? String(st.target) : 'none', 8, HEAD_H + 13);
-  text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right');
+  if (!st.target || st.target < 10000) text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right'); // no room beside 5 digits
   out.hits.push(targetRect);
   const win = roundsWindow(st, ui.page);
   let y = HEAD_H + NAMES_H + 1;
@@ -1840,6 +1897,8 @@ function drawRounds(g, def, game, st, ui, out) {
     const x = colX(p);
     if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
     text(fonts.b20, String(st.totals[p]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
+    // Farkle: not on the board yet (no single turn of entryMin or more). Display only.
+    if (st.onBoard && !st.onBoard[p]) text(fonts.r12, 'not on', x + 6, ty + 2), text(fonts.r12, 'board', x + 6, ty + 14);
   }
   box(0, ty + TOTAL_H - 1, W, 2);
   for (let p = 0; p < n; p++) box(colX(p), HEAD_H, 1, ty + TOTAL_H - HEAD_H);
@@ -1880,8 +1939,10 @@ function pickerSpec(def, game, st, pk) {
   if (def.type === 'rounds') {
     const current = st.hands[pk.r]?.[pk.p];
     const n = game.players.length;
-    const sub = pk.seq ? `Player ${pk.p + 1} of ${n}${current === undefined ? '' : ` · now ${current}`}` : current === undefined ? 'Enter the score for this hand' : `Now ${current}`;
-    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub, current, choices: [], keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: pk.p < n - 1 ? game.players[pk.p + 1] : null} : null};
+    const sub = pk.seq ? `Player ${pk.p + 1} of ${n}${current === undefined ? '' : ` · now ${current}`}` : current === undefined ? `Enter the score for this ${def.roundLabel.toLowerCase()}` : `Now ${current}`;
+    // In a final round the last player still to go gets Done, not Next.
+    const last = pk.p >= n - 1 || (st.lastTurn?.r === pk.r && st.lastTurn.p === pk.p);
+    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub, current, choices: [], quick: def.quickPicks ?? [], keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: last ? null : game.players[pk.p + 1]} : null};
   }
   const row = def.categories.find((c) => c.id === pk.id) || def.counters.find((c) => c.id === pk.id);
   if (def.counters.includes(row)) {
@@ -1954,13 +2015,22 @@ function drawPicker(g, def, game, st, ui, out) {
           prefer: o.value === spec.current || (spec.current === undefined && fixedValue),
         });
       });
+    } else if (spec.quick?.length) {
+      // One-tap row (Farkle): a value that saves at once, or keys that add digits.
+      const qn = spec.quick.length;
+      const qw = Math.floor((rw - (qn - 1) * 8) / qn);
+      spec.quick.forEach((o, i) => {
+        const action = o.append ? {type: 'key', k: o.append} : {type: 'choose', v: o.value};
+        button(g, out, rx + i * (qw + 8), ky + 54, qw, kh, o.text, o.small ?? (o.append ? 'add' : ''), action, {selected: !o.append && o.value === spec.current});
+      });
     } else if (spec.signed) text(fonts.r14, 'Minus hand? Tap +/− any time.', rx, ky + 58);
     if (spec.seq) {
       // Back-to-back entry: Next saves and moves on; the last player gets Done instead.
-      text(fonts.r14, spec.seq.next ? `Next up: ${spec.seq.next}` : 'Last player in this hand', rx, ky + 80);
+      const sy = spec.quick?.length ? ky + 132 : ky + 104;
+      text(fonts.r14, spec.seq.next ? `Next up: ${spec.seq.next}` : `Last player in this ${def.roundLabel.toLowerCase()}`, rx, sy - 24);
       const sw = Math.floor((rw - 8) / 2);
-      button(g, out, rx, ky + 104, sw, 46, '◀ Back', '', {type: 'seq', dir: -1}, {disabled: !spec.seq.back});
-      button(g, out, rx + sw + 8, ky + 104, sw, 46, spec.seq.next ? 'Next ▶' : 'Done', '', {type: 'seq', dir: 1}, {selected: !spec.seq.next});
+      button(g, out, rx, sy, sw, 46, '◀ Back', '', {type: 'seq', dir: -1}, {disabled: !spec.seq.back});
+      button(g, out, rx + sw + 8, sy, sw, 46, spec.seq.next ? 'Next ▶' : 'Done', '', {type: 'seq', dir: 1}, {selected: !spec.seq.next});
     }
     if (spec.current !== undefined && !ui.picker.kind) button(g, out, rx, ay, aw, 40, 'Clear box', '', {type: 'clear'});
   }
@@ -2068,6 +2138,23 @@ function sampleRummy(def, nPlayers, rng = Math.random, target = def.defaultTarge
       events.push({t: 'score', p, r, v});
     }
   }
+  return events;
+}
+
+// Farkle turns until someone reaches the target and the others have had a last turn: about one turn in four farkles (0),
+// the rest bank 300-2000 in 50s.
+function sampleFarkle(def, nPlayers, rng = Math.random, target = def.defaultTarget ?? 10000) {
+  const events = target === def.defaultTarget ? [] : [{t: 'target', v: target}];
+  const totals = Array(nPlayers).fill(0);
+  let hit = null; // {r, p}: reached the target; then everyone else gets one more turn
+  for (let r = 0; r < def.maxRounds; r++)
+    for (let p = 0; p < nPlayers; p++) {
+      if (hit && (r > hit.r + 1 || (r === hit.r + 1 && p >= hit.p))) return events;
+      const v = rng() < 0.25 ? 0 : 50 * Math.round((300 + rng() * rng() * 1700) / 50);
+      totals[p] += v;
+      events.push({t: 'score', p, r, v});
+      if (!hit && totals[p] >= target) hit = {r, p};
+    }
   return events;
 }
 
@@ -2379,7 +2466,8 @@ function doAction(a) {
       if (a.dir > 0 && /\d/.test(ui.entry || '')) return doAction({type: 'choose', v: Number(ui.entry)});
       const next = pk.p + a.dir;
       if (next < 0) break;
-      if (next >= game.players.length) closePicker(true);
+      const lt = deriveState(defOf(game), game).lastTurn;
+      if (next >= game.players.length || (a.dir > 0 && lt?.r === pk.r && lt.p === pk.p)) closePicker(true);
       else openPicker({...pk, p: next});
       break;
     }
@@ -2393,7 +2481,8 @@ function doAction(a) {
         if (digits) digits = digits.slice(0, -1);
         else if (neg) return setEntry('');
       } else if (a.k === 'neg') return setEntry(neg ? digits : `-${digits}`);
-      else if (digits.length < (pk?.kind === 'target' ? 5 : 3)) digits = (digits === '0' ? '' : digits) + a.k;
+      else if (digits.length + a.k.length <= (pk?.kind === 'target' ? 5 : maxDigits(defOf(game))))
+        digits = (digits + a.k).replace(/^0+(?=\d)/, ''); // keys may be 0-9 or '00'/'50'
       return setEntry((neg ? '-' : '') + digits);
     }
     case 'enter':
@@ -2406,7 +2495,8 @@ function doAction(a) {
       if (pk.kind === 'target') changed = commit({t: 'target', v: a.v});
       else if (pk.r !== undefined) changed = commit({t: 'score', p: pk.p, r: pk.r, v: a.v});
       else changed = commit({t: 'score', p: pk.p, cat: pk.id, v: a.v});
-      if (pk.seq && pk.p + 1 < game.players.length) {
+      // Back to back until the row is done, or a final round's last turn ends the game.
+      if (pk.seq && pk.p + 1 < game.players.length && !deriveState(defOf(game), game).complete) {
         openPicker({...pk, p: pk.p + 1});
         break;
       }
@@ -2443,22 +2533,32 @@ function doAction(a) {
       if (order.length >= n - 1) {
         for (let p = 0; p < n; p++) if (!order.includes(p)) order.push(p);
         // Columns go into deal order; the first tapped deals the hand being played.
+        // Games with a fixed turn order (Farkle) only reorder the columns.
         reorderPlayers(order);
-        commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
+        const dealt = defOf(game).dealer;
+        if (dealt) commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
         const seat = ui.dealerPick.mode === 'seat';
         ui.dealerPick = false;
         const st = deriveState(defOf(game), game);
-        ui.message = seat
-          ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
-          : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
+        ui.message = !dealt
+          ? `${seat ? 'Turn order updated' : `${game.players[0]} goes first`}. Tap a name at the top to change the order.`
+          : seat
+            ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
+            : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
         if (seat) ui.focusIndex = 0;
         focusNext();
       }
       break;
     }
     case 'playerMenu':
-      ui.playerMenu = {p: a.p};
       ui.tableFocus = ui.focusIndex;
+      // No dealer to pick: tapping a name goes straight to the turn order.
+      if (!defOf(game).dealer) {
+        ui.dealerPick = {order: [], mode: 'seat'};
+        ui.focusIndex = -1;
+        break;
+      }
+      ui.playerMenu = {p: a.p};
       ui.focusIndex = -1;
       break;
     case 'closeMenu':
@@ -2480,7 +2580,7 @@ function doAction(a) {
         break;
       }
       ui.dealerPick = false;
-      ui.message = 'Dealer not tracked.';
+      ui.message = defOf(game).dealer ? 'Dealer not tracked.' : 'Turn order as entered.';
       focusNext();
       break;
     case 'setDealer': {
@@ -2677,8 +2777,8 @@ function startNewGame(id, players) {
   ui.focusIndex = 0;
   ui.message = prevGame ? 'New game. Undo brings back the last one.' : 'New game.';
   focusNext();
-  // Games that track the dealer ask who deals first.
-  ui.dealerPick = GAMES[id].dealer && players.length > 1 ? {order: []} : false;
+  // Games that track the dealer ask who deals first; turn-order games who goes first.
+  ui.dealerPick = (GAMES[id].dealer || GAMES[id].turnOrder) && players.length > 1 ? {order: []} : false;
   if (ui.dealerPick) ui.focusIndex = -1;
   redraw({full: true});
 }
@@ -3008,7 +3108,8 @@ function fillSample(id) {
   // Keep a target already chosen in the current game of this kind.
   const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
-  const events = def.type === 'rounds' ? sampleRummy(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
+  const sample = {rummy: sampleRummy, farkle: sampleFarkle}[id];
+  const events = sample ? sample(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
   ui.dealerPick = false;
   for (const e of events) game = apply(def, game, e);
   game = {...game, updatedAt: Date.now()};
@@ -3019,6 +3120,7 @@ function fillSample(id) {
 }
 $('sampleYahtzee').addEventListener('click', () => fillSample('yahtzee'));
 $('sampleRummy').addEventListener('click', () => fillSample('rummy'));
+$('sampleFarkle').addEventListener('click', () => fillSample('farkle'));
 $('clearHistory').addEventListener('click', (ev) => {
   const b = ev.currentTarget;
   if (!b.dataset.confirm) {
