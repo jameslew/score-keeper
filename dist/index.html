@@ -115,6 +115,13 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
     </form>
   </section>
   <section>
+    <h2>History sync (optional)</h2>
+    <label>Score Keeper server<input type="text" id="syncServer" placeholder="scores.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label>
+    <div class="btns"><button class="ctl primary" type="button" id="syncSave">Turn on</button><button class="ctl" type="button" id="syncOff">Turn off</button></div>
+    <p class="small" id="syncStatus"></p>
+    <p class="small">Optional. Games are always saved here first; with a server set, the history also syncs with it whenever it can be reached (same server and rules as the iPad app). An https page needs an https server. The claude.ai preview can't reach a home server; use GitHub Pages or the server itself (/index.html). Finished sample games sync like any other; Clear history clears this device only.</p>
+  </section>
+  <section>
     <h2>Testing</h2>
     <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="sampleFarkle">Sample Farkle</button><button class="ctl" id="clearHistory">Clear history</button></div>
     <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands until someone passes the target (the current game's, or 500), which ends the game. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
@@ -1374,6 +1381,74 @@ function importHistory(history, data) {
   return {history: merged, added, updated, skipped};
 }
 
+// ---- src/sync.js ----
+// History sync with an optional Score Keeper server (for example a container on a home
+// NAS). Pure functions over plain data, like session.js: no fetch, no storage, no clock.
+//
+// Every history row has a key (game id + start time) and a revision, its endedAt. A
+// row that disappears from the local history (Undo reopened that game) is sent as a
+// tombstone, {key, rev: now, row: null}, so other devices drop it too. For each key the
+// newest revision wins, on the server and on every device.
+//
+// The client keeps `known`: the revision of each local row as last agreed with the
+// server. Anything that differs from `known` is a local change to send.
+
+const SYNC_FORMAT = 'score-keeper-sync';
+
+// What to send: rows that are new or changed since the last sync, plus tombstones for
+// rows that went away. A row that only fell off the end of a full history (the 200 cap)
+// is not a deletion, so it is forgotten instead of being deleted everywhere.
+function localChanges(history, known, now) {
+  const changes = [];
+  const here = new Set();
+  for (const row of history) {
+    here.add(row.key);
+    if (known[row.key] !== row.endedAt) changes.push({key: row.key, rev: row.endedAt, row});
+  }
+  const full = history.length >= HISTORY_MAX;
+  const oldest = full ? Math.min(...history.map((h) => h.endedAt)) : -Infinity;
+  for (const [key, rev] of Object.entries(known)) {
+    if (here.has(key) || (full && rev <= oldest)) continue;
+    changes.push({key, rev: Math.max(now, rev + 1), row: null});
+  }
+  return changes;
+}
+
+// Apply the server's answer to a sync (in server order) to the local history. The
+// answer holds every change since our cursor plus the current copy of each key we sent. Returns the new
+// history and the new `known` map. Only rows that are kept locally are remembered.
+function applyRemote(history, known, remote) {
+  const byKey = new Map(history.map((h) => [h.key, h]));
+  const agreed = {...known};
+  for (const c of remote) {
+    const mine = byKey.get(c.key);
+    if (c.row) {
+      if (!mine || c.rev >= mine.endedAt) byKey.set(c.key, {...c.row, key: c.key, endedAt: c.rev});
+    } else if (mine && mine.endedAt <= c.rev) byKey.delete(c.key);
+    if (c.row) agreed[c.key] = c.rev;
+    else delete agreed[c.key];
+  }
+  const next = [...byKey.values()].sort((a, b) => b.endedAt - a.endedAt).slice(0, HISTORY_MAX);
+  const kept = new Set(next.map((h) => h.key));
+  for (const k of Object.keys(agreed)) if (!kept.has(k)) delete agreed[k];
+  // A key we still hold but the server has an older (or no) copy of stays out of `known`
+  // at its local revision, so it is sent again next time.
+  for (const h of next) if (agreed[h.key] !== undefined && agreed[h.key] !== h.endedAt) delete agreed[h.key];
+  return {history: next, known: agreed};
+}
+
+// The server address as typed ("scores.example.org", "https://nas.local:8443/") to a
+// clean origin-like base without a trailing slash. Plain http is only allowed when the
+// page itself is http (a browser blocks http calls from an https page).
+function normalizeServer(input, pageProtocol = 'https:') {
+  let s = String(input || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) s = `${pageProtocol === 'http:' ? 'http' : 'https'}://${s}`;
+  const u = new URL(s);
+  if (u.protocol === 'http:' && pageProtocol === 'https:') throw new Error('This page is https, so the server must be https too.');
+  return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
+}
+
 // ---- src/profiles.js ----
 // Device profiles: the panel the sheets are drawn for. Layouts use logical pixels
 // (W x H); `scale` maps them to panel pixels. The 10.3" panel draws at 2x, with
@@ -1611,7 +1686,8 @@ function drawHistory(g, out, history, ui, y0, y1) {
   const win = historyWindow(history.length, ui.histPage, y0, y1);
   const shown = history.slice(win.start, win.start + win.fit);
   const range = `${win.start + 1}–${win.start + shown.length} of ${history.length}`;
-  text(fonts.r14, history.some((h) => !h.finished) ? `${range} · * not finished` : range, 170, y0 + 4);
+  const notes = [range, history.some((h) => !h.finished) && '* not finished', ui.syncNote].filter(Boolean);
+  text(fonts.r14, notes.join(' · '), 170, y0 + 4);
   // Pager buttons (also: swipe up/down on the list).
   const pb = (label, dir, x, enabled) => {
     const r = {x, y: y0 - 4, w: 110, h: 24, action: {type: 'histPage', dir}};
@@ -2401,6 +2477,7 @@ function sampleFarkle(def, nPlayers, rng = Math.random, target = def.defaultTarg
 
 
 
+
 const STORE = 'einkScorer.v2';
 const OLD_STORE = 'einkScorer.yahtzee.v1';
 const DEFAULT_SETTINGS = {
@@ -2452,6 +2529,23 @@ let prevGame = valid(saved?.prevGame) ? saved.prevGame : null;
 // the current game: a finished (or ended) game has a row; if Undo reopens it, the row
 // goes away. A game replaced while unfinished is kept, marked.
 let history = Array.isArray(saved?.history) ? saved.history : [];
+// Optional history sync state (the sync code is at the end of this file).
+const SYNC_STORE = 'einkScorer.sync';
+let sync = {server: '', off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''};
+try {
+  sync = {...sync, ...JSON.parse(localStorage.getItem(SYNC_STORE))};
+} catch {}
+sync.busy = false;
+let syncedRef = history; // the history as of the last sync (or load)
+let syncTimer = 0;
+let syncAgain = false;
+function setSync(patch) {
+  Object.assign(sync, patch);
+  try {
+    const {busy, ...keep} = sync;
+    localStorage.setItem(SYNC_STORE, JSON.stringify(keep));
+  } catch {}
+}
 const settings = {...DEFAULT_SETTINGS, ...saved?.settings};
 if (!PROFILES[settings.profile] || !saved?.settings?.profile) {
   // Saves from before device profiles: move to the default device and its timings.
@@ -2559,7 +2653,9 @@ window.addEventListener('resize', () => !settings.zoom && applyPanelSettings());
 
 let overlayWasOpen = false;
 function redraw({full = false} = {}) {
-  history = syncHistory(history, game); // before drawing, so the menu shows a game the moment it ends
+  history = syncHistory(history, game);
+  ui.syncOn = !!sync.server;
+  ui.syncNote = sync.server ? (sync.lastError ? 'not synced' : sync.lastOk ? 'synced' : 'syncing') : ''; // before drawing, so the menu shows a game the moment it ends
   let st = null;
   if (ui.screen === 'game' && game) {
     const def = defOf(game);
@@ -2596,6 +2692,7 @@ function redraw({full = false} = {}) {
   // Closing a dialog leaves its ghost on the sheet: clean it with one full refresh.
   // A dialog that stays open across steps (Rummy player-by-player) refreshes once, at the end.
   const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd || ui.dealerPick || ui.playerMenu || ui.confirmDelete);
+  if (ui.view && !history.some((h) => h.key === ui.view.key)) ui.view = null; // deleted elsewhere
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
   // No automatic (every-N-partials) full refresh while a dialog is open: typing a
@@ -2603,6 +2700,8 @@ function redraw({full = false} = {}) {
   display.panel.fullEvery = overlayOpen || settings.fullEvery >= 21 ? Infinity : settings.fullEvery;
   display.submit(frameCanvas, {full});
   save();
+  if (history !== syncedRef) scheduleSync();
+  showSyncPanel();
   showStats();
   syncPlayersForm();
   window.__state = {game, ui: {...ui}, st}; // for tests
@@ -3359,6 +3458,9 @@ $('clearHistory').addEventListener('click', (ev) => {
   delete b.dataset.confirm;
   b.textContent = 'Clear history';
   history = [];
+  // This device only: forget what the server knew, so nothing is deleted there.
+  if (sync.server) setSync({known: {}});
+  syncedRef = history;
   redraw({full: true});
 });
 
@@ -3384,6 +3486,133 @@ applyPanelSettings();
 setPowerUi();
 redraw({full: true});
 bumpIdle();
+
+// ---- History sync with an optional home server (see src/sync.js, server/) ----
+// Offline first: everything is saved here before any network call, and sync runs in the
+// background only when a server is set. Same API and rules as the iPad app, with its own
+// state (this page keeps a separate history from the iPad app on the same site).
+function syncHost() {
+  try {
+    return new URL(sync.server).host;
+  } catch {
+    return sync.server;
+  }
+}
+function syncStatus() {
+  if (!sync.server) return 'Sync is off. History stays on this device only.';
+  if (sync.busy) return 'Syncing…';
+  if (sync.lastError) return sync.lastError;
+  return sync.lastOk ? `Synced with ${syncHost()}, ${describeDate(sync.lastOk)}.` : 'Not synced yet.';
+}
+function showSyncPanel() {
+  const st = $('syncStatus');
+  if (!st) return;
+  st.textContent = syncStatus();
+  $('syncSave').textContent = sync.server ? 'Sync now' : 'Turn on';
+  $('syncOff').disabled = !sync.server;
+  if (document.activeElement !== $('syncServer')) $('syncServer').value = sync.server;
+}
+function scheduleSync(ms = 1500) {
+  if (!sync.server) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => runSync(), ms);
+}
+async function runSync(manual = false) {
+  if (!sync.server) return;
+  if (sync.busy) {
+    syncAgain = true;
+    return;
+  }
+  sync.busy = true;
+  showSyncPanel();
+  const sent = history;
+  const wasNote = sync.lastError ? 'bad' : sync.lastOk ? 'ok' : '';
+  let changed = false;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const res = await fetch(`${sync.server}/api/history/sync`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({since: sync.cursor, changes: localChanges(sent, sync.known, Date.now())}),
+      signal: ctl.signal,
+    });
+    if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+    const data = await res.json();
+    if (data?.format !== 'score-keeper-sync' || !Array.isArray(data.changes)) throw new Error("That address doesn't look like a Score Keeper server.");
+    // Merge into whatever the history is now (it may have changed while we waited).
+    const merged = applyRemote(history, sync.known, data.changes);
+    changed = JSON.stringify(merged.history) !== JSON.stringify(history);
+    if (history !== sent) syncAgain = true;
+    history = merged.history;
+    syncedRef = history;
+    // Games deleted on another device: drop this device's copies too.
+    const deletes = data.changes.filter((c) => !c.row);
+    if (deletes.length) {
+      const before = game;
+      ({game, prevGame} = forgetGames({history, game, prevGame}, deletes));
+      if (game !== before) changed = true;
+    }
+    setSync({cursor: data.cursor, known: merged.known, lastOk: Date.now(), lastError: ''});
+    if (manual) flashNote(`History synced with ${syncHost()}.`);
+  } catch (err) {
+    const msg = err.name === 'AbortError' || err instanceof TypeError
+      ? `Couldn't reach ${syncHost()}. Games are saved here and will sync when it's reachable.`
+      : err.message;
+    setSync({lastError: msg});
+    if (manual) flashNote(msg);
+  } finally {
+    clearTimeout(timer);
+    sync.busy = false;
+    const nowNote = sync.lastError ? 'bad' : sync.lastOk ? 'ok' : '';
+    // Redraw the panel only if something on it changed (each redraw is an e-ink refresh).
+    if (changed || (ui.screen === 'home' && nowNote !== wasNote)) redraw();
+    else showSyncPanel();
+    if (syncAgain) {
+      syncAgain = false;
+      scheduleSync(500);
+    }
+  }
+}
+function saveSyncServer() {
+  let server;
+  try {
+    server = normalizeServer($('syncServer').value, location.protocol);
+  } catch (err) {
+    return flashNote(err.message.startsWith('This page') ? err.message : "That doesn't look like a web address.");
+  }
+  if (!server) return flashNote('Type the server address first, for example scores.example.org.');
+  // A different server starts over: send everything, get everything.
+  if (server !== sync.server) setSync({server, off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+  $('syncServer').blur();
+  runSync(true);
+}
+$('syncSave').addEventListener('click', saveSyncServer);
+$('syncServer').addEventListener('keydown', (ev) => {
+  ev.stopPropagation(); // typing here is not the device's keys
+  if (ev.key === 'Enter') saveSyncServer();
+});
+$('syncOff').addEventListener('click', () => {
+  setSync({server: '', off: true, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+  flashNote('Sync turned off. History stays on this device.');
+  redraw();
+});
+// Served by the Score Keeper server itself? Then sync with it without being asked.
+(async () => {
+  if (sync.server || sync.off || !/^https?:$/.test(location.protocol)) return showSyncPanel();
+  try {
+    const res = await fetch(`${location.origin}/api/health`, {cache: 'no-store'});
+    if ((await res.json())?.app === 'score-keeper-sync') {
+      setSync({server: location.origin});
+      runSync();
+    }
+  } catch {}
+  showSyncPanel();
+})();
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && scheduleSync(300));
+addEventListener('online', () => scheduleSync(300));
+setInterval(() => document.visibilityState === 'visible' && scheduleSync(0), 5 * 60e3);
+if (sync.server) scheduleSync(300);
 
 }
 </script>

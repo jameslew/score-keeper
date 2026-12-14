@@ -115,6 +115,13 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
     </form>
   </section>
   <section>
+    <h2>History sync (optional)</h2>
+    <label>Score Keeper server<input type="text" id="syncServer" placeholder="scores.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label>
+    <div class="btns"><button class="ctl primary" type="button" id="syncSave">Turn on</button><button class="ctl" type="button" id="syncOff">Turn off</button></div>
+    <p class="small" id="syncStatus"></p>
+    <p class="small">Optional. Games are always saved here first; with a server set, the history also syncs with it whenever it can be reached (same server and rules as the iPad app). An https page needs an https server. The claude.ai preview can't reach a home server; use GitHub Pages or the server itself (/index.html). Finished sample games sync like any other; Clear history clears this device only.</p>
+  </section>
+  <section>
     <h2>Testing</h2>
     <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="sampleFarkle">Sample Farkle</button><button class="ctl" id="clearHistory">Clear history</button></div>
     <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands until someone passes the target (the current game's, or 500), which ends the game. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
