@@ -20,8 +20,16 @@ export function isValidGame(g) {
   }
 }
 
-// History: one small row per game (no event log), newest first, capped.
+// History: one row per game, newest first, capped. The summary fields (players, totals,
+// winners) are what the history list shows; `game` is the whole game (its event log, a
+// few KB) so the full score sheet can be shown read only. Rows saved before full games
+// were kept have no `game`.
 export const historyKey = (g) => `${g.gameId}:${g.startedAt}`;
+export function gameRecord(g) {
+  const r = {gameId: g.gameId, players: g.players.slice(), events: g.events.map((e) => ({...e})), startedAt: g.startedAt, updatedAt: g.updatedAt};
+  if (g.startTarget !== undefined) r.startTarget = g.startTarget;
+  return r;
+}
 export function historyRow(g, finished) {
   const st = deriveState(defOf(g), g);
   return {
@@ -32,6 +40,7 @@ export function historyRow(g, finished) {
     totals: st.totals.slice(),
     winners: finished ? st.winners.slice() : [],
     finished,
+    game: gameRecord(g),
   };
 }
 export function putHistory(history, row) {
@@ -110,7 +119,7 @@ export function describeEvent(e, g) {
 
 // ---- History export / import (shared file format for every Score Keeper UI) ----
 // A file is {format: 'score-keeper-history', v: 1, exportedAt, history: [row...]} where a
-// row is exactly a history row above. Import merges by row key (game id + start time):
+// row is exactly a history row above (`game` optional; older files and apps leave it out). Import merges by row key (game id + start time):
 // rows already present are kept unless the file's copy is newer; the result is sorted
 // and capped like any history.
 export const HISTORY_FORMAT = 'score-keeper-history';
@@ -125,6 +134,14 @@ function validRow(r) {
     Array.isArray(r.winners) && r.winners.every((p) => Number.isInteger(p) && p >= 0 && p < r.players.length)
   );
 }
+// The full game stored with a row, if there is one and it belongs to that row and still
+// replays through the engine; otherwise null (the row is kept as a summary).
+export function rowGame(r) {
+  const g = r?.game;
+  if (!g || typeof g !== 'object' || !Array.isArray(g.players) || !Array.isArray(g.events)) return null;
+  if (historyKey(g) !== r.key || !isValidGame(g)) return null;
+  return gameRecord(g);
+}
 // Returns {history, added, updated, skipped}; throws on a file that is not a history export.
 export function importHistory(history, data) {
   if (data?.format !== HISTORY_FORMAT || !Array.isArray(data.history)) throw new Error('This file is not a Score Keeper history export.');
@@ -136,6 +153,8 @@ export function importHistory(history, data) {
       continue;
     }
     const row = {key: raw.key, gameId: raw.gameId, endedAt: raw.endedAt, players: raw.players.slice(), totals: raw.totals.slice(), winners: raw.winners.slice(), finished: !!raw.finished};
+    const game = rowGame(raw);
+    if (game) row.game = game;
     const old = byKey.get(row.key);
     if (!old) added++;
     else if (row.endedAt > old.endedAt) updated++;
