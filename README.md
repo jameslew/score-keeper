@@ -128,3 +128,54 @@ for trying it out, but without https there is no offline cache.
 History export/import: the menu's Export writes `score-keeper-history-YYYY-MM-DD.json`
 (`{format: 'score-keeper-history', v: 1, exportedAt, history}`, rows as in the save
 format); Import merges a file in by game, keeping the newer copy of any game in both.
+
+## Shared history on a home server (optional)
+
+Every copy of Score Keeper keeps its history on the device. Optionally, the iPads (and
+later the e-ink device) can share one history through a small server on the home
+network, for example a container on a TrueNAS box. Sync is in the background and
+offline-first: games are saved on the device first and sent when the server can be
+reached. Only the history syncs; picking up a game in progress on another device is
+planned next.
+
+| Path | What it is |
+| --- | --- |
+| `src/sync.js` | Pure sync logic used by the apps: what changed since the last sync, merging the server's answer, tombstones for reopened games. |
+| `server/app.py` | The server (Python, FastAPI, SQLite). `POST /api/history/sync`, `GET /api/history?since=N`, `GET /api/health`. Also serves `dist/` (the iPad app at `/ipad/`). |
+| `Dockerfile`, `truenas/compose.yaml` | Container (runs as UID/GID 568, data in `/data`) and the TrueNAS Custom App YAML. |
+| `.github/workflows/publish-container.yml` | Builds `ghcr.io/jameslew/score-keeper` on pushes to `main` that touch the server or `dist/`. |
+
+How it syncs: each history row is keyed by game and start time, and its revision is
+its `endedAt`. For each key the newest revision wins. When Undo reopens a finished game
+its row leaves the history, and a tombstone (`row: null`) removes it on other devices
+too. The server numbers every accepted change, so a device asks only for changes after
+the last number it saw.
+
+```sh
+node --test test/*.test.js                       # includes test/sync.test.js
+pip install -r server/requirements.txt pytest httpx
+python -m pytest server/tests                    # server rules
+uvicorn server.app:app --port 8000               # local server; open http://localhost:8000/ipad/
+```
+
+### Setting it up on TrueNAS SCALE (25.04 or later)
+
+1. After the first `Publish container` run, make the package public in GitHub (your
+   profile > Packages > score-keeper > Package settings > Change visibility), or sign
+   TrueNAS in to `ghcr.io` the same way as for a private image.
+2. Create a dataset for the data (for example `score-keeper`) and give UID/GID
+   `568:568` write access.
+3. Apps > Discover Apps > Custom App > Install via YAML, paste `truenas/compose.yaml`,
+   and replace the dataset path. The app listens on port 8010.
+4. In the reverse proxy (for example Nginx Proxy Manager), add a proxy host such as
+   `scores.<your domain>` pointing at the NAS on port 8010, with the Let's Encrypt
+   certificate, and an access list that allows only the home network. The server has
+   no login, so keep it off the internet: no router port forward, LAN-only access.
+5. On each iPad, open `https://scores.<your domain>/ipad/` in Safari and Add to Home
+   Screen. A copy served by the server turns sync on by itself. A copy installed from
+   GitHub Pages can sync too: History > Sync off > type the server address. Its
+   existing history is uploaded on the first sync.
+
+To update: merge to `main`, wait for the workflow, then redeploy the app in TrueNAS
+(`pull_policy: always` pulls the new image). Back up by copying `score-keeper.db` from
+the dataset.

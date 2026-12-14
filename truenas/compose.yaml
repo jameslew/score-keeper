@@ -1,0 +1,16 @@
+# TrueNAS: Apps > Discover Apps > Custom App > Install via YAML.
+# Replace the dataset path. The image is public, so no registry sign-in is needed.
+services:
+  score-keeper:
+    image: ghcr.io/jameslew/score-keeper:latest
+    pull_policy: always
+    restart: unless-stopped
+    user: "568:568"
+    ports:
+      - "8010:8000"
+    environment:
+      DATABASE_PATH: /data/score-keeper.db
+      # Other web addresses whose copy of the app may sync here (comma-separated).
+      ALLOWED_ORIGINS: "https://jameslew.github.io"
+    volumes:
+      - /mnt/REPLACE_WITH_POOL/score-keeper:/data
