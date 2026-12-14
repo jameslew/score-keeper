@@ -1,0 +1,147 @@
+// Session helpers shared by the UIs: game history rows, name suggestions and seating
+// changes. Pure functions over plain data (no DOM, no storage, no clock: callers pass
+// "now"). The iPad app uses these. The e-ink shell (app.js) still has its own copies of
+// the same logic (history, nameSuggestions, reorderPlayers); it can import these later.
+import {GAMES, apply, deriveState} from './engine.js';
+
+export const HISTORY_MAX = 200;
+export const defOf = (g) => GAMES[g.gameId];
+
+// True if a saved game still replays cleanly through the engine.
+export function isValidGame(g) {
+  try {
+    const def = defOf(g);
+    let x = {gameId: g.gameId, players: g.players.slice(), events: [], startTarget: g.startTarget};
+    if (!def || g.players.length < def.minPlayers || g.players.length > def.maxPlayers) return false;
+    for (const e of g.events) x = apply(def, x, e);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// History: one small row per game (no event log), newest first, capped.
+export const historyKey = (g) => `${g.gameId}:${g.startedAt}`;
+export function historyRow(g, finished) {
+  const st = deriveState(defOf(g), g);
+  return {
+    key: historyKey(g),
+    gameId: g.gameId,
+    endedAt: g.updatedAt || g.startedAt,
+    players: g.players.slice(),
+    totals: st.totals.slice(),
+    winners: finished ? st.winners.slice() : [],
+    finished,
+  };
+}
+export function putHistory(history, row) {
+  return [row, ...history.filter((h) => h.key !== row.key)].sort((a, b) => b.endedAt - a.endedAt).slice(0, HISTORY_MAX);
+}
+// Keep history in step with the current game: a finished (or ended) game has a row; if
+// Undo reopens it, the row goes away. Returns the same array when nothing changed.
+export function syncHistory(history, game) {
+  if (!game) return history;
+  const key = historyKey(game);
+  if (game.events.length && deriveState(defOf(game), game).complete) {
+    const row = historyRow(game, true);
+    const old = history.find((h) => h.key === key);
+    return JSON.stringify(old) === JSON.stringify(row) ? history : putHistory(history, row);
+  }
+  return history.some((h) => h.key === key) ? history.filter((h) => h.key !== key) : history;
+}
+
+// Name suggestions while typing a player name: everyone who played in the last month
+// (history plus the current and previous game), most recent first. De-duplicated
+// ignoring case and spaces (most recent spelling wins), minus names already in the
+// lineup and placeholder "Player N" names, narrowed by the typed prefix.
+export const nameKey = (n) => n.trim().replace(/\s+/g, ' ').toLowerCase();
+export function nameSuggestions({history = [], games = [], lineup = [], typed = '', now}) {
+  const since = now - 31 * 864e5;
+  const seen = [];
+  for (const h of history) h.players.forEach((n) => seen.push({name: n, at: h.endedAt}));
+  for (const g of games) g?.players.forEach((n) => seen.push({name: n, at: g.updatedAt || g.startedAt || 0}));
+  const taken = new Set(lineup.map(nameKey));
+  const t = nameKey(typed);
+  const out = new Map();
+  for (const {name, at} of seen.filter((r) => r.at >= since).sort((a, b) => b.at - a.at)) {
+    const k = nameKey(name);
+    if (!k || out.has(k) || taken.has(k) || /^player \d$/.test(k) || (t && !k.startsWith(t))) continue;
+    out.set(k, name.trim().replace(/\s+/g, ' '));
+  }
+  return [...out.values()];
+}
+
+// Put the player columns in a new order (order[i] = old index of new column i). Scores
+// move with their players. Dealers of hands already played are pinned, so a change
+// mid-game only affects the deal from now on.
+export function reorderPlayers(game, order) {
+  const def = defOf(game);
+  if (order.every((o, i) => o === i)) return game;
+  const old = deriveState(def, game);
+  const inv = [];
+  order.forEach((o, i) => (inv[o] = i));
+  let g = {
+    ...game,
+    players: order.map((o) => game.players[o]),
+    events: game.events.map((e) => (e.p === undefined ? e : {...e, p: inv[e.p]})),
+  };
+  if (old.dealerOf && old.dealer !== null)
+    for (let r = 0; r < old.round; r++) {
+      const want = inv[old.dealerOf(r)];
+      if (deriveState(def, g).dealerOf(r) !== want) g = apply(def, g, {t: 'dealer', p: want, r});
+    }
+  return g;
+}
+
+// One line for an event, for "Undid: ..." messages.
+export function describeEvent(e, g) {
+  const def = defOf(g);
+  const who = g.players[e.p];
+  if (e.t === 'end') return 'game ended';
+  if (e.t === 'dealer') return `${who} deals ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
+  if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
+  if (def.type === 'rounds')
+    return e.t === 'score' ? `${who}, ${def.roundLabel.toLowerCase()} ${e.r + 1}: ${e.v}` : `${who}, cleared ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
+  const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
+  if (e.t === 'score') return `${who}, ${label(e.cat)}: ${e.v}`;
+  if (e.t === 'clear') return `${who}, cleared ${label(e.cat)}`;
+  return `${who}, ${label(e.id)} ${e.d > 0 ? '+1' : '−1'}`;
+}
+
+// ---- History export / import (shared file format for every Score Keeper UI) ----
+// A file is {format: 'score-keeper-history', v: 1, exportedAt, history: [row...]} where a
+// row is exactly a history row above. Import merges by row key (game id + start time):
+// rows already present are kept unless the file's copy is newer; the result is sorted
+// and capped like any history.
+export const HISTORY_FORMAT = 'score-keeper-history';
+export function exportHistory(history, now) {
+  return {format: HISTORY_FORMAT, v: 1, exportedAt: now, history};
+}
+function validRow(r) {
+  return (
+    r && typeof r.key === 'string' && GAMES[r.gameId] && Number.isFinite(r.endedAt) &&
+    Array.isArray(r.players) && r.players.length >= 1 && r.players.length <= 8 && r.players.every((n) => typeof n === 'string') &&
+    Array.isArray(r.totals) && r.totals.length === r.players.length && r.totals.every(Number.isFinite) &&
+    Array.isArray(r.winners) && r.winners.every((p) => Number.isInteger(p) && p >= 0 && p < r.players.length)
+  );
+}
+// Returns {history, added, updated, skipped}; throws on a file that is not a history export.
+export function importHistory(history, data) {
+  if (data?.format !== HISTORY_FORMAT || !Array.isArray(data.history)) throw new Error('This file is not a Score Keeper history export.');
+  const byKey = new Map(history.map((h) => [h.key, h]));
+  let added = 0, updated = 0, skipped = 0;
+  for (const raw of data.history) {
+    if (!validRow(raw)) {
+      skipped++;
+      continue;
+    }
+    const row = {key: raw.key, gameId: raw.gameId, endedAt: raw.endedAt, players: raw.players.slice(), totals: raw.totals.slice(), winners: raw.winners.slice(), finished: !!raw.finished};
+    const old = byKey.get(row.key);
+    if (!old) added++;
+    else if (row.endedAt > old.endedAt) updated++;
+    else continue;
+    byKey.set(row.key, row);
+  }
+  const merged = [...byKey.values()].sort((a, b) => b.endedAt - a.endedAt).slice(0, HISTORY_MAX);
+  return {history: merged, added, updated, skipped};
+}

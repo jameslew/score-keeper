@@ -98,3 +98,31 @@ node --test test/engine.test.js
 
 MIT for this project's code (`LICENSE`). Bundled third-party code and fonts keep their
 own licenses: see `THIRD_PARTY_NOTICES.md`.
+
+## iPad app
+
+`dist/ipad/` is Score Keeper as an installable web app for iPad: full screen from the
+home screen, works offline, keeps the screen on while open (iPadOS 18.4 or later), and
+follows light and dark mode. It uses the same engine (`src/engine.js`) and the same
+product decisions as the e-ink prototype, with a touch layout, color and real fonts
+(Inter for numbers with tabular figures, Fraunces for names and titles).
+
+```sh
+node build-ipad.js                 # rebuild dist/ipad/ after editing src/
+node --test test/session.test.js
+```
+
+| Path | What it is |
+| --- | --- |
+| `src/session.js` | Pure helpers shared by UIs: history rows, name suggestions, seating changes, history export/import. |
+| `src/ipad/` | iPad UI (`app.js`), styles, HTML template, service worker, icons. |
+| `build-ipad.js` | Builds `dist/ipad/`: a self-contained `index.html` plus `manifest.webmanifest`, `sw.js` and `icons/`. |
+| `vendor/fonts/` | Inter and Fraunces (SIL OFL 1.1, Latin subsets from Fontsource), inlined by the build. |
+
+To install it, serve `dist/ipad/` over https (for example GitHub Pages), open it in
+Safari on the iPad, then Share > Add to Home Screen. Opening `index.html` from disk works
+for trying it out, but without https there is no offline cache.
+
+History export/import: the menu's Export writes `score-keeper-history-YYYY-MM-DD.json`
+(`{format: 'score-keeper-history', v: 1, exportedAt, history}`, rows as in the save
+format); Import merges a file in by game, keeping the newer copy of any game in both.

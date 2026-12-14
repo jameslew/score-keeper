@@ -20,3 +20,15 @@ This project's own code is under the license in `LICENSE`. It includes:
   mistaken for 8 on e-ink). Because the embedded copies are Modified Versions, `build.js`
   renames them "ScoreKeeper Mono" (no Reserved Font Name). They remain under the
   SIL Open Font License 1.1. The vendored originals in `vendor/` are unmodified.
+
+## Inter
+
+- Source: https://github.com/rsms/inter (Latin subset via Fontsource, `@fontsource-variable/inter` 5.3.2)
+- Copyright 2016 The Inter Project Authors, SIL Open Font License 1.1 (`vendor/fonts/inter/OFL.txt`)
+- Use: text and numbers in the iPad app. Unmodified; `build-ipad.js` inlines it into `dist/ipad/index.html`.
+
+## Fraunces
+
+- Source: https://github.com/undercasetype/Fraunces (Latin subset via Fontsource, `@fontsource-variable/fraunces` 5.3.2)
+- Copyright 2020 The Fraunces Project Authors, SIL Open Font License 1.1 (`vendor/fonts/fraunces/OFL.txt`)
+- Use: player names and titles in the iPad app. Unmodified; `build-ipad.js` inlines it into `dist/ipad/index.html`.
