@@ -1,0 +1,81 @@
+{
+  "name": "Emerald City",
+  "description": "Navy, action green and wolf gray, for game days.",
+  "light": {
+    "bg": "#f2f4f6",
+    "paper": "#ffffff",
+    "ink": "#0b1f33",
+    "muted": "#5d6870",
+    "faint": "#9aa3a8",
+    "line": "#dfe3e6",
+    "rule": "#b9c0c4",
+    "accent": "#002244",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#e2eaf3",
+    "open": "#eef7e6",
+    "win": "#dcf0c8",
+    "p0": "#002244",
+    "p1": "#3b8712",
+    "p2": "#68737a",
+    "p3": "#c2410c"
+  },
+  "dark": {
+    "bg": "#001427",
+    "paper": "#04223d",
+    "ink": "#eef2f5",
+    "muted": "#a5acaf",
+    "faint": "#6c7f90",
+    "line": "#12355a",
+    "rule": "#26507a",
+    "accent": "#69be28",
+    "accent-ink": "#001a33",
+    "accent-soft": "#123d3a",
+    "open": "#0d2d1d",
+    "win": "#2c4d12",
+    "p0": "#8db8ff",
+    "p1": "#69be28",
+    "p2": "#c5cbce",
+    "p3": "#ff9a6b"
+  },
+  "header": {
+    "light": {
+      "bg": "#002244",
+      "ink": "#ffffff",
+      "muted": "#a5acaf",
+      "faint": "#7d8a96",
+      "line": "#1c3d60",
+      "rule": "#3a5a7d",
+      "paper": "#0d3157",
+      "accent": "#69be28",
+      "accent-ink": "#002244",
+      "accent-soft": "#163f66"
+    },
+    "dark": {
+      "bg": "#000d1a",
+      "ink": "#eef2f5",
+      "muted": "#a5acaf",
+      "faint": "#6c7f90",
+      "line": "#12355a",
+      "rule": "#26507a",
+      "paper": "#062744",
+      "accent": "#69be28",
+      "accent-ink": "#001a33",
+      "accent-soft": "#163f66"
+    },
+    "border": {
+      "width": 4,
+      "light": "#69be28",
+      "dark": "#69be28"
+    }
+  },
+  "titles": {
+    "font": "sans",
+    "weight": 800
+  },
+  "pattern": {
+    "file": "field.svg",
+    "size": 160,
+    "light": "#e1e6ea",
+    "dark": "#051c34"
+  }
+}

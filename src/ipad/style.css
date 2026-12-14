@@ -2,6 +2,17 @@
    accent, Fraunces for names and titles, Inter with tabular figures for numbers. */
 :root {
   color-scheme: light dark;
+  --sans-stack: 'Inter', -apple-system, system-ui, 'Segoe UI', sans-serif;
+  --serif-stack: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --panel-w: 360px;
+}
+/* Classic colors. Themes (src/ipad/themes/, compiled by build-ipad.js) override these with
+   [data-theme="id"] on <html>; the theme picker uses the same attribute on its swatches. */
+:root, [data-theme="classic"] {
   --bg: light-dark(#fbfaf7, #11151c);
   --paper: light-dark(#ffffff, #171c25);
   --ink: light-dark(#141b2d, #eef1f6);
@@ -20,13 +31,10 @@
   --p1: light-dark(#d1452b, #ff8b78);
   --p2: light-dark(#0f8a7e, #4fd1c2);
   --p3: light-dark(#8a3fd1, #c49bff);
-  --sans: 'Inter', -apple-system, system-ui, 'Segoe UI', sans-serif;
-  --serif: 'Fraunces', 'Iowan Old Style', Georgia, serif;
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px);
-  --safe-r: env(safe-area-inset-right, 0px);
-  --panel-w: 360px;
+  --sans: var(--sans-stack);
+  --serif: var(--serif-stack);
+  --title-weight: 600;
+  --serif-axes: 'SOFT' 50, 'WONK' 0;
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; }
@@ -44,15 +52,15 @@ button {
 }
 button:disabled { opacity: .35; cursor: default; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spacing: -.01em;
-  font-variation-settings: 'SOFT' 50, 'WONK' 0; }
+h1, h2, h3 { font-family: var(--serif); font-weight: var(--title-weight); margin: 0; letter-spacing: -.01em;
+  font-variation-settings: var(--serif-axes); }
 
 /* ---- Frame: header, scrolling body, footer ---- */
 #app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
 .top {
   display: flex; align-items: center; gap: 16px;
   padding: calc(var(--safe-t) + 14px) calc(var(--safe-r) + 24px) 12px calc(var(--safe-l) + 24px);
-  border-bottom: 1px solid var(--line); background: var(--bg);
+  border-bottom: var(--top-border, 1px solid var(--line)); background: var(--bg); color: var(--ink);
 }
 .top h1 { font-size: 30px; line-height: 1.05; }
 .top .sub { color: var(--muted); font-size: 15px; }
@@ -98,7 +106,7 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 }
 .start:active { background: var(--accent-soft); }
 .start b { display: block; font-family: var(--serif); font-size: 28px; font-weight: 600; line-height: 1.1;
-  font-variation-settings: 'SOFT' 50; }
+  font-variation-settings: var(--serif-axes); }
 .start span { color: var(--muted); font-size: 15px; }
 .start svg { width: 96px; height: 72px; }
 .recent {
@@ -163,7 +171,7 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 .sheet .lab small { color: var(--muted); font-size: 13px; margin-left: 8px; }
 .pname { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%;
   min-height: 64px; padding: 8px 6px; font-family: var(--serif); font-size: 22px; font-weight: 600;
-  font-variation-settings: 'SOFT' 50; position: relative; }
+  font-variation-settings: var(--serif-axes); position: relative; }
 .pname::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: 6px; height: 3px; border-radius: 2px; background: var(--pc); }
 .pname .turn { font: 600 12px var(--sans); color: var(--accent); height: 14px; }
 .cell {
@@ -310,3 +318,15 @@ main.readonly button { pointer-events: none; }
 .hist tr.summary { cursor: pointer; }
 .btn.primary.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
 .bar .btn.danger + .sub { margin-left: 8px; }
+
+/* Theme picker */
+.themes { display: grid; gap: 10px; }
+.themes button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 16px; text-align: left;
+  padding: 12px 16px; border-radius: 14px; border: 1px solid var(--rule); background: var(--bg); }
+.themes button.on { border: 2px solid var(--accent); padding: 11px 15px; background: var(--accent-soft); }
+.themes b { font: 600 20px var(--serif); font-variation-settings: var(--serif-axes); }
+.themes small { grid-column: 1; color: var(--muted); font-size: 14px; }
+.themes .sw { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 5px; padding: 7px 9px; border-radius: 999px;
+  background: var(--paper); border: 1px solid var(--line); }
+.themes .sw i { width: 18px; height: 18px; border-radius: 50%; }
+.top .btn.theme { min-height: 40px; font-size: 15px; padding: 0 14px; }

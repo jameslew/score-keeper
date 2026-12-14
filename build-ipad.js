@@ -3,20 +3,41 @@
 // index.html is self-contained (engine + UI + fonts inlined), so it also opens straight
 // from disk. Installing it on an iPad (Add to Home Screen, offline) needs the folder
 // served over https, with sw.js, manifest.webmanifest and icons/ beside it.
-import {readFileSync, writeFileSync, mkdirSync, copyFileSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {compileTheme} from './src/ipad/theme-css.js';
 
 const root = new URL('./', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
 const out = (p) => new URL(`dist/ipad/${p}`, root);
 
 // Same approach as build.js: dependencies first, one shared block scope.
-const modules = ['src/engine.js', 'src/session.js', 'src/sync.js', 'src/ipad/app.js'];
+const modules = ['src/engine.js', 'src/session.js', 'src/sync.js', 'src/themes.js', 'src/ipad/app.js'];
 const strip = (src) =>
   src
     .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
     .replace(/^export\s+(?=(const|let|function|class|async))/gm, '');
-const bundle = modules.map((m) => `// ---- ${m} ----\n${strip(read(m))}`).join('\n');
+
+// Themes: each folder in src/ipad/themes/ with a theme.json (see src/ipad/theme-css.js).
+// Adding a theme = add a folder and rebuild; the picker and Automatic pick it up.
+const themeDir = 'src/ipad/themes/';
+const themes = readdirSync(new URL(themeDir, root), {withFileTypes: true})
+  .filter((d) => d.isDirectory() && existsSync(new URL(`${themeDir}${d.name}/theme.json`, root)))
+  .map((d) => d.name)
+  .sort()
+  .map((id) => {
+    const dir = `${themeDir}${id}/`;
+    const art = (file) => {
+      if (!/^[\w.-]+\.svg$/.test(file)) throw new Error(`theme ${id}: art file must be an .svg in the theme folder`);
+      return read(dir + file);
+    };
+    return compileTheme(id, JSON.parse(read(`${dir}theme.json`)), art);
+  });
+const themeCss = themes.map((t) => `/* theme: ${t.meta.id} */\n${t.css}`).join('\n');
+
+const bundle = [`// ---- themes (generated from ${themeDir}) ----\nconst THEMES = ${JSON.stringify(themes.map((t) => t.meta))};`]
+  .concat(modules.map((m) => `// ---- ${m} ----\n${strip(read(m))}`))
+  .join('\n');
 
 // Fonts (SIL OFL 1.1, unmodified, Latin subsets from Fontsource), inlined so the app
 // looks the same offline. Inter: text and numbers (tabular figures). Fraunces: names, titles.
@@ -30,7 +51,7 @@ const fonts = [
 
 const html = read('src/ipad/index.template.html')
   .replace('/*FONTS*/', () => fonts)
-  .replace('/*STYLE*/', () => read('src/ipad/style.css'))
+  .replace('/*STYLE*/', () => `${read('src/ipad/style.css')}\n${themeCss}`)
   .replace('/*BUNDLE*/', () => bundle);
 const version = createHash('sha256').update(html).digest('hex').slice(0, 10);
 
@@ -56,4 +77,4 @@ writeFileSync(out('index.html'), html);
 writeFileSync(out('manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
 writeFileSync(out('sw.js'), read('src/ipad/sw.js').replace('/*VERSION*/', version));
 for (const f of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) copyFileSync(new URL(`src/ipad/icons/${f}`, root), out(`icons/${f}`));
-console.log(`dist/ipad/index.html ${(html.length / 1024).toFixed(0)} KB (version ${version})`);
+console.log(`dist/ipad/index.html ${(html.length / 1024).toFixed(0)} KB (version ${version}), themes: ${themes.map((t) => t.meta.id).join(', ') || 'none'}`);

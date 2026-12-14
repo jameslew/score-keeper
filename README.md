@@ -119,7 +119,7 @@ product decisions as the e-ink prototype, with a touch layout, color and real fo
 
 ```sh
 node build-ipad.js                 # rebuild dist/ipad/ after editing src/
-node --test test/session.test.js
+node --test test/session.test.js test/themes.test.js
 ```
 
 | Path | What it is |
@@ -144,6 +144,21 @@ row: tap it). With sync on, the delete reaches every synced device.
 History export/import: the menu's Export writes `score-keeper-history-YYYY-MM-DD.json`
 (`{format: 'score-keeper-history', v: 1, exportedAt, history}`, rows as in the save
 format); Import merges a file in by game, keeping the newer copy of any game in both.
+
+### Themes
+
+The menu's Theme button picks a look: **Automatic** (the default: a seasonal theme while
+it's in season, otherwise Classic), **Classic**, or any theme by name. The choice is saved
+on each device. Included: *Emerald City* (navy, action green and wolf gray; manual only)
+and *Christmas* (automatic Dec 1 to Dec 31).
+
+A theme is a folder in `src/ipad/themes/` with a `theme.json` (colors for light and dark
+mode, an optional header palette, title font, an optional season) and optional SVG art
+(a background pattern, a small ornament beside the title on the menu). Add a folder and run
+`node build-ipad.js`; the picker and Automatic pick it up, and the season repeats every
+year. `src/ipad/theme-css.js` documents the format and checks it strictly (known keys, real
+colors, plain SVG shapes only). When seasons overlap, the shorter one wins. Themes use
+colors only: no team logos or names, since this repo is public.
 
 ## Shared history on a home server (optional)
 

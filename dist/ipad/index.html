@@ -22,6 +22,17 @@
    accent, Fraunces for names and titles, Inter with tabular figures for numbers. */
 :root {
   color-scheme: light dark;
+  --sans-stack: 'Inter', -apple-system, system-ui, 'Segoe UI', sans-serif;
+  --serif-stack: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --panel-w: 360px;
+}
+/* Classic colors. Themes (src/ipad/themes/, compiled by build-ipad.js) override these with
+   [data-theme="id"] on <html>; the theme picker uses the same attribute on its swatches. */
+:root, [data-theme="classic"] {
   --bg: light-dark(#fbfaf7, #11151c);
   --paper: light-dark(#ffffff, #171c25);
   --ink: light-dark(#141b2d, #eef1f6);
@@ -40,13 +51,10 @@
   --p1: light-dark(#d1452b, #ff8b78);
   --p2: light-dark(#0f8a7e, #4fd1c2);
   --p3: light-dark(#8a3fd1, #c49bff);
-  --sans: 'Inter', -apple-system, system-ui, 'Segoe UI', sans-serif;
-  --serif: 'Fraunces', 'Iowan Old Style', Georgia, serif;
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px);
-  --safe-r: env(safe-area-inset-right, 0px);
-  --panel-w: 360px;
+  --sans: var(--sans-stack);
+  --serif: var(--serif-stack);
+  --title-weight: 600;
+  --serif-axes: 'SOFT' 50, 'WONK' 0;
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; }
@@ -64,15 +72,15 @@ button {
 }
 button:disabled { opacity: .35; cursor: default; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spacing: -.01em;
-  font-variation-settings: 'SOFT' 50, 'WONK' 0; }
+h1, h2, h3 { font-family: var(--serif); font-weight: var(--title-weight); margin: 0; letter-spacing: -.01em;
+  font-variation-settings: var(--serif-axes); }
 
 /* ---- Frame: header, scrolling body, footer ---- */
 #app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
 .top {
   display: flex; align-items: center; gap: 16px;
   padding: calc(var(--safe-t) + 14px) calc(var(--safe-r) + 24px) 12px calc(var(--safe-l) + 24px);
-  border-bottom: 1px solid var(--line); background: var(--bg);
+  border-bottom: var(--top-border, 1px solid var(--line)); background: var(--bg); color: var(--ink);
 }
 .top h1 { font-size: 30px; line-height: 1.05; }
 .top .sub { color: var(--muted); font-size: 15px; }
@@ -118,7 +126,7 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 }
 .start:active { background: var(--accent-soft); }
 .start b { display: block; font-family: var(--serif); font-size: 28px; font-weight: 600; line-height: 1.1;
-  font-variation-settings: 'SOFT' 50; }
+  font-variation-settings: var(--serif-axes); }
 .start span { color: var(--muted); font-size: 15px; }
 .start svg { width: 96px; height: 72px; }
 .recent {
@@ -183,7 +191,7 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 .sheet .lab small { color: var(--muted); font-size: 13px; margin-left: 8px; }
 .pname { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%;
   min-height: 64px; padding: 8px 6px; font-family: var(--serif); font-size: 22px; font-weight: 600;
-  font-variation-settings: 'SOFT' 50; position: relative; }
+  font-variation-settings: var(--serif-axes); position: relative; }
 .pname::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: 6px; height: 3px; border-radius: 2px; background: var(--pc); }
 .pname .turn { font: 600 12px var(--sans); color: var(--accent); height: 14px; }
 .cell {
@@ -331,6 +339,92 @@ main.readonly button { pointer-events: none; }
 .btn.primary.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
 .bar .btn.danger + .sub { margin-left: 8px; }
 
+/* Theme picker */
+.themes { display: grid; gap: 10px; }
+.themes button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 16px; text-align: left;
+  padding: 12px 16px; border-radius: 14px; border: 1px solid var(--rule); background: var(--bg); }
+.themes button.on { border: 2px solid var(--accent); padding: 11px 15px; background: var(--accent-soft); }
+.themes b { font: 600 20px var(--serif); font-variation-settings: var(--serif-axes); }
+.themes small { grid-column: 1; color: var(--muted); font-size: 14px; }
+.themes .sw { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 5px; padding: 7px 9px; border-radius: 999px;
+  background: var(--paper); border: 1px solid var(--line); }
+.themes .sw i { width: 18px; height: 18px; border-radius: 50%; }
+.top .btn.theme { min-height: 40px; font-size: 15px; padding: 0 14px; }
+
+/* theme: christmas */
+[data-theme="christmas"] {
+  --bg: light-dark(#fbf7ee, #0e1813);
+  --paper: light-dark(#fffdf8, #15241b);
+  --ink: light-dark(#1f2a22, #f4efe2);
+  --muted: light-dark(#6b6f63, #a9b3a5);
+  --faint: light-dark(#a8a596, #6e7a6b);
+  --line: light-dark(#ece4d2, #22372a);
+  --rule: light-dark(#d6c8aa, #34503d);
+  --accent: light-dark(#b3202a, #ff6f6f);
+  --accent-ink: light-dark(#ffffff, #240606);
+  --accent-soft: light-dark(#fbe6e3, #3a1c1c);
+  --open: light-dark(#fdf6dc, #2a2614);
+  --win: light-dark(#fbe9b0, #4a3a0e);
+  --p0: light-dark(#b3202a, #ff7c7c);
+  --p1: light-dark(#1f6b3a, #6fd39a);
+  --p2: light-dark(#8f6200, #f2c14e);
+  --p3: light-dark(#2a5c9e, #8fb8ff);
+  --serif: var(--serif-stack);
+  --title-weight: 650;
+  --serif-axes: 'SOFT' 100, 'WONK' 1;
+}
+[data-theme="christmas"] .top {
+  --bg: light-dark(#1e4d2b, #0f2a18);
+  --ink: light-dark(#fdf8ec, #f4efe2);
+  --muted: light-dark(#c4d6c0, #a9b3a5);
+  --faint: light-dark(#8fae92, #6e7a6b);
+  --line: light-dark(#2c6139, #22372a);
+  --rule: light-dark(#4a7d55, #34503d);
+  --paper: light-dark(#27603a, #173a23);
+  --accent: light-dark(#f2c14e, #f2c14e);
+  --accent-ink: light-dark(#1e2a1e, #1e2a1e);
+  --accent-soft: light-dark(#2f6b42, #24452e);
+  --top-border: 5px solid light-dark(#b3202a, #c43a3a);
+}
+html[data-theme="christmas"] main { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22260%22%20height%3D%22260%22%20viewBox%3D%220%200%20260%20260%22%3E%20%3Cpath%20d%3D%22M46.0%2052.0L46.0%2032.0M46.0%2040.0L41.5%2035.5M46.0%2040.0L50.5%2035.5M46.0%2052.0L63.3%2042.0M56.4%2046.0L58.0%2039.8M56.4%2046.0L62.6%2047.7M46.0%2052.0L63.3%2062.0M56.4%2058.0L62.6%2056.3M56.4%2058.0L58.0%2064.2M46.0%2052.0L46.0%2072.0M46.0%2064.0L50.5%2068.5M46.0%2064.0L41.5%2068.5M46.0%2052.0L28.7%2062.0M35.6%2058.0L34.0%2064.2M35.6%2058.0L29.4%2056.3M46.0%2052.0L28.7%2042.0M35.6%2046.0L29.4%2047.7M35.6%2046.0L34.0%2039.8%22%20stroke%3D%22%23ebe2cd%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M190.0%2096.0L190.0%2083.0M190.0%2088.2L187.1%2085.3M190.0%2088.2L192.9%2085.3M190.0%2096.0L201.3%2089.5M196.8%2092.1L197.8%2088.1M196.8%2092.1L200.8%2093.2M190.0%2096.0L201.3%20102.5M196.8%2099.9L200.8%2098.8M196.8%2099.9L197.8%20103.9M190.0%2096.0L190.0%20109.0M190.0%20103.8L192.9%20106.7M190.0%20103.8L187.1%20106.7M190.0%2096.0L178.7%20102.5M183.2%2099.9L182.2%20103.9M183.2%2099.9L179.2%2098.8M190.0%2096.0L178.7%2089.5M183.2%2092.1L179.2%2093.2M183.2%2092.1L182.2%2088.1%22%20stroke%3D%22%23ebe2cd%22%20stroke-width%3D%222.5%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M110.0%20190.0L110.0%20174.0M110.0%20180.4L106.4%20176.8M110.0%20180.4L113.6%20176.8M110.0%20190.0L123.9%20182.0M118.3%20185.2L119.6%20180.3M118.3%20185.2L123.3%20186.5M110.0%20190.0L123.9%20198.0M118.3%20194.8L123.3%20193.5M118.3%20194.8L119.6%20199.7M110.0%20190.0L110.0%20206.0M110.0%20199.6L113.6%20203.2M110.0%20199.6L106.4%20203.2M110.0%20190.0L96.1%20198.0M101.7%20194.8L100.4%20199.7M101.7%20194.8L96.7%20193.5M110.0%20190.0L96.1%20182.0M101.7%20185.2L96.7%20186.5M101.7%20185.2L100.4%20180.3%22%20stroke%3D%22%23ebe2cd%22%20stroke-width%3D%222.5%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M232.0%20222.0L232.0%20213.0M232.0%20216.6L230.0%20214.6M232.0%20216.6L234.0%20214.6M232.0%20222.0L239.8%20217.5M236.7%20219.3L237.4%20216.5M236.7%20219.3L239.5%20220.0M232.0%20222.0L239.8%20226.5M236.7%20224.7L239.5%20224.0M236.7%20224.7L237.4%20227.5M232.0%20222.0L232.0%20231.0M232.0%20227.4L234.0%20229.4M232.0%20227.4L230.0%20229.4M232.0%20222.0L224.2%20226.5M227.3%20224.7L226.6%20227.5M227.3%20224.7L224.5%20224.0M232.0%20222.0L224.2%20217.5M227.3%20219.3L224.5%20220.0M227.3%20219.3L226.6%20216.5%22%20stroke%3D%22%23ebe2cd%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M20.0%20170.0L20.0%20162.0M20.0%20165.2L18.2%20163.4M20.0%20165.2L21.8%20163.4M20.0%20170.0L26.9%20166.0M24.2%20167.6L24.8%20165.1M24.2%20167.6L26.6%20168.3M20.0%20170.0L26.9%20174.0M24.2%20172.4L26.6%20171.7M24.2%20172.4L24.8%20174.9M20.0%20170.0L20.0%20178.0M20.0%20174.8L21.8%20176.6M20.0%20174.8L18.2%20176.6M20.0%20170.0L13.1%20174.0M15.8%20172.4L15.2%20174.9M15.8%20172.4L13.4%20171.7M20.0%20170.0L13.1%20166.0M15.8%20167.6L13.4%20168.3M15.8%20167.6L15.2%20165.1%22%20stroke%3D%22%23ebe2cd%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M150.0%2020.0L150.0%2013.0M150.0%2015.8L148.4%2014.2M150.0%2015.8L151.6%2014.2M150.0%2020.0L156.1%2016.5M153.6%2017.9L154.2%2015.7M153.6%2017.9L155.8%2018.5M150.0%2020.0L156.1%2023.5M153.6%2022.1L155.8%2021.5M153.6%2022.1L154.2%2024.3M150.0%2020.0L150.0%2027.0M150.0%2024.2L151.6%2025.8M150.0%2024.2L148.4%2025.8M150.0%2020.0L143.9%2023.5M146.4%2022.1L145.8%2024.3M146.4%2022.1L144.2%2021.5M150.0%2020.0L143.9%2016.5M146.4%2017.9L144.2%2018.5M146.4%2017.9L145.8%2015.7%22%20stroke%3D%22%23ebe2cd%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3C%2Fsvg%3E"); background-size: 260px; background-attachment: local; }
+@media (prefers-color-scheme: dark) { html[data-theme="christmas"] main { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22260%22%20height%3D%22260%22%20viewBox%3D%220%200%20260%20260%22%3E%20%3Cpath%20d%3D%22M46.0%2052.0L46.0%2032.0M46.0%2040.0L41.5%2035.5M46.0%2040.0L50.5%2035.5M46.0%2052.0L63.3%2042.0M56.4%2046.0L58.0%2039.8M56.4%2046.0L62.6%2047.7M46.0%2052.0L63.3%2062.0M56.4%2058.0L62.6%2056.3M56.4%2058.0L58.0%2064.2M46.0%2052.0L46.0%2072.0M46.0%2064.0L50.5%2068.5M46.0%2064.0L41.5%2068.5M46.0%2052.0L28.7%2062.0M35.6%2058.0L34.0%2064.2M35.6%2058.0L29.4%2056.3M46.0%2052.0L28.7%2042.0M35.6%2046.0L29.4%2047.7M35.6%2046.0L34.0%2039.8%22%20stroke%3D%22%231b2c21%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M190.0%2096.0L190.0%2083.0M190.0%2088.2L187.1%2085.3M190.0%2088.2L192.9%2085.3M190.0%2096.0L201.3%2089.5M196.8%2092.1L197.8%2088.1M196.8%2092.1L200.8%2093.2M190.0%2096.0L201.3%20102.5M196.8%2099.9L200.8%2098.8M196.8%2099.9L197.8%20103.9M190.0%2096.0L190.0%20109.0M190.0%20103.8L192.9%20106.7M190.0%20103.8L187.1%20106.7M190.0%2096.0L178.7%20102.5M183.2%2099.9L182.2%20103.9M183.2%2099.9L179.2%2098.8M190.0%2096.0L178.7%2089.5M183.2%2092.1L179.2%2093.2M183.2%2092.1L182.2%2088.1%22%20stroke%3D%22%231b2c21%22%20stroke-width%3D%222.5%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M110.0%20190.0L110.0%20174.0M110.0%20180.4L106.4%20176.8M110.0%20180.4L113.6%20176.8M110.0%20190.0L123.9%20182.0M118.3%20185.2L119.6%20180.3M118.3%20185.2L123.3%20186.5M110.0%20190.0L123.9%20198.0M118.3%20194.8L123.3%20193.5M118.3%20194.8L119.6%20199.7M110.0%20190.0L110.0%20206.0M110.0%20199.6L113.6%20203.2M110.0%20199.6L106.4%20203.2M110.0%20190.0L96.1%20198.0M101.7%20194.8L100.4%20199.7M101.7%20194.8L96.7%20193.5M110.0%20190.0L96.1%20182.0M101.7%20185.2L96.7%20186.5M101.7%20185.2L100.4%20180.3%22%20stroke%3D%22%231b2c21%22%20stroke-width%3D%222.5%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M232.0%20222.0L232.0%20213.0M232.0%20216.6L230.0%20214.6M232.0%20216.6L234.0%20214.6M232.0%20222.0L239.8%20217.5M236.7%20219.3L237.4%20216.5M236.7%20219.3L239.5%20220.0M232.0%20222.0L239.8%20226.5M236.7%20224.7L239.5%20224.0M236.7%20224.7L237.4%20227.5M232.0%20222.0L232.0%20231.0M232.0%20227.4L234.0%20229.4M232.0%20227.4L230.0%20229.4M232.0%20222.0L224.2%20226.5M227.3%20224.7L226.6%20227.5M227.3%20224.7L224.5%20224.0M232.0%20222.0L224.2%20217.5M227.3%20219.3L224.5%20220.0M227.3%20219.3L226.6%20216.5%22%20stroke%3D%22%231b2c21%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M20.0%20170.0L20.0%20162.0M20.0%20165.2L18.2%20163.4M20.0%20165.2L21.8%20163.4M20.0%20170.0L26.9%20166.0M24.2%20167.6L24.8%20165.1M24.2%20167.6L26.6%20168.3M20.0%20170.0L26.9%20174.0M24.2%20172.4L26.6%20171.7M24.2%20172.4L24.8%20174.9M20.0%20170.0L20.0%20178.0M20.0%20174.8L21.8%20176.6M20.0%20174.8L18.2%20176.6M20.0%20170.0L13.1%20174.0M15.8%20172.4L15.2%20174.9M15.8%20172.4L13.4%20171.7M20.0%20170.0L13.1%20166.0M15.8%20167.6L13.4%20168.3M15.8%20167.6L15.2%20165.1%22%20stroke%3D%22%231b2c21%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3Cpath%20d%3D%22M150.0%2020.0L150.0%2013.0M150.0%2015.8L148.4%2014.2M150.0%2015.8L151.6%2014.2M150.0%2020.0L156.1%2016.5M153.6%2017.9L154.2%2015.7M153.6%2017.9L155.8%2018.5M150.0%2020.0L156.1%2023.5M153.6%2022.1L155.8%2021.5M153.6%2022.1L154.2%2024.3M150.0%2020.0L150.0%2027.0M150.0%2024.2L151.6%2025.8M150.0%2024.2L148.4%2025.8M150.0%2020.0L143.9%2023.5M146.4%2022.1L145.8%2024.3M146.4%2022.1L144.2%2021.5M150.0%2020.0L143.9%2016.5M146.4%2017.9L144.2%2018.5M146.4%2017.9L145.8%2015.7%22%20stroke%3D%22%231b2c21%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%20%3C%2Fsvg%3E"); } }
+html[data-theme="christmas"] .top h1.brand::after { content: ''; display: inline-block; width: 56px; height: 36px; margin-left: 12px; vertical-align: -6px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2256%22%20height%3D%2236%22%20viewBox%3D%220%200%2056%2036%22%3E%20%3Cpath%20d%3D%22M27%2022c-3-6-9-9-17-9%201%202%200%204-2%205%202%201%203%203%202%205%202%200%204%201%204%203%202-1%204-1%205%201%201-2%203-3%205-2%200-1%201-2%203-3Z%22%20fill%3D%22%231f6b3a%22%2F%3E%20%3Cpath%20d%3D%22M29%2022c3-6%209-9%2017-9-1%202%200%204%202%205-2%201-3%203-2%205-2%200-4%201-4%203-2-1-4-1-5%201-1-2-3-3-5-2%200-1-1-2-3-3Z%22%20fill%3D%22%232f8a4c%22%2F%3E%20%3Ccircle%20cx%3D%2224%22%20cy%3D%2225%22%20r%3D%224.2%22%20fill%3D%22%23c8202c%22%2F%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2225%22%20r%3D%224.2%22%20fill%3D%22%23c8202c%22%2F%3E%3Ccircle%20cx%3D%2228%22%20cy%3D%2218.5%22%20r%3D%224.2%22%20fill%3D%22%23e0303a%22%2F%3E%20%3Ccircle%20cx%3D%2226.6%22%20cy%3D%2217.2%22%20r%3D%221.2%22%20fill%3D%22%23fff%22%20opacity%3D%22.6%22%2F%3E%20%3C%2Fsvg%3E") center / contain no-repeat; }
+/* theme: emerald-city */
+[data-theme="emerald-city"] {
+  --bg: light-dark(#f2f4f6, #001427);
+  --paper: light-dark(#ffffff, #04223d);
+  --ink: light-dark(#0b1f33, #eef2f5);
+  --muted: light-dark(#5d6870, #a5acaf);
+  --faint: light-dark(#9aa3a8, #6c7f90);
+  --line: light-dark(#dfe3e6, #12355a);
+  --rule: light-dark(#b9c0c4, #26507a);
+  --accent: light-dark(#002244, #69be28);
+  --accent-ink: light-dark(#ffffff, #001a33);
+  --accent-soft: light-dark(#e2eaf3, #123d3a);
+  --open: light-dark(#eef7e6, #0d2d1d);
+  --win: light-dark(#dcf0c8, #2c4d12);
+  --p0: light-dark(#002244, #8db8ff);
+  --p1: light-dark(#3b8712, #69be28);
+  --p2: light-dark(#68737a, #c5cbce);
+  --p3: light-dark(#c2410c, #ff9a6b);
+  --serif: var(--sans-stack);
+  --title-weight: 800;
+}
+[data-theme="emerald-city"] .top {
+  --bg: light-dark(#002244, #000d1a);
+  --ink: light-dark(#ffffff, #eef2f5);
+  --muted: light-dark(#a5acaf, #a5acaf);
+  --faint: light-dark(#7d8a96, #6c7f90);
+  --line: light-dark(#1c3d60, #12355a);
+  --rule: light-dark(#3a5a7d, #26507a);
+  --paper: light-dark(#0d3157, #062744);
+  --accent: light-dark(#69be28, #69be28);
+  --accent-ink: light-dark(#002244, #001a33);
+  --accent-soft: light-dark(#163f66, #163f66);
+  --top-border: 4px solid light-dark(#69be28, #69be28);
+}
+html[data-theme="emerald-city"] main { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22160%22%20height%3D%22160%22%20viewBox%3D%220%200%20160%20160%22%3E%20%3Cpath%20d%3D%22M1.5%200V160%22%20stroke%3D%22%23e1e6ea%22%20stroke-width%3D%223%22%2F%3E%20%3Cpath%20d%3D%22M33%200v12M65%200v12M97%200v12M129%200v12M33%20148v12M65%20148v12M97%20148v12M129%20148v12%22%20stroke%3D%22%23e1e6ea%22%20stroke-width%3D%222%22%2F%3E%20%3C%2Fsvg%3E"); background-size: 160px; background-attachment: local; }
+@media (prefers-color-scheme: dark) { html[data-theme="emerald-city"] main { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22160%22%20height%3D%22160%22%20viewBox%3D%220%200%20160%20160%22%3E%20%3Cpath%20d%3D%22M1.5%200V160%22%20stroke%3D%22%23051c34%22%20stroke-width%3D%223%22%2F%3E%20%3Cpath%20d%3D%22M33%200v12M65%200v12M97%200v12M129%200v12M33%20148v12M65%20148v12M97%20148v12M129%20148v12%22%20stroke%3D%22%23051c34%22%20stroke-width%3D%222%22%2F%3E%20%3C%2Fsvg%3E"); } }
 </style>
 </head>
 <body>
@@ -340,6 +434,8 @@ main.readonly button { pointer-events: none; }
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 {
+// ---- themes (generated from src/ipad/themes/) ----
+const THEMES = [{"id":"christmas","name":"Christmas","description":"Cranberry, evergreen and gold, with a little snow.","season":{"from":"12-01","to":"12-31"},"bar":{"light":"#1e4d2b","dark":"#0f2a18"}},{"id":"emerald-city","name":"Emerald City","description":"Navy, action green and wolf gray, for game days.","bar":{"light":"#002244","dark":"#000d1a"}}];
 // ---- src/engine.js ----
 // Scoring engine: pure functions, no DOM, no storage, no clock.
 // Design principle: like a paper sheet, the engine does not enforce game rules. Any
@@ -949,6 +1045,61 @@ function normalizeServer(input, pageProtocol = 'https:') {
   return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
 }
 
+// ---- src/themes.js ----
+// Seasonal themes: which theme "Automatic" picks on a given date. Pure, no DOM.
+// A theme's season is a month-day range that repeats every year, e.g. {from:'12-01', to:'12-31'}.
+// A range may wrap past New Year ({from:'12-20', to:'01-05'}).
+
+const md = (s) => {
+  const [m, d] = s.split('-').map(Number);
+  return m * 100 + d; // 12-01 -> 1201
+};
+const dayOf = (date) => (date.getMonth() + 1) * 100 + date.getDate();
+
+function inSeason(season, date) {
+  if (!season) return false;
+  const from = md(season.from);
+  const to = md(season.to);
+  const d = dayOf(date);
+  return from <= to ? d >= from && d <= to : d >= from || d <= to;
+}
+
+// Length of a season in days (approximate months are fine: only used to rank overlaps).
+function seasonDays(season) {
+  const n = (v) => Math.floor(v / 100) * 31 + (v % 100);
+  const span = n(md(season.to)) - n(md(season.from));
+  return span >= 0 ? span : span + 12 * 31;
+}
+
+// The seasonal theme in effect on `date`, or null. When seasons overlap, the shorter one
+// wins, so a holiday inside a longer season (Christmas inside football season) shows.
+function seasonalTheme(themes, date) {
+  let best = null;
+  for (const t of themes) {
+    if (!inSeason(t.season, date)) continue;
+    if (!best || seasonDays(t.season) < seasonDays(best.season)) best = t;
+  }
+  return best?.id ?? null;
+}
+
+// The theme to show for a saved choice: 'auto' (default), 'classic' or a theme id.
+// Returns a theme id or null for Classic. An unknown id (theme removed) falls back to auto.
+function resolveTheme(choice, themes, date) {
+  if (choice === 'classic') return null;
+  if (choice && choice !== 'auto' && themes.some((t) => t.id === choice)) return choice;
+  return seasonalTheme(themes, date);
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function describeSeason(season) {
+  if (!season) return '';
+  const f = (s) => {
+    const [m, d] = s.split('-').map(Number);
+    return `${MONTHS[m - 1]} ${d}`;
+  };
+  return `${f(season.from)} to ${f(season.to)}`;
+}
+
 // ---- src/ipad/app.js ----
 // Score Keeper for iPad: an installable web app (home-screen, full screen, offline).
 // Same engine and the same product decisions as the e-ink prototype, with a touch UI
@@ -956,6 +1107,9 @@ function normalizeServer(input, pageProtocol = 'https:') {
 // rules: it provides the slots and does the math.
 
 
+
+
+// THEMES ([{id, name, description, season?, bar}]) is generated by build-ipad.js from src/ipad/themes/.
 
 const STORE = 'scoreKeeper.v2'; // same shape as the e-ink save: {v:2, game, prevGame, settings, history}
 const $ = (id) => document.getElementById(id);
@@ -971,7 +1125,7 @@ try {
 let game = isValidGame(saved?.game) ? saved.game : null;
 let prevGame = isValidGame(saved?.prevGame) ? saved.prevGame : null;
 let history = Array.isArray(saved?.history) ? saved.history : [];
-const settings = {awake: true, players: null, ...saved?.settings};
+const settings = {awake: true, players: null, theme: 'auto', ...saved?.settings};
 function save() {
   try {
     localStorage.setItem(STORE, JSON.stringify({v: 2, game, prevGame, settings, history}));
@@ -999,6 +1153,7 @@ const I = {
   x: '<svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   check: '<svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M20 6 9 17l-5-5"/></svg>',
   del: '<svg class="i" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z"/><path d="m17 9-6 6M11 9l6 6"/></svg>',
+  palette: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9l-.3-.9c-.4-1.1.4-2.2 1.6-2.2H17a4 4 0 0 0 4-4c0-5-4-9-9-9Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg>',
   flag: '<svg class="i" viewBox="0 0 24 24"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg>',
 };
 const pip = (cx, cy) => `<circle cx="${cx}" cy="${cy}" r="3.6" fill="currentColor"/>`;
@@ -1114,7 +1269,8 @@ function homeView() {
       return `<tr${open}><td class="date">${esc(describeDate(r.endedAt, true))}</td><td class="game">${esc(def?.name ?? r.gameId)}</td><td><div class="ps">${ps}${r.finished ? '' : '<span class="note">not finished</span>'}</div></td><td class="go">${r.game ? I.next : ''}</td></tr>`;
     })
     .join('');
-  return `<header class="top"><h1>Score Keeper</h1><span class="grow"></span>
+  return `<header class="top"><h1 class="brand">Score Keeper</h1><span class="grow"></span>
+      <button class="btn theme" data-act="themeOpen">${I.palette} Theme</button>
       <label class="toggle"><input type="checkbox" data-act="awake" ${settings.awake ? 'checked' : ''} ${awakeOk ? '' : 'disabled'}> ${awakeOk ? 'Keep screen on' : 'Keep screen on (not available in this browser)'}</label></header>
     <main data-screen="home"><div class="home">
       ${recent}
@@ -1405,6 +1561,17 @@ function renderDialog() {
       <input class="field" id="syncServer" value="${esc(sync.server)}" placeholder="scores.example.org" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="done">
       <p class="status">${esc(status)}</p>
       <div class="acts"><button class="btn" data-act="syncOff" ${sync.server ? '' : 'disabled'}>Turn off</button><button class="btn" data-act="dclose">Close</button><button class="btn primary" data-act="syncSave">${sync.server ? 'Sync now' : 'Turn on'}</button></div></div>`;
+  } else if (d.kind === 'theme') {
+    const now = resolveTheme('auto', THEMES, new Date());
+    const nowName = THEMES.find((t) => t.id === now)?.name ?? 'Classic';
+    const sw = '<span class="sw"><i style="background:var(--p0)"></i><i style="background:var(--p1)"></i><i style="background:var(--p2)"></i><i style="background:var(--p3)"></i></span>';
+    const opt = (choice, scope, name, note) =>
+      `<button class="${settings.theme === choice ? 'on' : ''}" data-theme="${scope}" data-act="setTheme" data-theme-id="${choice}"><b>${esc(name)}</b>${sw}<small>${esc(note)}</small></button>`;
+    html = `<div class="dlg"><h3>Theme</h3><div class="themes">
+      ${opt('auto', now ?? 'classic', 'Automatic', `Seasonal themes switch on by themselves. Now: ${nowName}.`)}
+      ${opt('classic', 'classic', 'Classic', 'White paper, ink and blue.')}
+      ${THEMES.map((t) => opt(t.id, t.id, t.name, [t.description, t.season ? `Automatic ${describeSeason(t.season)}.` : ''].filter(Boolean).join(' '))).join('')}
+      </div><div class="acts"><button class="btn primary" data-act="dclose">Done</button></div></div>`;
   } else if (d.kind === 'delete') {
     const r = history.find((h) => h.key === d.key);
     const line = r ? r.players.map((n, p) => `${esc(n)} ${num(r.totals[p])}`).join(' · ') : '';
@@ -1563,6 +1730,13 @@ function act(a) {
     }
     case 'none':
       return;
+    case 'themeOpen':
+      ui.dialog = {kind: 'theme'};
+      break;
+    case 'setTheme':
+      settings.theme = a.themeId;
+      applyTheme();
+      break;
     case 'awake':
       settings.awake = a.el.checked;
       keepAwake();
@@ -1975,6 +2149,19 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', keepAwake);
 
+// ---- Theme: the saved choice, or for Automatic the seasonal theme for today ----
+function applyTheme() {
+  const id = resolveTheme(settings.theme, THEMES, new Date());
+  const root = document.documentElement;
+  if (id) root.dataset.theme = id;
+  else delete root.dataset.theme;
+  // Browser / status bar color follows the header.
+  const bar = THEMES.find((t) => t.id === id)?.bar ?? {light: '#fbfaf7', dark: '#11151c'};
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = /dark/.test(m.media) ? bar.dark : bar.light;
+}
+// The app can stay open for days: pick up a new season when it comes back to the front.
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && applyTheme());
+
 // ---- Offline: cache the app with a service worker when served over https ----
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   try {
@@ -1982,6 +2169,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   } catch {}
 }
 
+applyTheme();
 render();
 keepAwake();
 if (sync.server) runSync();

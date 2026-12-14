@@ -1,0 +1,92 @@
+{
+  "name": "Christmas",
+  "description": "Cranberry, evergreen and gold, with a little snow.",
+  "season": {
+    "from": "12-01",
+    "to": "12-31"
+  },
+  "light": {
+    "bg": "#fbf7ee",
+    "paper": "#fffdf8",
+    "ink": "#1f2a22",
+    "muted": "#6b6f63",
+    "faint": "#a8a596",
+    "line": "#ece4d2",
+    "rule": "#d6c8aa",
+    "accent": "#b3202a",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#fbe6e3",
+    "open": "#fdf6dc",
+    "win": "#fbe9b0",
+    "p0": "#b3202a",
+    "p1": "#1f6b3a",
+    "p2": "#8f6200",
+    "p3": "#2a5c9e"
+  },
+  "dark": {
+    "bg": "#0e1813",
+    "paper": "#15241b",
+    "ink": "#f4efe2",
+    "muted": "#a9b3a5",
+    "faint": "#6e7a6b",
+    "line": "#22372a",
+    "rule": "#34503d",
+    "accent": "#ff6f6f",
+    "accent-ink": "#240606",
+    "accent-soft": "#3a1c1c",
+    "open": "#2a2614",
+    "win": "#4a3a0e",
+    "p0": "#ff7c7c",
+    "p1": "#6fd39a",
+    "p2": "#f2c14e",
+    "p3": "#8fb8ff"
+  },
+  "header": {
+    "light": {
+      "bg": "#1e4d2b",
+      "ink": "#fdf8ec",
+      "muted": "#c4d6c0",
+      "faint": "#8fae92",
+      "line": "#2c6139",
+      "rule": "#4a7d55",
+      "paper": "#27603a",
+      "accent": "#f2c14e",
+      "accent-ink": "#1e2a1e",
+      "accent-soft": "#2f6b42"
+    },
+    "dark": {
+      "bg": "#0f2a18",
+      "ink": "#f4efe2",
+      "muted": "#a9b3a5",
+      "faint": "#6e7a6b",
+      "line": "#22372a",
+      "rule": "#34503d",
+      "paper": "#173a23",
+      "accent": "#f2c14e",
+      "accent-ink": "#1e2a1e",
+      "accent-soft": "#24452e"
+    },
+    "border": {
+      "width": 5,
+      "light": "#b3202a",
+      "dark": "#c43a3a"
+    }
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 650,
+    "soft": 100,
+    "wonk": true
+  },
+  "pattern": {
+    "file": "snow.svg",
+    "size": 260,
+    "light": "#ebe2cd",
+    "dark": "#1b2c21"
+  },
+  "ornament": {
+    "file": "holly.svg",
+    "width": 56,
+    "height": 36
+  }
+}
