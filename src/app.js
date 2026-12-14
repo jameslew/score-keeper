@@ -306,7 +306,8 @@ function doAction(a) {
       if (a.dir > 0 && /\d/.test(ui.entry || '')) return doAction({type: 'choose', v: Number(ui.entry)});
       const next = pk.p + a.dir;
       if (next < 0) break;
-      if (next >= game.players.length) closePicker(true);
+      const lt = deriveState(defOf(game), game).lastTurn;
+      if (next >= game.players.length || (a.dir > 0 && lt?.r === pk.r && lt.p === pk.p)) closePicker(true);
       else openPicker({...pk, p: next});
       break;
     }
@@ -334,7 +335,8 @@ function doAction(a) {
       if (pk.kind === 'target') changed = commit({t: 'target', v: a.v});
       else if (pk.r !== undefined) changed = commit({t: 'score', p: pk.p, r: pk.r, v: a.v});
       else changed = commit({t: 'score', p: pk.p, cat: pk.id, v: a.v});
-      if (pk.seq && pk.p + 1 < game.players.length) {
+      // Back to back until the row is done, or a final round's last turn ends the game.
+      if (pk.seq && pk.p + 1 < game.players.length && !deriveState(defOf(game), game).complete) {
         openPicker({...pk, p: pk.p + 1});
         break;
       }

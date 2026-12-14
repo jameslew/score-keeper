@@ -207,7 +207,9 @@ function gameView() {
   const status = st.complete
     ? 'Final scores'
     : rounds
-      ? `${def.roundLabel} ${st.round + 1}${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}`
+      ? st.final
+        ? `Final round: ${game.players[st.final.p]} reached ${num(st.target)}${st.lastTurn.p === st.final.p ? '' : ` · last turn: ${game.players[st.lastTurn.p]}`}`
+        : `${def.roundLabel} ${st.round + 1}${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}`
       : `Round ${st.round} of ${def.categories.length}`;
   const target = rounds ? `<button class="chip target" data-act="target">${I.flag} ${st.target ? `Target ${st.target}` : 'No target'}</button>` : '';
   let over = '';
@@ -215,7 +217,7 @@ function gameView() {
     const best = st.totals[st.winners[0]];
     const who = st.winners.map((p) => game.players[p]);
     const line = who.length === 1 ? `${who[0]} wins with ${num(best)}` : `${joinNames(who)} tie at ${num(best)}`;
-    const why = st.ended ? 'Game ended.' : `Reached the ${st.target} target.`;
+    const why = st.ended ? 'Game ended.' : st.final ? 'Final round played.' : `Reached the ${st.target} target.`;
     over = `<div class="over"><h2>${esc(line)}</h2><span class="grow"></span><span class="sub">${why} Undo reopens it.</span></div>`;
   }
   return `<header class="top"><button class="btn quiet" data-act="home">${I.back} Menu</button>
@@ -299,7 +301,8 @@ function roundsSheet(def, st) {
   const foot = game.players
     .map((_, p) => {
       const t = st.totals[p];
-      const note = st.target ? (t >= st.target ? 'reached target' : `${st.target - t} to go`) : '';
+      // Farkle: not on the board until one turn banks entryMin (display only).
+      const note = st.onBoard && !st.onBoard[p] ? `not on the board (${num(def.entryMin)})` : st.target ? (t >= st.target ? 'reached target' : `${st.target - t} to go`) : '';
       return `<td class="${st.winners.includes(p) ? 'won-col' : ''}"><div class="cell">${num(t)}<small>${note}</small></div></td>`;
     })
     .join('');
@@ -358,7 +361,7 @@ function renderPanel() {
     const ph = v !== undefined ? num(v) : '0';
     let acts;
     if (pk.seq) {
-      const lastP = pk.p + 1 >= n;
+      const lastP = pk.p + 1 >= n || (st.lastTurn?.r === pk.r && st.lastTurn.p === pk.p);
       acts = `<button class="btn" data-act="prev" ${pk.p > 0 ? '' : 'disabled'}>Back</button><button class="btn primary" data-act="ok">${lastP ? 'Done' : 'Next'}</button>`;
     } else {
       acts = `${v !== undefined ? '<button class="btn danger" data-act="clear">Clear</button>' : ''}<button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>OK</button>`;
@@ -460,7 +463,8 @@ function choose(v) {
     return closePanel();
   }
   commit({t: 'score', p: pk.p, r: pk.r, v});
-  if (pk.seq && pk.p + 1 < game.players.length) return openPanel({...pk, p: pk.p + 1});
+  // Back to back until the row is done, or a final round's last turn ends the game.
+  if (pk.seq && pk.p + 1 < game.players.length && !deriveState(defOf(game), game).complete) return openPanel({...pk, p: pk.p + 1});
   closePanel(true);
 }
 function key(k) {
@@ -484,7 +488,8 @@ function ok() {
   if (/\d/.test(ui.entry)) return choose(Number(ui.entry));
   // Next / Done with nothing typed leaves the box as it is.
   if (pk.kind === 'hand' && pk.seq) {
-    if (pk.p + 1 < game.players.length) openPanel({...pk, p: pk.p + 1});
+    const lt = deriveState(defOf(game), game).lastTurn;
+    if (pk.p + 1 < game.players.length && !(lt?.r === pk.r && lt.p === pk.p)) openPanel({...pk, p: pk.p + 1});
     else closePanel(true);
   }
 }

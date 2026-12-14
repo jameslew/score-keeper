@@ -221,3 +221,43 @@ test('farkle: turn scores in the thousands, farkles as 0, target 10000 ends afte
   g = apply(F, g, {t: 'score', p: 1, r: 1, v: -500}); // penalty variants
   assert.equal(deriveState(F, g).totals[1], -500);
 });
+
+test('farkle final round: everyone else gets one more turn, then it is over', () => {
+  // 3 players; B (seat 1) reaches 10000 in turn 2. C finishes turn 2, A gets turn 3.
+  let g = newGame(F, ['A', 'B', 'C']);
+  const put = (r, vals) => vals.forEach((v, p) => v !== null && (g = apply(F, g, {t: 'score', p, r, v})));
+  put(0, [500, 9000, 600]);
+  put(1, [400, 1000, null]);
+  let s = deriveState(F, g);
+  assert.deepEqual(s.final, {r: 1, p: 1});
+  assert.deepEqual(s.lastTurn, {r: 2, p: 0});
+  assert.equal(s.complete, false);
+  put(1, [null, null, 0]);
+  assert.equal(deriveState(F, g).complete, false); // A still to go
+  put(2, [9500, null, null]);
+  s = deriveState(F, g);
+  assert.equal(s.complete, true);
+  assert.equal(s.lastTurn, null);
+  assert.deepEqual(s.winners, [0]); // A overtook B on the last turn
+  g = undo(g);
+  assert.equal(deriveState(F, g).complete, false);
+});
+
+test('farkle: first seat reaching the target ends once the row is done', () => {
+  let g = newGame(F, ['A', 'B']);
+  g = apply(F, g, {t: 'score', p: 0, r: 0, v: 9999});
+  g = apply(F, g, {t: 'score', p: 0, r: 1, v: 50});
+  assert.deepEqual(deriveState(F, g).lastTurn, {r: 1, p: 1});
+  g = apply(F, g, {t: 'score', p: 1, r: 0, v: 0});
+  g = apply(F, g, {t: 'score', p: 1, r: 1, v: 0});
+  assert.equal(deriveState(F, g).complete, true);
+});
+
+test('farkle: on the board after a 500+ turn (display only)', () => {
+  let g = newGame(F, ['A', 'B']);
+  assert.deepEqual(deriveState(F, g).onBoard, [false, false]);
+  g = apply(F, g, {t: 'score', p: 0, r: 0, v: 350}); // allowed: rules are not enforced
+  g = apply(F, g, {t: 'score', p: 1, r: 0, v: 500});
+  assert.deepEqual(deriveState(F, g).onBoard, [false, true]);
+  assert.equal(deriveState(R, newGame(R, ['A'])).onBoard, null);
+});

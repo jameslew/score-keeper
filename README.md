@@ -56,9 +56,11 @@ node --test test/engine.test.js
   saved. Tapping an older hand edits just that box (with Cancel).
 - Farkle: one row per turn, entered back to back like Rummy. Turn scores up to 9999 (negative
   allowed for penalty variants); the keypad has one-tap Farkle (0) and "00"/"50" keys, so 1500
-  is 1, 5, 00. New games start at a 10,000 target (presets 2500/5000/10000); the game is over
-  once a full turn leaves someone at or past it. No dealer: a new game asks the turn order,
-  and tapping a name changes it mid-game. Nothing about Farkle rules is enforced.
+  is 1, 5, 00. New games start at a 10,000 target (presets 2500/5000/10000). Jim's house
+  rules: reaching the target starts a final round in which everyone else gets one more turn,
+  then the game is over; players are marked "not on the board" until one turn banks 500.
+  No three-farkle penalty (negatives are allowed if that changes). No dealer: a new game asks
+  the turn order, and tapping a name changes it mid-game. Nothing is enforced.
 - Every new game starts with a setup screen: one tap for "same players as last game", or pick
   1-4 players and edit names on an on-screen keyboard.
 - Long sheets page rather than scroll (each page is one e-ink refresh): swipe the sheet, tap the

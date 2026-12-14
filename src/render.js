@@ -383,6 +383,10 @@ function statusLine(def, game, st) {
   }
   if (def.type === 'rounds') {
     const target = st.target ? ` / ${st.target}` : '';
+    if (st.final) {
+      const last = st.lastTurn.p === st.final.p ? '' : ` · last turn: ${game.players[st.lastTurn.p]}`;
+      return `Final round: ${game.players[st.final.p]} reached ${st.target}${last}`;
+    }
     if (st.reached.length) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
@@ -634,6 +638,8 @@ function drawRounds(g, def, game, st, ui, out) {
     const x = colX(p);
     if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
     text(fonts.b20, String(st.totals[p]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
+    // Farkle: not on the board yet (no single turn of entryMin or more). Display only.
+    if (st.onBoard && !st.onBoard[p]) text(fonts.r12, 'not on', x + 6, ty + 2), text(fonts.r12, 'board', x + 6, ty + 14);
   }
   box(0, ty + TOTAL_H - 1, W, 2);
   for (let p = 0; p < n; p++) box(colX(p), HEAD_H, 1, ty + TOTAL_H - HEAD_H);
@@ -675,7 +681,9 @@ function pickerSpec(def, game, st, pk) {
     const current = st.hands[pk.r]?.[pk.p];
     const n = game.players.length;
     const sub = pk.seq ? `Player ${pk.p + 1} of ${n}${current === undefined ? '' : ` · now ${current}`}` : current === undefined ? `Enter the score for this ${def.roundLabel.toLowerCase()}` : `Now ${current}`;
-    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub, current, choices: [], quick: def.quickPicks ?? [], keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: pk.p < n - 1 ? game.players[pk.p + 1] : null} : null};
+    // In a final round the last player still to go gets Done, not Next.
+    const last = pk.p >= n - 1 || (st.lastTurn?.r === pk.r && st.lastTurn.p === pk.p);
+    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub, current, choices: [], quick: def.quickPicks ?? [], keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: last ? null : game.players[pk.p + 1]} : null};
   }
   const row = def.categories.find((c) => c.id === pk.id) || def.counters.find((c) => c.id === pk.id);
   if (def.counters.includes(row)) {
