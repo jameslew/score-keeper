@@ -307,3 +307,6 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
 .chip.static { pointer-events: none; }
 main.readonly button { pointer-events: none; }
 .bar .sub { color: var(--muted); font-size: 15px; }
+.hist tr.summary { cursor: pointer; }
+.btn.primary.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
+.bar .btn.danger + .sub { margin-left: 8px; }

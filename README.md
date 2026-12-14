@@ -135,6 +135,8 @@ for trying it out, but without https there is no offline cache.
 Each history row also keeps the whole game (its event log, a few KB), so tapping a game in
 the history opens its full score sheet, read only. Games saved before this change show
 only their summary. The history keeps the newest 200 games on each device.
+Any game can be deleted from the history (open it, Delete game; an older summary-only
+row: tap it). With sync on, the delete reaches every synced device.
 
 History export/import: the menu's Export writes `score-keeper-history-YYYY-MM-DD.json`
 (`{format: 'score-keeper-history', v: 1, exportedAt, history}`, rows as in the save
@@ -152,7 +154,7 @@ planned next.
 | Path | What it is |
 | --- | --- |
 | `src/sync.js` | Pure sync logic used by the apps: what changed since the last sync, merging the server's answer, tombstones for reopened games. |
-| `server/app.py` | The server (Python, FastAPI, SQLite). `POST /api/history/sync`, `GET /api/history?since=N`, `GET /api/health`. Also serves `dist/` (the iPad app at `/ipad/`). |
+| `server/app.py` | The server (Python, FastAPI, SQLite). `POST /api/history/sync`, `GET /api/history?since=N`, `DELETE /api/history/{key}`, `GET /api/health`. Also serves `dist/` (the iPad app at `/ipad/`). |
 | `Dockerfile`, `truenas/compose.yaml` | Container (runs as UID/GID 568, data in `/data`) and the TrueNAS Custom App YAML. |
 | `.github/workflows/publish-container.yml` | Builds `ghcr.io/jameslew/score-keeper` on pushes to `main` that touch the server or `dist/`. |
 
