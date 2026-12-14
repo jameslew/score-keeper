@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
-import {defOf, isValidGame, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, describeEvent, exportHistory, importHistory} from '../session.js';
+import {defOf, isValidGame, rowGame, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, describeEvent, exportHistory, importHistory} from '../session.js';
 import {localChanges, applyRemote, normalizeServer} from '../sync.js';
 
 const STORE = 'scoreKeeper.v2'; // same shape as the e-ink save: {v:2, game, prevGame, settings, history}
@@ -31,7 +31,8 @@ navigator.storage?.persist?.().catch(() => {});
 
 // ---- UI state ----
 const ui = {
-  screen: 'home', // 'home' | 'setup' | 'game'
+  screen: 'home', // 'home' | 'setup' | 'game' | 'view' (a history game, read only)
+  view: null, // the history row being viewed (has .game)
   panel: null, // entry panel: {kind:'cat', p, id} | {kind:'hand', p, r, seq} | {kind:'target'}
   entry: '', // digits typed on the keypad
   dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'sync'}
@@ -43,6 +44,7 @@ const ui = {
 const I = {
   undo: '<svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   back: '<svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+  next: '<svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
   x: '<svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   check: '<svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M20 6 9 17l-5-5"/></svg>',
   del: '<svg class="i" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z"/><path d="m17 9-6 6M11 9l6 6"/></svg>',
@@ -105,11 +107,16 @@ function render() {
   if (h !== history) history = h;
   if (history !== syncedRef) scheduleSync();
   if (ui.screen === 'game' && !game) ui.screen = 'home';
+  if (ui.screen === 'view' && !ui.view) ui.screen = 'home';
   const main = document.querySelector('main');
   const keep = main && main.dataset.screen === ui.screen ? main.scrollTop : null;
-  $('app').innerHTML = ui.screen === 'game' ? gameView() : ui.screen === 'setup' ? setupView() : homeView();
+  $('app').innerHTML = ui.screen === 'game' || ui.screen === 'view' ? gameView() : ui.screen === 'setup' ? setupView() : homeView();
   const m = document.querySelector('main');
   if (keep !== null) m.scrollTop = keep;
+  if (ui.screen === 'home' && ui.homeScroll != null) {
+    m.scrollTop = ui.homeScroll; // back from viewing a history game
+    ui.homeScroll = null;
+  }
   if (ui.screen === 'setup') fillSuggestions();
   renderPanel();
   renderDialog();
@@ -143,7 +150,8 @@ function homeView() {
     .map((r) => {
       const def = GAMES[r.gameId];
       const ps = r.players.map((n, p) => (r.winners.includes(p) ? `<span><b>${esc(n)} ${num(r.totals[p])}</b></span>` : `<span>${esc(n)} ${num(r.totals[p])}</span>`)).join('');
-      return `<tr><td class="date">${esc(describeDate(r.endedAt, true))}</td><td class="game">${esc(def?.name ?? r.gameId)}</td><td><div class="ps">${ps}${r.finished ? '' : '<span class="note">not finished</span>'}</div></td></tr>`;
+      const open = r.game ? ` class="has-game" data-act="viewGame" data-key="${esc(r.key)}"` : '';
+      return `<tr${open}><td class="date">${esc(describeDate(r.endedAt, true))}</td><td class="game">${esc(def?.name ?? r.gameId)}</td><td><div class="ps">${ps}${r.finished ? '' : '<span class="note">not finished</span>'}</div></td><td class="go">${r.game ? I.next : ''}</td></tr>`;
     })
     .join('');
   return `<header class="top"><h1>Score Keeper</h1><span class="grow"></span>
@@ -157,7 +165,7 @@ function homeView() {
       <section><div class="sechead"><h2>History</h2>
         <button class="btn sync ${sync.server ? (sync.lastError ? 'bad' : 'ok') : ''}" data-act="syncOpen">${esc(syncLabel())}</button><button class="btn" data-act="import">Import</button><button class="btn" data-act="export" ${history.length ? '' : 'disabled'}>Export</button></div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
-        ${rows ? `<table class="hist"><thead><tr><th>Date</th><th>Game</th><th>Players and scores (winner highlighted)</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">Finished games will be listed here.</div>'}</section>
+        ${rows ? `<table class="hist"><thead><tr><th>Date</th><th>Game</th><th>Players and scores (winner highlighted)</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">Finished games will be listed here.</div>'}</section>
     </div></main>
     ${prevGame ? `<footer class="bar"><span class="grow"></span><button class="btn" data-act="undo">${I.undo} Bring back previous game</button></footer>` : ''}`;
 }
@@ -192,32 +200,43 @@ function fillSuggestions() {
 }
 
 function gameView() {
-  const def = defOf(game);
-  const st = deriveState(def, game);
+  const G = ui.view?.game ?? game; // a history game being viewed, or the current one
+  const def = defOf(G);
+  const st = deriveState(def, G);
   const rounds = def.type === 'rounds';
   const status = st.complete
     ? 'Final scores'
     : rounds
-      ? `${def.roundLabel} ${st.round + 1}${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}`
+      ? `${def.roundLabel} ${st.round + 1}${st.dealer !== null ? ` · ${G.players[st.dealer]} deals` : ''}`
       : `Round ${st.round} of ${def.categories.length}`;
   const target = rounds ? `<button class="chip target" data-act="target">${I.flag} ${st.target ? `Target ${st.target}` : 'No target'}</button>` : '';
   let over = '';
   if (st.complete) {
     const best = st.totals[st.winners[0]];
-    const who = st.winners.map((p) => game.players[p]);
+    const who = st.winners.map((p) => G.players[p]);
     const line = who.length === 1 ? `${who[0]} wins with ${num(best)}` : `${joinNames(who)} tie at ${num(best)}`;
     const why = st.ended ? 'Game ended.' : `Reached the ${st.target} target.`;
-    over = `<div class="over"><h2>${esc(line)}</h2><span class="grow"></span><span class="sub">${why} Undo reopens it.</span></div>`;
+    over = `<div class="over"><h2>${esc(line)}</h2><span class="grow"></span><span class="sub">${why}${ui.view ? '' : ' Undo reopens it.'}</span></div>`;
+  }
+  if (ui.view) {
+    // A finished game from the history: the same sheet, read only.
+    const when = describeDate(ui.view.endedAt);
+    return `<header class="top"><button class="btn quiet" data-act="viewBack">${I.back} History</button>
+        <div><h1>${esc(def.name)}</h1><div class="sub">${esc(ui.view.finished ? `Played ${when}` : `Not finished · ${when}`)}</div></div><span class="grow"></span>
+        ${rounds && st.target ? `<span class="chip target static">${I.flag} Target ${st.target}</span>` : ''}</header>
+      <main data-screen="view" class="readonly">${over}${rounds ? roundsSheet(def, st) : yahtzeeSheet(def, st)}</main>
+      <footer class="bar"><span class="sub">From the history. Read only.</span><span class="grow"></span><button class="btn" data-act="viewBack">Back to history</button></footer>`;
   }
   return `<header class="top"><button class="btn quiet" data-act="home">${I.back} Menu</button>
       <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${target}</header>
     <main data-screen="game">${over}${rounds ? roundsSheet(def, st) : yahtzeeSheet(def, st)}</main>
-    <footer class="bar"><button class="btn" data-act="undo" ${game.events.length || prevGame ? '' : 'disabled'}>${I.undo} Undo</button><span class="grow"></span>
+    <footer class="bar"><button class="btn" data-act="undo" ${G.events.length || prevGame ? '' : 'disabled'}>${I.undo} Undo</button><span class="grow"></span>
       ${st.complete ? '<button class="btn" data-act="home">Menu</button><button class="btn primary" data-act="newGame">New game</button>' : '<button class="btn" data-act="end">End game</button>'}</footer>`;
 }
 
 function header(st, opts = {}) {
-  return game.players
+  const G = ui.view?.game ?? game; // a history game being viewed, or the current one
+  return G.players
     .map((n, p) => {
       const turn = st.current === p ? 'Turn' : '';
       const d = opts.dealer === p ? '<span class="dealer">D</span>' : '';
@@ -228,8 +247,9 @@ function header(st, opts = {}) {
 }
 
 function yahtzeeSheet(def, st) {
+  const G = ui.view?.game ?? game; // a history game being viewed, or the current one
   const pk = ui.panel?.kind === 'cat' ? ui.panel : null;
-  const n = game.players.length;
+  const n = G.players.length;
   const colCls = (p) => (st.winners.includes(p) ? 'won-col' : st.current === p ? 'cur' : '');
   const body = def.sheet
     .map((id) => {
@@ -268,8 +288,9 @@ function yahtzeeSheet(def, st) {
 }
 
 function roundsSheet(def, st) {
+  const G = ui.view?.game ?? game; // a history game being viewed, or the current one
   const pk = ui.panel?.kind === 'hand' ? ui.panel : null;
-  const n = game.players.length;
+  const n = G.players.length;
   const last = st.complete ? st.rounds - 1 : Math.max(st.round, st.rounds - 1);
   let body = '';
   for (let r = 0; r <= last; r++) {
@@ -287,7 +308,7 @@ function roundsSheet(def, st) {
     }
     body += `<tr class="${open ? 'open' : ''}"><th class="lab">${r + 1}</th>${cells}</tr>`;
   }
-  const foot = game.players
+  const foot = G.players
     .map((_, p) => {
       const t = st.totals[p];
       const note = st.target ? (t >= st.target ? 'reached target' : `${st.target - t} to go`) : '';
@@ -489,6 +510,7 @@ function go(screen) {
   ui.dialog = null;
   ui.entry = '';
   if (screen !== 'setup') ui.setup = null;
+  if (screen !== 'view') ui.view = null;
   if (screen === 'game') ui.scrollOpen = 'instant';
 }
 function openSetup(id) {
@@ -515,7 +537,24 @@ function startNewGame(id, players) {
 
 function act(a) {
   const st = () => deriveState(defOf(game), game);
+  // Viewing a history game: nothing on the sheet can change it.
+  if (ui.screen === 'view' && !['viewBack', 'home', 'syncOpen', 'dclose'].includes(a.act)) return;
   switch (a.act) {
+    case 'viewGame': {
+      const row = history.find((h) => h.key === a.key);
+      const g = rowGame(row);
+      if (!g) return toast("This game's score sheet can't be shown.");
+      ui.view = {...row, game: g};
+      ui.homeScroll = document.querySelector('main')?.scrollTop ?? 0;
+      ui.screen = 'view';
+      ui.panel = null;
+      ui.dialog = null;
+      break;
+    }
+    case 'viewBack':
+      ui.view = null;
+      ui.screen = 'home';
+      break;
     case 'none':
       return;
     case 'awake':

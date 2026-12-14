@@ -296,3 +296,12 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
 .sechead .btn.sync::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); opacity: .5; }
 .sechead .btn.sync.ok::before { background: #2e9d5b; opacity: 1; }
 .sechead .btn.sync.bad::before { background: var(--danger); opacity: 1; }
+
+/* History: rows with a stored game open it read only */
+.hist tr.has-game { cursor: pointer; }
+.hist tr.has-game:active td { background: var(--accent-soft); }
+.hist td.go { width: 1%; padding-left: 0; color: var(--muted); }
+.hist td.go .i { width: 20px; height: 20px; }
+.chip.static { pointer-events: none; }
+main.readonly button { pointer-events: none; }
+.bar .sub { color: var(--muted); font-size: 15px; }
