@@ -360,11 +360,29 @@ function doAction(a) {
     }
     case 'undo':
       return doUndo();
-    case 'pickDealer':
-      ui.dealerPick = false;
-      commit({t: 'dealer', p: a.p, r: 0});
-      ui.message = `${game.players[a.p]} deals first. Tap a name at the top to change the dealer.`;
-      focusNext();
+    case 'pickDealer': {
+      // Tap order = deal order; tapping a numbered player takes them (and later ones) back.
+      const order = ui.dealerPick.order;
+      const k = order.indexOf(a.p);
+      if (k >= 0) order.splice(k);
+      else order.push(a.p);
+      const n = game.players.length;
+      if (order.length >= n - 1) {
+        for (let p = 0; p < n; p++) if (!order.includes(p)) order.push(p);
+        // No scores yet, so the columns can simply be put in deal order.
+        if (!game.events.length) {
+          game = {...game, players: order.map((p) => game.players[p])};
+          settings.players = game.players.slice();
+          commit({t: 'dealer', p: 0, r: 0});
+        } else commit({t: 'dealer', p: order[0], r: 0});
+        ui.dealerPick = false;
+        ui.message = `${game.players[deriveState(defOf(game), game).dealer]} deals first. Tap a name at the top to change the dealer.`;
+        focusNext();
+      }
+      break;
+    }
+    case 'resetDealer':
+      ui.dealerPick.order = [];
       break;
     case 'skipDealer':
       ui.dealerPick = false;
@@ -540,7 +558,7 @@ function startNewGame(id, players) {
   ui.message = prevGame ? 'New game. Undo brings back the last one.' : 'New game.';
   focusNext();
   // Games that track the dealer ask who deals first.
-  ui.dealerPick = !!GAMES[id].dealer && players.length > 1;
+  ui.dealerPick = GAMES[id].dealer && players.length > 1 ? {order: []} : false;
   if (ui.dealerPick) ui.focusIndex = -1;
   redraw({full: true});
 }
