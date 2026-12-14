@@ -167,7 +167,8 @@ function drawHistory(g, out, history, ui, y0, y1) {
   const win = historyWindow(history.length, ui.histPage, y0, y1);
   const shown = history.slice(win.start, win.start + win.fit);
   const range = `${win.start + 1}–${win.start + shown.length} of ${history.length}`;
-  text(fonts.r14, history.some((h) => !h.finished) ? `${range} · * not finished` : range, 170, y0 + 4);
+  const notes = [range, history.some((h) => !h.finished) && '* not finished', ui.syncNote].filter(Boolean);
+  text(fonts.r14, notes.join(' · '), 170, y0 + 4);
   // Pager buttons (also: swipe up/down on the list).
   const pb = (label, dir, x, enabled) => {
     const r = {x, y: y0 - 4, w: 110, h: 24, action: {type: 'histPage', dir}};

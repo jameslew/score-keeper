@@ -147,8 +147,8 @@ format); Import merges a file in by game, keeping the newer copy of any game in 
 
 ## Shared history on a home server (optional)
 
-Every copy of Score Keeper keeps its history on the device. Optionally, the iPads (and
-later the e-ink device) can share one history through a small server on the home
+Every copy of Score Keeper keeps its history on the device. Optionally, the iPads and the
+e-ink prototype can share one history through a small server on the home
 network, for example a container on a TrueNAS box. Sync is in the background and
 offline-first: games are saved on the device first and sent when the server can be
 reached. Only the history syncs; picking up a game in progress on another device is
@@ -191,6 +191,10 @@ uvicorn server.app:app --port 8000               # local server; open http://loc
    Screen. A copy served by the server turns sync on by itself. A copy installed from
    GitHub Pages can sync too: History > Sync off > type the server address. Its
    existing history is uploaded on the first sync.
+6. The e-ink prototype syncs the same way: `https://scores.<your domain>/index.html`
+   turns sync on by itself; the GitHub Pages copy has a "History sync" section in the
+   side panel for the server address. Its history merges with the iPads' (one shared
+   history). The claude.ai preview can't reach a home server.
 
 To update: merge to `main`, wait for the workflow, then redeploy the app in TrueNAS
 (`pull_policy: always` pulls the new image). Back up by copying `score-keeper.db` from
