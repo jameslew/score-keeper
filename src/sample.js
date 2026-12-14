@@ -81,6 +81,7 @@ export function sampleYahtzee(def, nPlayers, rng = Math.random, rounds = def.cat
 // Uses the given target (the one already set, if any); with none it plays to 500.
 export function sampleRummy(def, nPlayers, rng = Math.random, target = def.defaultTarget ?? 500) {
   const events = target === def.defaultTarget ? [] : [{t: 'target', v: target}]; // new games start at the default
+  if (def.dealer && nPlayers > 1) events.push({t: 'dealer', p: Math.floor(rng() * nPlayers), r: 0});
   const totals = Array(nPlayers).fill(0);
   const five = (lo, hi) => 5 * Math.round((lo + rng() * (hi - lo)) / 5);
   for (let r = 0; r < def.maxRounds && Math.max(...totals) < target; r++) {

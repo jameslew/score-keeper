@@ -911,6 +911,7 @@ const RUMMY = {
   maxRounds: 200,
   // Optional target score: shown and flagged when reached, never enforced.
   targetPresets: [100, 250, 500, 1000],
+  dealer: true, // track who deals (display only): rotates to the next player each hand
   defaultTarget: 500, // new games start with this target; "None" removes it
   maxTarget: 99999,
 };
@@ -953,7 +954,8 @@ function newGame(def, players) {
 //   {t:'end'}                players call the game over (any game type; Undo reopens it).
 //                            Scores can still be corrected after it.
 // apply() validates and returns a new game, or throws. Games are never mutated.
-// Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round).
+// Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round), and
+// {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand).
 function apply(def, game, event) {
   if (event.t === 'end') return isEnded(game) ? game : {...game, events: [...game.events, {t: 'end'}]};
   if (def.type === 'rounds') return applyRounds(def, game, event);
@@ -986,6 +988,12 @@ function applyRounds(def, game, event) {
   }
   const {p, r} = event;
   if (!Number.isInteger(p) || p < 0 || p >= game.players.length) throw new RangeError('Bad player');
+  if (event.t === 'dealer') {
+    // {t:'dealer', p, r}: p deals hand r; every other hand follows by rotation.
+    if (!Number.isInteger(r) || r < 0) throw new RangeError('Bad round');
+    if (state.dealerOf(r) === p) return game;
+    return {...game, events: [...game.events, {t: 'dealer', p, r}]};
+  }
   // Rows can be filled in any order, but not past the next empty row (no gaps).
   if (!Number.isInteger(r) || r < 0 || r > state.rounds || r >= def.maxRounds) throw new RangeError('Bad round');
   const cur = state.hands[r]?.[p];
@@ -1086,8 +1094,10 @@ function deriveRounds(def, game) {
   const n = game.players.length;
   const hands = [];
   let target = game.startTarget ?? null;
+  const deals = new Map(); // hand -> dealer, as set; later events for a hand win
   for (const e of game.events) {
-    if (e.t === 'target') target = e.v || null;
+    if (e.t === 'dealer') deals.set(e.r, e.p);
+    else if (e.t === 'target') target = e.v || null;
     else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;
     else if (e.t === 'clear' && hands[e.r]) hands[e.r][e.p] = undefined;
   }
@@ -1101,6 +1111,15 @@ function deriveRounds(def, game) {
   }
   const open = hands.findIndex((row) => row.some((v) => v === undefined));
   const round = open >= 0 ? open : hands.length;
+  // Who deals hand r: the nearest dealer set at or before r, rotated one seat per hand
+  // since (a change mid-game leaves earlier hands as they were). Before the first one
+  // set, rotate backwards from it. null = dealer not tracked.
+  const anchors = [...deals.entries()].sort((a, b) => a[0] - b[0]);
+  const dealerOf = (r) => {
+    if (!anchors.length) return null;
+    const [ar, ap] = anchors.filter(([h]) => h <= r).at(-1) ?? anchors[0];
+    return (((ap + r - ar) % n) + n) % n;
+  };
   const ended = isEnded(game);
   // With a target set, the game is over once a full hand leaves someone at or past it
   // (Jim's call). Derived, so Undo or a correction below the target reopens it.
@@ -1113,6 +1132,8 @@ function deriveRounds(def, game) {
     totals: acc,
     round, // 0-based row being filled
     target,
+    dealerOf,
+    dealer: dealerOf(round), // deals the hand being filled
     reached,
     current: -1,
     ended,
@@ -1534,6 +1555,7 @@ function render(ctx, fonts, def, game, st, ui) {
   if (!st.complete) text(fonts.r14, ui.hint || '', fx - 4, vmid(fonts.r14, footY, FOOT_H), 'right');
 
   if (ui.confirmEnd) return drawConfirmEnd({...g, ui}, def, game, st, out);
+  if (ui.dealerPick) return drawDealerPick({...g, ui}, def, game, out);
   if (ui.picker) return drawPicker(g, def, game, st, ui, out);
   // Button navigation walks one player's column, then extras, then "◀ home".
   out.focusables = [...table.column, ...table.extras, ...foot, home];
@@ -1576,24 +1598,54 @@ function statusLine(def, game, st) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
     }
-    if (!st.rounds) return `${def.roundLabel} 1${st.target ? ` · target ${st.target}` : ''}`;
+    if (!st.rounds) return `${def.roundLabel} 1${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}${st.target ? ` · target ${st.target}` : ''}`;
     const best = Math.max(...st.totals);
     const leaders = st.totals.flatMap((t, p) => (t === best ? [game.players[p]] : []));
-    return `${def.roundLabel} ${st.round + 1} · high: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
+    const deals = st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : '';
+    return `${def.roundLabel} ${st.round + 1}${deals} · high: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
   }
   return `Round ${st.round} of ${def.categories.length} · ${game.players[st.current]} to play`;
 }
 
-function playerHeader(g, game, st, labelW, colW, marked) {
+function playerHeader(g, game, st, labelW, colW, marked, dealer = null) {
   const {fonts, box, text, vmid} = g;
   for (let p = 0; p < game.players.length; p++) {
     const x = labelW + p * colW;
     const cur = p === st.current;
     if (cur) box(x, HEAD_H, colW, NAMES_H);
-    const label = g.fit(fonts.b20, (marked.includes(p) ? '* ' : '') + game.players[p], colW - 10);
-    text(fonts.b20, label, x + colW / 2, vmid(fonts.b20, HEAD_H, NAMES_H), 'center', cur);
+    const deals = p === dealer;
+    const label = g.fit(fonts.b20, (marked.includes(p) ? '* ' : '') + game.players[p], colW - (deals ? 56 : 10));
+    text(fonts.b20, label, x + colW / 2 + (deals ? 12 : 0), vmid(fonts.b20, HEAD_H, NAMES_H), 'center', cur);
+    if (deals) dealerBadge(g, x + 6, HEAD_H + Math.floor((NAMES_H - 20) / 2), 20);
   }
   box(0, HEAD_H + NAMES_H - 1, W, 2);
+}
+
+// The dealer mark: a small reversed "D".
+function dealerBadge(g, x, y, s) {
+  g.box(x, y, s, s);
+  const f = s >= 20 ? g.fonts.b16 : g.fonts.r12;
+  g.text(f, 'D', x + s / 2, g.vmid(f, y, s), 'center', true);
+}
+
+// "Who deals first?" for a new game that tracks the dealer.
+function drawDealerPick(g, def, game, out) {
+  out.hits = [];
+  out.focusables = [];
+  const {fonts, text} = g;
+  const n = game.players.length;
+  const rect = g.dialog(Math.min(720, W - 12), 200);
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, 'Who deals first?', px + 16, py + 12);
+  text(fonts.r14, 'The deal then moves to the next player each hand.', px + 16, py + 42);
+  const bw = Math.floor((PW - 32 - (n - 1) * 8) / n);
+  game.players.forEach((name, p) =>
+    button(g, out, px + 16 + p * (bw + 8), py + 70, bw, 56, g.fit(fonts.b20, name, bw - 12), '', {type: 'pickDealer', p}, {prefer: p === 0}),
+  );
+  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, "Don't track", '', {type: 'skipDealer'});
+  out.hits.push({...rect, action: {type: 'none'}});
+  if (g.ui?.showFocus) g.ring(out.focusables[Math.min(g.ui.focusIndex < 0 ? out.preferred : g.ui.focusIndex, out.focusables.length - 1)], 3);
+  return out;
 }
 
 // ---- Yahtzee-style fixed sheet ----
@@ -1703,7 +1755,10 @@ function drawRounds(g, def, game, st, ui, out) {
   const n = game.players.length;
   const colW = Math.floor((W - LABEL_W) / n);
   const colX = (p) => LABEL_W + p * colW;
-  playerHeader(g, game, st, LABEL_W, colW, st.reached);
+  playerHeader(g, game, st, LABEL_W, colW, st.reached, st.complete ? null : st.dealer);
+  // Tapping a player's name makes them the dealer of the hand being played.
+  if (st.dealer !== null && !st.complete)
+    for (let p = 0; p < n; p++) out.hits.push({x: colX(p), y: HEAD_H, w: colW, h: NAMES_H, action: {type: 'setDealer', p}});
   // Target score (tap to set); shown, never enforced.
   const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
   text(fonts.r12, 'target', 8, HEAD_H + 2);
@@ -1736,6 +1791,7 @@ function drawRounds(g, def, game, st, ui, out) {
     for (let p = 0; p < n; p++) {
       const x = colX(p);
       const v = st.hands[r]?.[p];
+      if (st.dealerOf(r) === p) dealerBadge(g, x + 6, y + Math.floor((ROUND_ROW_H - 14) / 2), 14);
       if (v !== undefined) {
         // Hand score large; running total smaller at the right (bigger on tall rows).
         const run = ROUND_ROW_H >= 28 ? fonts.r16 : fonts.r12;
@@ -1975,6 +2031,7 @@ function sampleYahtzee(def, nPlayers, rng = Math.random, rounds = def.categories
 // Uses the given target (the one already set, if any); with none it plays to 500.
 function sampleRummy(def, nPlayers, rng = Math.random, target = def.defaultTarget ?? 500) {
   const events = target === def.defaultTarget ? [] : [{t: 'target', v: target}]; // new games start at the default
+  if (def.dealer && nPlayers > 1) events.push({t: 'dealer', p: Math.floor(rng() * nPlayers), r: 0});
   const totals = Array(nPlayers).fill(0);
   const five = (lo, hi) => 5 * Math.round((lo + rng() * (hi - lo)) / 5);
   for (let r = 0; r < def.maxRounds && Math.max(...totals) < target; r++) {
@@ -2204,7 +2261,7 @@ function redraw({full = false} = {}) {
   if (ui.focusIndex < 0) ui.focusIndex = layout.preferred ?? 0;
   // Closing a dialog leaves its ghost on the sheet: clean it with one full refresh.
   // A dialog that stays open across steps (Rummy player-by-player) refreshes once, at the end.
-  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd);
+  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd || ui.dealerPick);
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
   // No automatic (every-N-partials) full refresh while a dialog is open: typing a
@@ -2223,6 +2280,7 @@ function describe(e, g) {
   const def = defOf(g);
   const who = g.players[e.p];
   if (e.t === 'end') return 'game ended';
+  if (e.t === 'dealer') return `${who} deals ${def.roundLabel} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
   if (def.type === 'rounds') return e.t === 'score' ? `${who} · ${def.roundLabel} ${e.r + 1}: ${e.v}` : `${who} · cleared ${def.roundLabel} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
@@ -2349,6 +2407,23 @@ function doAction(a) {
     }
     case 'undo':
       return doUndo();
+    case 'pickDealer':
+      ui.dealerPick = false;
+      commit({t: 'dealer', p: a.p, r: 0});
+      ui.message = `${game.players[a.p]} deals first. Tap a name at the top to change the dealer.`;
+      focusNext();
+      break;
+    case 'skipDealer':
+      ui.dealerPick = false;
+      ui.message = 'Dealer not tracked.';
+      focusNext();
+      break;
+    case 'setDealer': {
+      const st = deriveState(defOf(game), game);
+      commit({t: 'dealer', p: a.p, r: st.round});
+      ui.message = `${game.players[a.p]} deals ${defOf(game).roundLabel} ${st.round + 1}.`;
+      break;
+    }
     case 'endGame':
       ui.confirmEnd = true;
       ui.tableFocus = ui.focusIndex;
@@ -2473,6 +2548,7 @@ function closePicker(advance) {
 }
 function doUndo() {
   if (ui.keyboard) return doAction({type: 'kbDone'});
+  if (ui.dealerPick) return doAction({type: 'skipDealer'});
   if (ui.confirmEnd) return doAction({type: 'keepPlaying'});
   if (ui.screen === 'setup') return doAction({type: 'home'});
   if (ui.picker) {
@@ -2510,6 +2586,9 @@ function startNewGame(id, players) {
   ui.focusIndex = 0;
   ui.message = prevGame ? 'New game. Undo brings back the last one.' : 'New game.';
   focusNext();
+  // Games that track the dealer ask who deals first.
+  ui.dealerPick = !!GAMES[id].dealer && players.length > 1;
+  if (ui.dealerPick) ui.focusIndex = -1;
   redraw({full: true});
 }
 
@@ -2689,7 +2768,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' || ev.key === 'm' || ev.key === 'M') {
     ev.preventDefault();
     bumpIdle();
-    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : {type: 'home'});
+    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : ui.dealerPick ? {type: 'skipDealer'} : {type: 'home'});
   }
   if (ui.picker && ev.key === 'Backspace' && ui.entry) {
     doAction({type: 'key', k: 'back'});
@@ -2839,6 +2918,7 @@ function fillSample(id) {
   const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
   const events = def.type === 'rounds' ? sampleRummy(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
+  ui.dealerPick = false;
   for (const e of events) game = apply(def, game, e);
   game = {...game, updatedAt: Date.now()};
   ui.message = `Sample ${def.name} game. New game or Undo to leave it.`;

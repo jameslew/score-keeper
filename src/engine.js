@@ -75,6 +75,7 @@ export const RUMMY = {
   maxRounds: 200,
   // Optional target score: shown and flagged when reached, never enforced.
   targetPresets: [100, 250, 500, 1000],
+  dealer: true, // track who deals (display only): rotates to the next player each hand
   defaultTarget: 500, // new games start with this target; "None" removes it
   maxTarget: 99999,
 };
@@ -117,7 +118,8 @@ export function newGame(def, players) {
 //   {t:'end'}                players call the game over (any game type; Undo reopens it).
 //                            Scores can still be corrected after it.
 // apply() validates and returns a new game, or throws. Games are never mutated.
-// Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round).
+// Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round), and
+// {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand).
 export function apply(def, game, event) {
   if (event.t === 'end') return isEnded(game) ? game : {...game, events: [...game.events, {t: 'end'}]};
   if (def.type === 'rounds') return applyRounds(def, game, event);
@@ -150,6 +152,12 @@ function applyRounds(def, game, event) {
   }
   const {p, r} = event;
   if (!Number.isInteger(p) || p < 0 || p >= game.players.length) throw new RangeError('Bad player');
+  if (event.t === 'dealer') {
+    // {t:'dealer', p, r}: p deals hand r; every other hand follows by rotation.
+    if (!Number.isInteger(r) || r < 0) throw new RangeError('Bad round');
+    if (state.dealerOf(r) === p) return game;
+    return {...game, events: [...game.events, {t: 'dealer', p, r}]};
+  }
   // Rows can be filled in any order, but not past the next empty row (no gaps).
   if (!Number.isInteger(r) || r < 0 || r > state.rounds || r >= def.maxRounds) throw new RangeError('Bad round');
   const cur = state.hands[r]?.[p];
@@ -250,8 +258,10 @@ export function deriveRounds(def, game) {
   const n = game.players.length;
   const hands = [];
   let target = game.startTarget ?? null;
+  const deals = new Map(); // hand -> dealer, as set; later events for a hand win
   for (const e of game.events) {
-    if (e.t === 'target') target = e.v || null;
+    if (e.t === 'dealer') deals.set(e.r, e.p);
+    else if (e.t === 'target') target = e.v || null;
     else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;
     else if (e.t === 'clear' && hands[e.r]) hands[e.r][e.p] = undefined;
   }
@@ -265,6 +275,15 @@ export function deriveRounds(def, game) {
   }
   const open = hands.findIndex((row) => row.some((v) => v === undefined));
   const round = open >= 0 ? open : hands.length;
+  // Who deals hand r: the nearest dealer set at or before r, rotated one seat per hand
+  // since (a change mid-game leaves earlier hands as they were). Before the first one
+  // set, rotate backwards from it. null = dealer not tracked.
+  const anchors = [...deals.entries()].sort((a, b) => a[0] - b[0]);
+  const dealerOf = (r) => {
+    if (!anchors.length) return null;
+    const [ar, ap] = anchors.filter(([h]) => h <= r).at(-1) ?? anchors[0];
+    return (((ap + r - ar) % n) + n) % n;
+  };
   const ended = isEnded(game);
   // With a target set, the game is over once a full hand leaves someone at or past it
   // (Jim's call). Derived, so Undo or a correction below the target reopens it.
@@ -277,6 +296,8 @@ export function deriveRounds(def, game) {
     totals: acc,
     round, // 0-based row being filled
     target,
+    dealerOf,
+    dealer: dealerOf(round), // deals the hand being filled
     reached,
     current: -1,
     ended,

@@ -343,6 +343,7 @@ export function render(ctx, fonts, def, game, st, ui) {
   if (!st.complete) text(fonts.r14, ui.hint || '', fx - 4, vmid(fonts.r14, footY, FOOT_H), 'right');
 
   if (ui.confirmEnd) return drawConfirmEnd({...g, ui}, def, game, st, out);
+  if (ui.dealerPick) return drawDealerPick({...g, ui}, def, game, out);
   if (ui.picker) return drawPicker(g, def, game, st, ui, out);
   // Button navigation walks one player's column, then extras, then "◀ home".
   out.focusables = [...table.column, ...table.extras, ...foot, home];
@@ -385,24 +386,54 @@ function statusLine(def, game, st) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
     }
-    if (!st.rounds) return `${def.roundLabel} 1${st.target ? ` · target ${st.target}` : ''}`;
+    if (!st.rounds) return `${def.roundLabel} 1${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}${st.target ? ` · target ${st.target}` : ''}`;
     const best = Math.max(...st.totals);
     const leaders = st.totals.flatMap((t, p) => (t === best ? [game.players[p]] : []));
-    return `${def.roundLabel} ${st.round + 1} · high: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
+    const deals = st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : '';
+    return `${def.roundLabel} ${st.round + 1}${deals} · high: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
   }
   return `Round ${st.round} of ${def.categories.length} · ${game.players[st.current]} to play`;
 }
 
-function playerHeader(g, game, st, labelW, colW, marked) {
+function playerHeader(g, game, st, labelW, colW, marked, dealer = null) {
   const {fonts, box, text, vmid} = g;
   for (let p = 0; p < game.players.length; p++) {
     const x = labelW + p * colW;
     const cur = p === st.current;
     if (cur) box(x, HEAD_H, colW, NAMES_H);
-    const label = g.fit(fonts.b20, (marked.includes(p) ? '* ' : '') + game.players[p], colW - 10);
-    text(fonts.b20, label, x + colW / 2, vmid(fonts.b20, HEAD_H, NAMES_H), 'center', cur);
+    const deals = p === dealer;
+    const label = g.fit(fonts.b20, (marked.includes(p) ? '* ' : '') + game.players[p], colW - (deals ? 56 : 10));
+    text(fonts.b20, label, x + colW / 2 + (deals ? 12 : 0), vmid(fonts.b20, HEAD_H, NAMES_H), 'center', cur);
+    if (deals) dealerBadge(g, x + 6, HEAD_H + Math.floor((NAMES_H - 20) / 2), 20);
   }
   box(0, HEAD_H + NAMES_H - 1, W, 2);
+}
+
+// The dealer mark: a small reversed "D".
+function dealerBadge(g, x, y, s) {
+  g.box(x, y, s, s);
+  const f = s >= 20 ? g.fonts.b16 : g.fonts.r12;
+  g.text(f, 'D', x + s / 2, g.vmid(f, y, s), 'center', true);
+}
+
+// "Who deals first?" for a new game that tracks the dealer.
+function drawDealerPick(g, def, game, out) {
+  out.hits = [];
+  out.focusables = [];
+  const {fonts, text} = g;
+  const n = game.players.length;
+  const rect = g.dialog(Math.min(720, W - 12), 200);
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, 'Who deals first?', px + 16, py + 12);
+  text(fonts.r14, 'The deal then moves to the next player each hand.', px + 16, py + 42);
+  const bw = Math.floor((PW - 32 - (n - 1) * 8) / n);
+  game.players.forEach((name, p) =>
+    button(g, out, px + 16 + p * (bw + 8), py + 70, bw, 56, g.fit(fonts.b20, name, bw - 12), '', {type: 'pickDealer', p}, {prefer: p === 0}),
+  );
+  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, "Don't track", '', {type: 'skipDealer'});
+  out.hits.push({...rect, action: {type: 'none'}});
+  if (g.ui?.showFocus) g.ring(out.focusables[Math.min(g.ui.focusIndex < 0 ? out.preferred : g.ui.focusIndex, out.focusables.length - 1)], 3);
+  return out;
 }
 
 // ---- Yahtzee-style fixed sheet ----
@@ -512,7 +543,10 @@ function drawRounds(g, def, game, st, ui, out) {
   const n = game.players.length;
   const colW = Math.floor((W - LABEL_W) / n);
   const colX = (p) => LABEL_W + p * colW;
-  playerHeader(g, game, st, LABEL_W, colW, st.reached);
+  playerHeader(g, game, st, LABEL_W, colW, st.reached, st.complete ? null : st.dealer);
+  // Tapping a player's name makes them the dealer of the hand being played.
+  if (st.dealer !== null && !st.complete)
+    for (let p = 0; p < n; p++) out.hits.push({x: colX(p), y: HEAD_H, w: colW, h: NAMES_H, action: {type: 'setDealer', p}});
   // Target score (tap to set); shown, never enforced.
   const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
   text(fonts.r12, 'target', 8, HEAD_H + 2);
@@ -545,6 +579,7 @@ function drawRounds(g, def, game, st, ui, out) {
     for (let p = 0; p < n; p++) {
       const x = colX(p);
       const v = st.hands[r]?.[p];
+      if (st.dealerOf(r) === p) dealerBadge(g, x + 6, y + Math.floor((ROUND_ROW_H - 14) / 2), 14);
       if (v !== undefined) {
         // Hand score large; running total smaller at the right (bigger on tall rows).
         const run = ROUND_ROW_H >= 28 ? fonts.r16 : fonts.r12;

@@ -214,7 +214,7 @@ function redraw({full = false} = {}) {
   if (ui.focusIndex < 0) ui.focusIndex = layout.preferred ?? 0;
   // Closing a dialog leaves its ghost on the sheet: clean it with one full refresh.
   // A dialog that stays open across steps (Rummy player-by-player) refreshes once, at the end.
-  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd);
+  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd || ui.dealerPick);
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
   // No automatic (every-N-partials) full refresh while a dialog is open: typing a
@@ -233,6 +233,7 @@ function describe(e, g) {
   const def = defOf(g);
   const who = g.players[e.p];
   if (e.t === 'end') return 'game ended';
+  if (e.t === 'dealer') return `${who} deals ${def.roundLabel} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
   if (def.type === 'rounds') return e.t === 'score' ? `${who} · ${def.roundLabel} ${e.r + 1}: ${e.v}` : `${who} · cleared ${def.roundLabel} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
@@ -359,6 +360,23 @@ function doAction(a) {
     }
     case 'undo':
       return doUndo();
+    case 'pickDealer':
+      ui.dealerPick = false;
+      commit({t: 'dealer', p: a.p, r: 0});
+      ui.message = `${game.players[a.p]} deals first. Tap a name at the top to change the dealer.`;
+      focusNext();
+      break;
+    case 'skipDealer':
+      ui.dealerPick = false;
+      ui.message = 'Dealer not tracked.';
+      focusNext();
+      break;
+    case 'setDealer': {
+      const st = deriveState(defOf(game), game);
+      commit({t: 'dealer', p: a.p, r: st.round});
+      ui.message = `${game.players[a.p]} deals ${defOf(game).roundLabel} ${st.round + 1}.`;
+      break;
+    }
     case 'endGame':
       ui.confirmEnd = true;
       ui.tableFocus = ui.focusIndex;
@@ -483,6 +501,7 @@ function closePicker(advance) {
 }
 function doUndo() {
   if (ui.keyboard) return doAction({type: 'kbDone'});
+  if (ui.dealerPick) return doAction({type: 'skipDealer'});
   if (ui.confirmEnd) return doAction({type: 'keepPlaying'});
   if (ui.screen === 'setup') return doAction({type: 'home'});
   if (ui.picker) {
@@ -520,6 +539,9 @@ function startNewGame(id, players) {
   ui.focusIndex = 0;
   ui.message = prevGame ? 'New game. Undo brings back the last one.' : 'New game.';
   focusNext();
+  // Games that track the dealer ask who deals first.
+  ui.dealerPick = !!GAMES[id].dealer && players.length > 1;
+  if (ui.dealerPick) ui.focusIndex = -1;
   redraw({full: true});
 }
 
@@ -699,7 +721,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' || ev.key === 'm' || ev.key === 'M') {
     ev.preventDefault();
     bumpIdle();
-    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : {type: 'home'});
+    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : ui.dealerPick ? {type: 'skipDealer'} : {type: 'home'});
   }
   if (ui.picker && ev.key === 'Backspace' && ui.entry) {
     doAction({type: 'key', k: 'back'});
@@ -849,6 +871,7 @@ function fillSample(id) {
   const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
   const events = def.type === 'rounds' ? sampleRummy(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
+  ui.dealerPick = false;
   for (const e of events) game = apply(def, game, e);
   game = {...game, updatedAt: Date.now()};
   ui.message = `Sample ${def.name} game. New game or Undo to leave it.`;

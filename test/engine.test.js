@@ -181,3 +181,17 @@ test('rummy with a target ends when a full hand leaves someone at or past it', (
   const none = apply(R, newGame(R, ['A']), {t: 'target', v: 0});
   assert.equal(deriveState(R, apply(R, none, {t: 'score', p: 0, r: 0, v: 500})).complete, false); // target removed
 });
+
+test('rummy dealer rotates one seat per hand; resetting it and Undo stay consistent', () => {
+  let g = newGame(R, ['A', 'B', 'C']);
+  assert.equal(deriveState(R, g).dealer, null); // not tracked until set
+  g = apply(R, g, {t: 'dealer', p: 2, r: 0});
+  let st = deriveState(R, g);
+  assert.deepEqual([st.dealer, st.dealerOf(1), st.dealerOf(2), st.dealerOf(3)], [2, 0, 1, 2]);
+  for (const p of [0, 1, 2]) g = apply(R, g, {t: 'score', p, r: 0, v: 5});
+  assert.equal(deriveState(R, g).dealer, 0); // hand 2: next seat
+  g = apply(R, g, {t: 'dealer', p: 1, r: 1}); // correct who deals now
+  st = deriveState(R, g);
+  assert.deepEqual([st.dealer, st.dealerOf(0), st.dealerOf(2)], [1, 2, 2]); // hand 1 keeps its dealer
+  assert.equal(deriveState(R, undo(g)).dealer, 0);
+});
