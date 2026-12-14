@@ -45,6 +45,17 @@ def test_sync_rules():
     assert client.get("/api/history?since=0").json()["cursor"] == 3
 
 
+def test_full_game_kept():
+    g = {"gameId": "rummy", "players": ["A", "B"], "events": [{"t": "score", "p": 0, "r": 0, "v": 10}], "startedAt": 7, "updatedAt": 400}
+    r = sync(0, [{"key": "rummy:7", "rev": 400, "row": {**row("rummy:7", 400), "game": g}}])
+    assert [c for c in r["changes"] if c["key"] == "rummy:7"][0]["row"]["game"] == g
+    # A game that doesn't match its row is dropped, the summary row is kept.
+    bad = {**g, "players": ["A"]}
+    r = sync(0, [{"key": "rummy:8", "rev": 401, "row": {**row("rummy:8", 401), "game": bad}}])
+    kept = [c for c in r["changes"] if c["key"] == "rummy:8"][0]["row"]
+    assert "game" not in kept and kept["totals"] == [10, 5]
+
+
 def test_cors_for_pages_copy():
     r = client.options("/api/history/sync", headers={"Origin": "https://jameslew.github.io", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
     assert r.headers.get("access-control-allow-origin") == "https://jameslew.github.io"

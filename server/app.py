@@ -32,6 +32,7 @@ ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "https://jameslew.git
 # Any game id the apps define (yahtzee, rummy, farkle, ...): short lowercase names.
 GAME_ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 MAX_CHANGES = 1000
+MAX_GAME_BYTES = 64_000  # a long game is a few KB
 
 app = FastAPI(title="Score Keeper sync", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST"], allow_headers=["Content-Type"], max_age=86400)
@@ -94,7 +95,23 @@ def clean_row(key: str, rev: int, r: dict) -> Optional[dict]:
         return None
     if not ok:
         return None
-    return {"key": key, "gameId": r["gameId"], "endedAt": rev, "players": players, "totals": totals, "winners": winners, "finished": bool(r.get("finished"))}
+    out = {"key": key, "gameId": r["gameId"], "endedAt": rev, "players": players, "totals": totals, "winners": winners, "finished": bool(r.get("finished"))}
+    game = clean_game(r["gameId"], len(players), r.get("game"))
+    if game is not None:
+        out["game"] = game
+    return out
+
+
+def clean_game(game_id: str, n_players: int, g) -> Optional[dict]:
+    """The full game kept with a row (players + event log). The apps replay and check it
+    before showing it; here it only has to be the right shape and a sensible size."""
+    if not isinstance(g, dict) or g.get("gameId") != game_id:
+        return None
+    if not isinstance(g.get("players"), list) or len(g["players"]) != n_players or not isinstance(g.get("events"), list):
+        return None
+    if not all(isinstance(e, dict) for e in g["events"]) or len(json.dumps(g)) > MAX_GAME_BYTES:
+        return None
+    return g
 
 
 def as_change(rec) -> dict:

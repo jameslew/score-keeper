@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {RUMMY, YAHTZEE, newGame, apply, deriveState} from '../src/engine.js';
-import {historyRow, syncHistory, nameSuggestions, reorderPlayers, exportHistory, importHistory, isValidGame} from '../src/session.js';
+import {historyRow, syncHistory, nameSuggestions, reorderPlayers, exportHistory, importHistory, isValidGame, rowGame} from '../src/session.js';
 
 const play = (def, players, events, t = 1000) => {
   let g = {...newGame(def, players), startedAt: t, updatedAt: t + 10};
@@ -50,4 +50,19 @@ test('history export round-trips and import merges by key', () => {
   const bad = {...file, history: [...file.history, {key: 'x', gameId: 'nope'}]};
   assert.equal(importHistory([], bad).skipped, 1);
   assert.throws(() => importHistory([], {foo: 1}));
+});
+
+test('history rows carry the full game; import keeps it only when it matches and replays', () => {
+  const g = play(RUMMY, ['A', 'B'], [{t: 'score', p: 0, r: 0, v: 10}, {t: 'score', p: 1, r: 0, v: 5}, {t: 'end'}]);
+  const row = historyRow(g, true);
+  assert.equal(row.game.events.length, 3);
+  assert.ok(isValidGame(rowGame(row)));
+  const file = JSON.parse(JSON.stringify(exportHistory([row], 1)));
+  assert.equal(importHistory([], file).history[0].game.events.length, 3);
+  // A game that belongs to another row, or doesn't replay, is dropped; the summary stays.
+  const wrong = {...row, key: 'rummy:999'};
+  const broken = {...row, game: {...row.game, events: [{t: 'score', p: 7, r: 0, v: 1}]}};
+  const res = importHistory([], {format: 'score-keeper-history', v: 1, history: [wrong, broken]});
+  assert.equal(res.history.length, 2);
+  assert.ok(res.history.every((h) => h.game === undefined && h.totals.length === 2));
 });

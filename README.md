@@ -132,6 +132,10 @@ then Share > Add to Home Screen. `.github/workflows/pages.yml` publishes the com
 https://jameslew.github.io/score-keeper/). Opening `index.html` from disk works
 for trying it out, but without https there is no offline cache.
 
+Each history row also keeps the whole game (its event log, a few KB), so tapping a game in
+the history opens its full score sheet, read only. Games saved before this change show
+only their summary. The history keeps the newest 200 games on each device.
+
 History export/import: the menu's Export writes `score-keeper-history-YYYY-MM-DD.json`
 (`{format: 'score-keeper-history', v: 1, exportedAt, history}`, rows as in the save
 format); Import merges a file in by game, keeping the newer copy of any game in both.
