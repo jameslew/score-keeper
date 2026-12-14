@@ -13,3 +13,7 @@ tmp/
 *.log
 
 # dist/index.html is committed on purpose: it is the double-click prototype.
+
+# Device sync leftovers
+*.bundle
+ipad-changed.txt

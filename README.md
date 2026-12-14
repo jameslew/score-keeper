@@ -119,8 +119,10 @@ node --test test/session.test.js
 | `build-ipad.js` | Builds `dist/ipad/`: a self-contained `index.html` plus `manifest.webmanifest`, `sw.js` and `icons/`. |
 | `vendor/fonts/` | Inter and Fraunces (SIL OFL 1.1, Latin subsets from Fontsource), inlined by the build. |
 
-To install it, serve `dist/ipad/` over https (for example GitHub Pages), open it in
-Safari on the iPad, then Share > Add to Home Screen. Opening `index.html` from disk works
+To install it, open https://jameslew.github.io/einkScorer/ipad/ in Safari on the iPad,
+then Share > Add to Home Screen. `.github/workflows/pages.yml` publishes the committed
+`dist/` folder to GitHub Pages on every push to `main` (the e-ink prototype is at
+https://jameslew.github.io/einkScorer/). Opening `index.html` from disk works
 for trying it out, but without https there is no offline cache.
 
 History export/import: the menu's Export writes `score-keeper-history-YYYY-MM-DD.json`
