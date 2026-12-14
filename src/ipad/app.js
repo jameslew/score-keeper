@@ -465,9 +465,9 @@ function renderDialog() {
     const opt = (choice, scope, name, note) =>
       `<button class="${settings.theme === choice ? 'on' : ''}" data-theme="${scope}" data-act="setTheme" data-theme-id="${choice}"><b>${esc(name)}</b>${sw}<small>${esc(note)}</small></button>`;
     html = `<div class="dlg"><h3>Theme</h3><div class="themes">
-      ${opt('auto', now ?? 'classic', 'Automatic', `Seasonal themes switch on by themselves. Now: ${nowName}.`)}
+      ${opt('auto', now ?? 'classic', 'Automatic', `Holiday themes while they're in season, otherwise ${THEMES.find((t) => t.isDefault)?.name ?? 'Classic'}. Now: ${nowName}.`)}
       ${opt('classic', 'classic', 'Classic', 'White paper, ink and blue.')}
-      ${THEMES.map((t) => opt(t.id, t.id, t.name, [t.description, t.season ? `Automatic ${describeSeason(t.season)}.` : ''].filter(Boolean).join(' '))).join('')}
+      ${THEMES.map((t) => opt(t.id, t.id, t.name, [t.description, t.season ? `Automatic for ${describeSeason(t.season)}.` : t.isDefault ? 'Automatic when no holiday theme is on.' : ''].filter(Boolean).join(' '))).join('')}
       </div><div class="acts"><button class="btn primary" data-act="dclose">Done</button></div></div>`;
   } else if (d.kind === 'delete') {
     const r = history.find((h) => h.key === d.key);

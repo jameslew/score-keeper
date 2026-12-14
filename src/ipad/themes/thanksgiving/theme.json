@@ -1,0 +1,91 @@
+{
+  "name": "Thanksgiving",
+  "description": "Harvest rust, olive and gold, with falling leaves.",
+  "season": {
+    "until": "11-thu-4",
+    "days": 14
+  },
+  "light": {
+    "bg": "#faf5ec",
+    "paper": "#fffcf6",
+    "ink": "#2a2118",
+    "muted": "#6f6356",
+    "faint": "#ada190",
+    "line": "#ede2cf",
+    "rule": "#d6c3a2",
+    "accent": "#a0461c",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#f8e4d6",
+    "open": "#fdf5dc",
+    "win": "#f7e2b5",
+    "p0": "#a0461c",
+    "p1": "#5d6b1f",
+    "p2": "#8a5a00",
+    "p3": "#6b3a5e"
+  },
+  "dark": {
+    "bg": "#16110b",
+    "paper": "#211a12",
+    "ink": "#f5ede0",
+    "muted": "#b8aa95",
+    "faint": "#786b58",
+    "line": "#33291c",
+    "rule": "#4a3c28",
+    "accent": "#f0965a",
+    "accent-ink": "#2a1205",
+    "accent-soft": "#3d2616",
+    "open": "#2a2414",
+    "win": "#4a3510",
+    "p0": "#f0965a",
+    "p1": "#b9cc6a",
+    "p2": "#f2c14e",
+    "p3": "#d79bc6"
+  },
+  "header": {
+    "light": {
+      "bg": "#5a2e14",
+      "ink": "#fbf1e2",
+      "muted": "#e0c5a8",
+      "faint": "#b08f70",
+      "line": "#6e3c1e",
+      "rule": "#8a5530",
+      "paper": "#6a381a",
+      "accent": "#f2c14e",
+      "accent-ink": "#2a1a05",
+      "accent-soft": "#7a4524"
+    },
+    "dark": {
+      "bg": "#22130a",
+      "ink": "#f5ede0",
+      "muted": "#c9b69c",
+      "faint": "#8a7660",
+      "line": "#3a2616",
+      "rule": "#55391f",
+      "paper": "#2e1c0f",
+      "accent": "#f2c14e",
+      "accent-ink": "#2a1a05",
+      "accent-soft": "#3f2816"
+    },
+    "border": {
+      "width": 4,
+      "light": "#c98a2b",
+      "dark": "#c98a2b"
+    }
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 650,
+    "soft": 50
+  },
+  "backdrop": {
+    "file": "leaves.svg",
+    "size": 440,
+    "light": "#f1e5d0",
+    "dark": "#251c12"
+  },
+  "ornament": {
+    "file": "leaf.svg",
+    "width": 40,
+    "height": 40
+  }
+}

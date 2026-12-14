@@ -1,0 +1,92 @@
+{
+  "name": "Halloween",
+  "description": "Pumpkin orange and midnight purple.",
+  "season": {
+    "until": "10-31",
+    "days": 14
+  },
+  "light": {
+    "bg": "#fbf6ef",
+    "paper": "#fffdf9",
+    "ink": "#221a14",
+    "muted": "#6e6258",
+    "faint": "#ab9f94",
+    "line": "#eee2d3",
+    "rule": "#d8c3a8",
+    "accent": "#b84a00",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#fde8d6",
+    "open": "#fff6df",
+    "win": "#fde2c4",
+    "p0": "#b84a00",
+    "p1": "#6a3d9a",
+    "p2": "#2e7d32",
+    "p3": "#1f5f99"
+  },
+  "dark": {
+    "bg": "#120d14",
+    "paper": "#1c1520",
+    "ink": "#f6eee6",
+    "muted": "#b9aab2",
+    "faint": "#75677a",
+    "line": "#2f2433",
+    "rule": "#46364d",
+    "accent": "#ff8c2e",
+    "accent-ink": "#221000",
+    "accent-soft": "#3a2418",
+    "open": "#2a2414",
+    "win": "#4a2a0e",
+    "p0": "#ff8c2e",
+    "p1": "#c39bf0",
+    "p2": "#7fd48a",
+    "p3": "#7fb8ff"
+  },
+  "header": {
+    "light": {
+      "bg": "#2a1f33",
+      "ink": "#fdf3e7",
+      "muted": "#cbb9d6",
+      "faint": "#8f7ba0",
+      "line": "#3d2e4a",
+      "rule": "#5a4668",
+      "paper": "#382a45",
+      "accent": "#ff8c2e",
+      "accent-ink": "#221000",
+      "accent-soft": "#4a3858"
+    },
+    "dark": {
+      "bg": "#0b080d",
+      "ink": "#f6eee6",
+      "muted": "#b9aab2",
+      "faint": "#75677a",
+      "line": "#2a2030",
+      "rule": "#46364d",
+      "paper": "#1c1520",
+      "accent": "#ff8c2e",
+      "accent-ink": "#221000",
+      "accent-soft": "#2f2436"
+    },
+    "border": {
+      "width": 4,
+      "light": "#ff8c2e",
+      "dark": "#e8730c"
+    }
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 700,
+    "soft": 0,
+    "wonk": true
+  },
+  "backdrop": {
+    "file": "pumpkin.svg",
+    "size": 440,
+    "light": "#f3e6d6",
+    "dark": "#1f1622"
+  },
+  "ornament": {
+    "file": "jack.svg",
+    "width": 44,
+    "height": 40
+  }
+}

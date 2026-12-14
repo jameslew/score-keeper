@@ -147,14 +147,26 @@ format); Import merges a file in by game, keeping the newer copy of any game in 
 
 ### Themes
 
-The menu's Theme button picks a look: **Automatic** (the default: a seasonal theme while
-it's in season, otherwise Classic), **Classic**, or any theme by name. The choice is saved
-on each device. Included: *Emerald City* (navy, action green and wolf gray; manual only)
-and *Christmas* (automatic Dec 1 to Dec 31).
+The menu's Theme button picks a look: **Automatic** (the default), **Classic**, or any
+theme by name. The choice is saved on each device. Automatic shows a holiday theme during
+its window and *Emerald City* (navy, action green and wolf gray) the rest of the year:
+
+| Theme | Automatic window |
+| --- | --- |
+| Valentine's Day | the 2 weeks up to Feb 14 |
+| Fourth of July | the 2 weeks up to Jul 4 |
+| Halloween | the 2 weeks up to Oct 31 |
+| Thanksgiving | the 2 weeks up to the 4th Thursday of November |
+| Christmas | Dec 1 to Dec 31 |
+| Emerald City | whenever no holiday is on (`"default": true`) |
+
+Holiday themes have a faint background picture (original SVG art in the theme folder);
+Emerald City has none, to stay clear of team trademarks.
 
 A theme is a folder in `src/ipad/themes/` with a `theme.json` (colors for light and dark
-mode, an optional header palette, title font, an optional season) and optional SVG art
-(a background pattern, a small ornament beside the title on the menu). Add a folder and run
+mode, an optional header palette, title font, an optional season: a date range, or the N
+days up to a fixed or moving holiday) and optional SVG art (a tiled pattern, a large
+low-contrast backdrop, a small ornament beside the title on the menu). Add a folder and run
 `node build-ipad.js`; the picker and Automatic pick it up, and the season repeats every
 year. `src/ipad/theme-css.js` documents the format and checks it strictly (known keys, real
 colors, plain SVG shapes only). When seasons overlap, the shorter one wins. Themes use

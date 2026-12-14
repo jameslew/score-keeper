@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {inSeason, seasonalTheme, resolveTheme, describeSeason} from '../src/themes.js';
+import {inSeason, seasonalTheme, resolveTheme, describeSeason, holidayDate} from '../src/themes.js';
 import {compileTheme} from '../src/ipad/theme-css.js';
 
 const day = (m, d) => new Date(2026, m - 1, d);
@@ -57,6 +57,53 @@ test('theme files are checked strictly', () => {
   assert.throws(() => compileTheme('x', {...base, light: {nope: '#fff'}, dark: {nope: '#fff'}}, () => ''), /unknown key/);
   assert.throws(() => compileTheme('x', {...base, dark: {}}, () => ''), /same keys/);
   assert.throws(() => compileTheme('x', {...base, season: {from: '13-01', to: '01-01'}}, () => ''), /MM-DD/);
+  assert.throws(() => compileTheme('x', {...base, season: {until: '11-xyz-4', days: 14}}, () => ''), /until/);
+  assert.throws(() => compileTheme('x', {...base, season: {until: '11-thu-4'}}, () => ''), /days/);
   assert.throws(() => compileTheme('Bad Id', base, () => ''), /folder name/);
   assert.throws(() => compileTheme('x', {...base, ornament: {file: 'a.svg', width: 10, height: 10}}, () => '<svg><script>alert(1)</script></svg>'), /plain shapes/);
+});
+
+test('holiday windows: the days up to a fixed or moving holiday', () => {
+  const val = {until: '02-14', days: 14};
+  assert.ok(inSeason(val, day(2, 1)));
+  assert.ok(inSeason(val, day(2, 14)));
+  assert.ok(!inSeason(val, day(1, 31)));
+  assert.ok(!inSeason(val, day(2, 15)));
+  // Thanksgiving: 4th Thursday of November (Nov 26 in 2026, Nov 25 in 2027).
+  const tg = {until: '11-thu-4', days: 14};
+  assert.equal(holidayDate('11-thu-4', 2026).getDate(), 26);
+  assert.equal(holidayDate('11-thu-4', 2027).getDate(), 25);
+  assert.ok(inSeason(tg, new Date(2026, 10, 13)));
+  assert.ok(!inSeason(tg, new Date(2026, 10, 12)));
+  assert.ok(inSeason(tg, new Date(2026, 10, 26, 22, 0)));
+  assert.ok(!inSeason(tg, new Date(2026, 10, 27)));
+  assert.ok(inSeason(tg, new Date(2027, 10, 12)));
+  // A window that starts in the previous year.
+  const ny = {until: '01-03', days: 7};
+  assert.ok(inSeason(ny, new Date(2026, 11, 29)));
+  assert.ok(inSeason(ny, new Date(2027, 0, 2)));
+  assert.ok(!inSeason(ny, new Date(2026, 11, 27)));
+  assert.equal(describeSeason(tg), 'the 2 weeks up to the 4th Thursday of November');
+  assert.equal(describeSeason(val), 'the 2 weeks up to Feb 14');
+});
+
+test('Automatic falls back to the default theme when no holiday is on', () => {
+  const themes = [{id: 'home', isDefault: true}, xmas, {id: 'val', season: {until: '02-14', days: 14}}];
+  assert.equal(resolveTheme('auto', themes, day(6, 1)), 'home');
+  assert.equal(resolveTheme('auto', themes, day(2, 10)), 'val');
+  assert.equal(resolveTheme('auto', themes, day(12, 25)), 'christmas');
+  assert.equal(resolveTheme('classic', themes, day(6, 1)), null);
+});
+
+test('the shipped themes: Emerald City by default, holidays in their windows', () => {
+  const dir = new URL('../src/ipad/themes/', import.meta.url);
+  const themes = readdirSync(dir).map((id) => compileTheme(id, JSON.parse(readFileSync(new URL(`${id}/theme.json`, dir), 'utf8')), (f) => readFileSync(new URL(`${id}/${f}`, dir), 'utf8')).meta);
+  const on = (y, m, d) => resolveTheme('auto', themes, new Date(y, m - 1, d));
+  assert.equal(on(2027, 3, 15), 'emerald-city');
+  assert.equal(on(2027, 2, 10), 'valentines');
+  assert.equal(on(2027, 7, 1), 'fourth-of-july');
+  assert.equal(on(2027, 10, 25), 'halloween');
+  assert.equal(on(2027, 11, 20), 'thanksgiving');
+  assert.equal(on(2027, 12, 10), 'christmas');
+  assert.equal(on(2027, 11, 28), 'emerald-city');
 });

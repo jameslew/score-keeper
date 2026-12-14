@@ -1,0 +1,98 @@
+{
+  "name": "Valentine's Day",
+  "description": "Rose, berry and blush, with hearts.",
+  "season": {
+    "until": "02-14",
+    "days": 14
+  },
+  "light": {
+    "bg": "#fdf6f7",
+    "paper": "#fffdfd",
+    "ink": "#2b1b22",
+    "muted": "#74636a",
+    "faint": "#b3a3a9",
+    "line": "#f1e1e5",
+    "rule": "#dcc1c9",
+    "accent": "#c2185b",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#fbe4ec",
+    "open": "#fff4e8",
+    "win": "#fde0ea",
+    "p0": "#c2185b",
+    "p1": "#7b3fa0",
+    "p2": "#a14a12",
+    "p3": "#1f6f8b"
+  },
+  "dark": {
+    "bg": "#1a0f14",
+    "paper": "#24161c",
+    "ink": "#f7ecef",
+    "muted": "#c0aab2",
+    "faint": "#7e6870",
+    "line": "#3a2530",
+    "rule": "#553543",
+    "accent": "#ff7aa8",
+    "accent-ink": "#2a0814",
+    "accent-soft": "#44202f",
+    "open": "#2e2414",
+    "win": "#4d1f33",
+    "p0": "#ff7aa8",
+    "p1": "#c99bf2",
+    "p2": "#ffad73",
+    "p3": "#6fcbe6"
+  },
+  "header": {
+    "light": {
+      "bg": "#8e1243",
+      "ink": "#fff0f4",
+      "muted": "#f2bfd0",
+      "faint": "#d488a4",
+      "line": "#a3285a",
+      "rule": "#b8507b",
+      "paper": "#a01d52",
+      "accent": "#ffd1e0",
+      "accent-ink": "#5c0a2b",
+      "accent-soft": "#a83563"
+    },
+    "dark": {
+      "bg": "#3a0d20",
+      "ink": "#f7ecef",
+      "muted": "#d9b3c1",
+      "faint": "#9a7484",
+      "line": "#52213a",
+      "rule": "#6b3350",
+      "paper": "#4a1530",
+      "accent": "#ff9fc0",
+      "accent-ink": "#2a0814",
+      "accent-soft": "#5a2340"
+    },
+    "border": {
+      "width": 4,
+      "light": "#f4a6c0",
+      "dark": "#c2185b"
+    }
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 650,
+    "soft": 100,
+    "wonk": true
+  },
+  "pattern": {
+    "file": "small-hearts.svg",
+    "size": 220,
+    "light": "#f6e6ea",
+    "dark": "#22141a"
+  },
+  "backdrop": {
+    "file": "hearts.svg",
+    "size": 420,
+    "light": "#f5e1e6",
+    "dark": "#2a1820"
+  },
+  "ornament": {
+    "file": "heart.svg",
+    "width": 40,
+    "height": 36
+  }
+}
