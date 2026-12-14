@@ -14,7 +14,9 @@ self.addEventListener('activate', (ev) => {
   );
 });
 self.addEventListener('fetch', (ev) => {
-  if (ev.request.method !== 'GET' || new URL(ev.request.url).origin !== location.origin) return;
+  const url = new URL(ev.request.url);
+  // Only the app's own files; never the sync server's API (same address when served from the NAS).
+  if (ev.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   ev.respondWith(
     caches.open(CACHE).then(async (c) => {
       const hit = await c.match(ev.request, {ignoreSearch: true});

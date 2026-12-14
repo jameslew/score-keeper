@@ -1,7 +1,7 @@
 // Service worker: keeps Score Keeper working offline. The app is one HTML file plus a
 // manifest and icons; serve them from the cache, then refresh the cache in the
 // background so the next launch gets any update. VERSION is set by build-ipad.js.
-const VERSION = '720b6df218';
+const VERSION = '3267312d2e';
 const CACHE = `score-keeper-${VERSION}`;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 
@@ -14,7 +14,9 @@ self.addEventListener('activate', (ev) => {
   );
 });
 self.addEventListener('fetch', (ev) => {
-  if (ev.request.method !== 'GET' || new URL(ev.request.url).origin !== location.origin) return;
+  const url = new URL(ev.request.url);
+  // Only the app's own files; never the sync server's API (same address when served from the NAS).
+  if (ev.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   ev.respondWith(
     caches.open(CACHE).then(async (c) => {
       const hit = await c.match(ev.request, {ignoreSearch: true});

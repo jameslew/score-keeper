@@ -1,0 +1,159 @@
+"""Score Keeper sync server: shared game history for every Score Keeper on the home
+network (iPad app, browsers, later the e-ink device).
+
+One SQLite table holds the newest revision of each history row, keyed like the apps
+key them (game id + start time). A deleted row is kept as a tombstone (row = NULL) so
+other devices learn about the delete. Every accepted change gets the next sequence
+number, so a device asks for "everything after seq N".
+
+The container also serves the built web apps from dist/ (the iPad app at /ipad/), so
+the app and its API share one https address behind the NAS reverse proxy.
+"""
+import json
+import re
+import os
+import sqlite3
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+ROOT = Path(__file__).resolve().parent.parent
+DB_PATH = Path(os.getenv("DATABASE_PATH", str(ROOT / "data" / "score-keeper.db"))).expanduser()
+DIST = Path(os.getenv("STATIC_DIR", str(ROOT / "dist")))
+# Web pages on other addresses that may sync here (the GitHub Pages copy by default).
+ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "https://jameslew.github.io").split(",") if o.strip()]
+# Any game id the apps define (yahtzee, rummy, farkle, ...): short lowercase names.
+GAME_ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+MAX_CHANGES = 1000
+
+app = FastAPI(title="Score Keeper sync", version="0.1.0")
+app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST"], allow_headers=["Content-Type"], max_age=86400)
+lock = threading.Lock()
+
+
+@contextmanager
+def db():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def init_db():
+    with db() as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS history (
+                key TEXT PRIMARY KEY,
+                rev INTEGER NOT NULL,
+                row TEXT,
+                seq INTEGER NOT NULL
+            )"""
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS history_seq ON history(seq)")
+
+
+init_db()
+
+
+class Change(BaseModel):
+    key: str
+    rev: int
+    row: Optional[dict] = None
+
+
+class SyncRequest(BaseModel):
+    since: int = 0
+    changes: list[Change] = []
+
+
+def clean_row(key: str, rev: int, r: dict) -> Optional[dict]:
+    """A history row as the apps write it, or None if it does not look like one."""
+    try:
+        players = r["players"]
+        totals = r["totals"]
+        winners = r.get("winners", [])
+        ok = (
+            isinstance(r.get("gameId"), str) and GAME_ID.match(r["gameId"])
+            and isinstance(players, list) and 1 <= len(players) <= 8 and all(isinstance(n, str) and len(n) <= 40 for n in players)
+            and isinstance(totals, list) and len(totals) == len(players) and all(isinstance(t, (int, float)) and not isinstance(t, bool) for t in totals)
+            and isinstance(winners, list) and all(isinstance(p, int) and 0 <= p < len(players) for p in winners)
+        )
+    except (KeyError, TypeError):
+        return None
+    if not ok:
+        return None
+    return {"key": key, "gameId": r["gameId"], "endedAt": rev, "players": players, "totals": totals, "winners": winners, "finished": bool(r.get("finished"))}
+
+
+def as_change(rec) -> dict:
+    return {"key": rec["key"], "rev": rec["rev"], "row": json.loads(rec["row"]) if rec["row"] else None, "seq": rec["seq"]}
+
+
+@app.get("/api/health")
+def health():
+    return {"app": "score-keeper-sync", "version": app.version}
+
+
+@app.post("/api/history/sync")
+def sync(req: SyncRequest):
+    """Send local changes, get back everything newer than `since` (plus the current copy
+    of every key sent). For each key the higher revision wins; ties keep the stored copy."""
+    if len(req.changes) > MAX_CHANGES:
+        raise HTTPException(413, f"At most {MAX_CHANGES} changes per request.")
+    with lock, db() as conn:
+        seq = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM history").fetchone()[0]
+        for c in req.changes:
+            if not c.key or len(c.key) > 80:
+                continue
+            row = None
+            if c.row is not None:
+                row = clean_row(c.key, c.rev, c.row)
+                if row is None:
+                    continue
+            old = conn.execute("SELECT rev FROM history WHERE key = ?", (c.key,)).fetchone()
+            if old and old["rev"] >= c.rev:
+                continue
+            seq += 1
+            conn.execute(
+                "INSERT INTO history(key, rev, row, seq) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET rev = excluded.rev, row = excluded.row, seq = excluded.seq",
+                (c.key, c.rev, json.dumps(row) if row else None, seq),
+            )
+        recs = conn.execute("SELECT * FROM history WHERE seq > ? ORDER BY seq", (req.since,)).fetchall()
+        sent = {c.key for c in req.changes}
+        seen = {r["key"] for r in recs}
+        extra = [k for k in sent - seen]
+        if extra:
+            marks = ",".join("?" * len(extra))
+            recs = list(conn.execute(f"SELECT * FROM history WHERE key IN ({marks})", extra).fetchall()) + list(recs)
+    return {"format": "score-keeper-sync", "v": 1, "cursor": seq, "changes": [as_change(r) for r in recs]}
+
+
+@app.get("/api/history")
+def history(since: int = 0):
+    """Read-only view: changes after `since`, oldest first (for simple clients)."""
+    with db() as conn:
+        seq = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM history").fetchone()[0]
+        recs = conn.execute("SELECT * FROM history WHERE seq > ? ORDER BY seq", (since,)).fetchall()
+    return {"format": "score-keeper-sync", "v": 1, "cursor": seq, "changes": [as_change(r) for r in recs]}
+
+
+@app.get("/")
+def root():
+    return RedirectResponse("/ipad/")
+
+
+if DIST.is_dir():
+    app.mount("/", StaticFiles(directory=DIST, html=True), name="apps")

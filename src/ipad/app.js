@@ -4,6 +4,7 @@
 // rules: it provides the slots and does the math.
 import {GAMES, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
 import {defOf, isValidGame, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, describeEvent, exportHistory, importHistory} from '../session.js';
+import {localChanges, applyRemote, normalizeServer} from '../sync.js';
 
 const STORE = 'scoreKeeper.v2'; // same shape as the e-ink save: {v:2, game, prevGame, settings, history}
 const $ = (id) => document.getElementById(id);
@@ -33,7 +34,7 @@ const ui = {
   screen: 'home', // 'home' | 'setup' | 'game'
   panel: null, // entry panel: {kind:'cat', p, id} | {kind:'hand', p, r, seq} | {kind:'target'}
   entry: '', // digits typed on the keypad
-  dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'}
+  dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'sync'}
   setup: null, // {id, last, count, names}
   scrollOpen: false, // scroll the open Rummy hand into view after the next render
 };
@@ -102,6 +103,7 @@ function commit(event) {
 function render() {
   const h = syncHistory(history, game);
   if (h !== history) history = h;
+  if (history !== syncedRef) scheduleSync();
   if (ui.screen === 'game' && !game) ui.screen = 'home';
   const main = document.querySelector('main');
   const keep = main && main.dataset.screen === ui.screen ? main.scrollTop : null;
@@ -153,7 +155,7 @@ function homeView() {
         <button class="start" data-act="start" data-id="rummy">${ART.rummy}<div><b>Rummy</b><span>Hand by hand, running totals, dealer and target</span></div></button>
       </div></section>
       <section><div class="sechead"><h2>History</h2>
-        <button class="btn" data-act="import">Import</button><button class="btn" data-act="export" ${history.length ? '' : 'disabled'}>Export</button></div>
+        <button class="btn sync ${sync.server ? (sync.lastError ? 'bad' : 'ok') : ''}" data-act="syncOpen">${esc(syncLabel())}</button><button class="btn" data-act="import">Import</button><button class="btn" data-act="export" ${history.length ? '' : 'disabled'}>Export</button></div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
         ${rows ? `<table class="hist"><thead><tr><th>Date</th><th>Game</th><th>Players and scores (winner highlighted)</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">Finished games will be listed here.</div>'}</section>
     </div></main>
@@ -394,6 +396,13 @@ function renderDialog() {
       <button class="btn" data-act="setDealer" data-p="${d.p}" ${st.complete ? 'disabled' : ''}>${name} deals ${defOf(game).roundLabel.toLowerCase()} ${st.round + 1}</button>
       <button class="btn" data-act="seating" ${game.players.length > 1 ? '' : 'disabled'}>Change seating order</button>
       <button class="btn quiet" data-act="dclose">Cancel</button></div></div>`;
+  } else if (d.kind === 'sync') {
+    const status = syncStatus();
+    html = `<div class="dlg"><h3>Sync history</h3>
+      <p>Share the game history with every Score Keeper in the house through your own server (for example the Score Keeper container on a home NAS). Games are always saved on this device first, so play goes on when the server can't be reached.</p>
+      <input class="field" id="syncServer" value="${esc(sync.server)}" placeholder="scores.example.org" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="done">
+      <p class="status">${esc(status)}</p>
+      <div class="acts"><button class="btn" data-act="syncOff" ${sync.server ? '' : 'disabled'}>Turn off</button><button class="btn" data-act="dclose">Close</button><button class="btn primary" data-act="syncSave">${sync.server ? 'Sync now' : 'Turn on'}</button></div></div>`;
   } else if (d.kind === 'end') {
     const st = deriveState(defOf(game), game);
     const line = game.players.map((n, p) => `${esc(n)} ${num(st.totals[p])}`).join(' · ');
@@ -595,6 +604,15 @@ function act(a) {
     case 'import':
       $('importFile').click();
       return;
+    case 'syncOpen':
+      ui.dialog = {kind: 'sync'};
+      break;
+    case 'syncSave':
+      return saveSyncServer($('syncServer').value);
+    case 'syncOff':
+      setSync({server: '', off: true, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+      toast('Sync turned off. History stays on this device.');
+      break;
     case 'end':
       ui.dialog = {kind: 'end'};
       break;
@@ -713,6 +731,131 @@ async function importFile(f) {
   }
   render();
 }
+// ---- History sync with an optional home server (see src/sync.js, server/) ----
+// History is always saved here first; sync runs in the background when something
+// changed, when the app comes back to the screen, and every few minutes.
+const SYNC_STORE = 'scoreKeeper.sync';
+let sync = {server: '', off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''};
+try {
+  sync = {...sync, ...JSON.parse(localStorage.getItem(SYNC_STORE))};
+} catch {}
+sync.busy = false;
+let syncedRef = history; // the history as of the last sync (or load)
+let syncTimer = 0;
+let syncAgain = false;
+function setSync(patch) {
+  Object.assign(sync, patch);
+  try {
+    const {busy, ...keep} = sync;
+    localStorage.setItem(SYNC_STORE, JSON.stringify(keep));
+  } catch {}
+}
+function syncHost() {
+  try {
+    return new URL(sync.server).host;
+  } catch {
+    return sync.server;
+  }
+}
+function syncLabel() {
+  if (!sync.server) return 'Sync off';
+  if (sync.lastError) return 'Not synced';
+  return sync.lastOk ? 'Synced' : 'Sync';
+}
+function syncStatus() {
+  if (!sync.server) return 'Sync is off. History stays on this device only.';
+  if (sync.busy) return 'Syncing…';
+  if (sync.lastError) return sync.lastError;
+  return sync.lastOk ? `Synced with ${syncHost()}, ${describeDate(sync.lastOk)}.` : 'Not synced yet.';
+}
+// Refresh what shows sync status without re-rendering (keeps typing in the dialog).
+function showSyncStatus() {
+  const st = document.querySelector('#dialog .status');
+  if (st) st.textContent = syncStatus();
+  if (ui.screen === 'home' && !ui.dialog) render();
+}
+function scheduleSync(ms = 1500) {
+  if (!sync.server) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => runSync(), ms);
+}
+async function runSync(manual = false) {
+  if (!sync.server) return;
+  if (sync.busy) {
+    syncAgain = true;
+    return;
+  }
+  sync.busy = true;
+  showSyncStatus();
+  const sent = history;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const res = await fetch(`${sync.server}/api/history/sync`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({since: sync.cursor, changes: localChanges(sent, sync.known, Date.now())}),
+      signal: ctl.signal,
+    });
+    if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+    const data = await res.json();
+    if (data?.format !== 'score-keeper-sync' || !Array.isArray(data.changes)) throw new Error("That address doesn't look like a Score Keeper server.");
+    // Merge into whatever the history is now (it may have changed while we waited).
+    const merged = applyRemote(history, sync.known, data.changes);
+    const changed = JSON.stringify(merged.history) !== JSON.stringify(history);
+    if (history !== sent) syncAgain = true;
+    history = merged.history;
+    syncedRef = history;
+    setSync({cursor: data.cursor, known: merged.known, lastOk: Date.now(), lastError: ''});
+    if (manual) toast(`History synced with ${syncHost()}.`);
+    if (changed || manual) render();
+  } catch (err) {
+    const msg = err.name === 'AbortError' || err instanceof TypeError
+      ? `Couldn't reach ${syncHost()}. Games are saved here and will sync when it's reachable.`
+      : err.message;
+    setSync({lastError: msg});
+    if (manual) toast(msg);
+  } finally {
+    clearTimeout(timer);
+    sync.busy = false;
+    if (syncedRef !== history) syncedRef = sent === history ? history : syncedRef;
+    showSyncStatus();
+    if (syncAgain) {
+      syncAgain = false;
+      scheduleSync(500);
+    }
+  }
+}
+function saveSyncServer(input) {
+  let server;
+  try {
+    server = normalizeServer(input, location.protocol);
+  } catch (err) {
+    toast(err.message.startsWith('This page') ? err.message : "That doesn't look like a web address.");
+    return;
+  }
+  if (!server) return toast('Type the server address first, for example scores.example.org.');
+  // A different server starts over: send everything, get everything.
+  if (server !== sync.server) setSync({server, off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+  ui.dialog = null;
+  render();
+  runSync(true);
+}
+// Served by the Score Keeper server itself? Then sync with it without being asked.
+async function detectSameOriginServer() {
+  if (sync.server || sync.off || !/^https?:$/.test(location.protocol)) return;
+  try {
+    const res = await fetch(`${location.origin}/api/health`, {cache: 'no-store'});
+    if ((await res.json())?.app === 'score-keeper-sync') {
+      setSync({server: location.origin});
+      runSync();
+    }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && scheduleSync(300));
+addEventListener('online', () => scheduleSync(300));
+setInterval(() => document.visibilityState === 'visible' && scheduleSync(0), 5 * 60e3);
+
 // Setup name fields: typing updates the name and its suggestions without a re-render.
 document.addEventListener('input', (ev) => {
   const i = ev.target.dataset.i;
@@ -733,6 +876,10 @@ document.addEventListener('pointerdown', (ev) => {
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.target.tagName === 'INPUT') {
+    if (ev.key === 'Enter' && ev.target.id === 'syncServer') {
+      ev.preventDefault();
+      return saveSyncServer(ev.target.value);
+    }
     if (ev.key === 'Enter' && ui.screen === 'setup') {
       const i = Number(ev.target.dataset.i);
       const next = document.querySelector(`input[data-i="${i + 1}"]`);
@@ -784,4 +931,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 
 render();
 keepAwake();
-window.__sk = {get game() { return game; }, get history() { return history; }, ui, act}; // for tests
+if (sync.server) runSync();
+else detectSameOriginServer();
+window.__sk = {get game() { return game; }, get history() { return history; }, sync, ui, act}; // for tests
