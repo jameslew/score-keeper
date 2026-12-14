@@ -344,6 +344,7 @@ export function render(ctx, fonts, def, game, st, ui) {
 
   if (ui.confirmEnd) return drawConfirmEnd({...g, ui}, def, game, st, out);
   if (ui.dealerPick) return drawDealerPick(g, def, game, ui, out);
+  if (ui.playerMenu) return drawPlayerMenu(g, game, st, ui, out);
   if (ui.picker) return drawPicker(g, def, game, st, ui, out);
   // Button navigation walks one player's column, then extras, then "◀ home".
   out.focusables = [...table.column, ...table.extras, ...foot, home];
@@ -427,8 +428,9 @@ function drawDealerPick(g, def, game, ui, out) {
   const order = ui.dealerPick.order;
   const rect = g.dialog(Math.min(720, W - 12), 210);
   const {x: px, y: py, w: PW, h: PH} = rect;
-  text(fonts.b20, n > 2 ? 'Tap players in deal order' : 'Who deals first?', px + 16, py + 12);
-  text(fonts.r14, n > 2 ? 'First dealer first; the last one fills in itself. Columns follow this order.' : 'The deal then alternates each hand.', px + 16, py + 42);
+  const seat = ui.dealerPick.mode === 'seat';
+  text(fonts.b20, n > 2 ? (seat ? 'Tap players in seating order' : 'Tap players in deal order') : 'Who deals first?', px + 16, py + 12);
+  text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}; the last one fills in itself. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
   const bw = Math.floor((PW - 32 - (n - 1) * 8) / n);
   game.players.forEach((name, p) => {
     const k = order.indexOf(p);
@@ -436,8 +438,26 @@ function drawDealerPick(g, def, game, ui, out) {
     button(g, out, bx, by, bw, 60, g.fit(fonts.b20, name, bw - 12), k >= 0 ? ['1st', '2nd', '3rd', '4th'][k] : '', {type: 'pickDealer', p}, {selected: k >= 0, prefer: p === 0 && !order.length});
   });
   if (order.length) button(g, out, px + 16, py + PH - 56, 160, 42, 'Start over', '', {type: 'resetDealer'});
-  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, "Don't track", '', {type: 'skipDealer'});
+  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, seat ? 'Cancel' : "Don't track", '', {type: 'skipDealer'});
   out.hits.push({...rect, action: {type: 'none'}});
+  if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
+  return out;
+}
+
+// Tapped a player's name in a rounds game: dealer or seating.
+function drawPlayerMenu(g, game, st, ui, out) {
+  out.hits = [];
+  out.focusables = [];
+  const {fonts, text} = g;
+  const name = game.players[ui.playerMenu.p];
+  const rect = g.dialog(560, 190);
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, g.fit(fonts.b20, name, PW - 32), px + 16, py + 12);
+  const bw = Math.floor((PW - 40) / 2);
+  button(g, out, px + 16, py + 50, bw, 56, `${g.fit(fonts.b20, name, bw - 60)} deals`, `this hand`, {type: 'setDealer', p: ui.playerMenu.p}, {prefer: true, disabled: st.dealer === ui.playerMenu.p});
+  button(g, out, px + 24 + bw, py + 50, bw, 56, 'Seating order', 'reorder columns', {type: 'seating'});
+  button(g, out, px + PW - 16 - 160, py + PH - 56, 160, 42, 'Cancel', '', {type: 'closeMenu'});
+  out.hits.push({...rect, action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'closeMenu'}});
   if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
 }
@@ -550,9 +570,9 @@ function drawRounds(g, def, game, st, ui, out) {
   const colW = Math.floor((W - LABEL_W) / n);
   const colX = (p) => LABEL_W + p * colW;
   playerHeader(g, game, st, LABEL_W, colW, st.reached, st.complete ? null : st.dealer);
-  // Tapping a player's name makes them the dealer of the hand being played.
-  if (st.dealer !== null && !st.complete)
-    for (let p = 0; p < n; p++) out.hits.push({x: colX(p), y: HEAD_H, w: colW, h: NAMES_H, action: {type: 'setDealer', p}});
+  // Tapping a player's name: make them the dealer of this hand, or change the seating.
+  if (!st.complete && n > 1)
+    for (let p = 0; p < n; p++) out.hits.push({x: colX(p), y: HEAD_H, w: colW, h: NAMES_H, action: {type: 'playerMenu', p}});
   // Target score (tap to set); shown, never enforced.
   const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
   text(fonts.r12, 'target', 8, HEAD_H + 2);

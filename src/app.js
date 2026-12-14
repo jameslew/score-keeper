@@ -214,7 +214,7 @@ function redraw({full = false} = {}) {
   if (ui.focusIndex < 0) ui.focusIndex = layout.preferred ?? 0;
   // Closing a dialog leaves its ghost on the sheet: clean it with one full refresh.
   // A dialog that stays open across steps (Rummy player-by-player) refreshes once, at the end.
-  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd || ui.dealerPick);
+  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd || ui.dealerPick || ui.playerMenu);
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
   // No automatic (every-N-partials) full refresh while a dialog is open: typing a
@@ -369,27 +369,50 @@ function doAction(a) {
       const n = game.players.length;
       if (order.length >= n - 1) {
         for (let p = 0; p < n; p++) if (!order.includes(p)) order.push(p);
-        // No scores yet, so the columns can simply be put in deal order.
-        if (!game.events.length) {
-          game = {...game, players: order.map((p) => game.players[p])};
-          settings.players = game.players.slice();
-          commit({t: 'dealer', p: 0, r: 0});
-        } else commit({t: 'dealer', p: order[0], r: 0});
+        // Columns go into deal order; the first tapped deals the hand being played.
+        reorderPlayers(order);
+        commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
+        const seat = ui.dealerPick.mode === 'seat';
         ui.dealerPick = false;
-        ui.message = `${game.players[deriveState(defOf(game), game).dealer]} deals first. Tap a name at the top to change the dealer.`;
+        const st = deriveState(defOf(game), game);
+        ui.message = seat
+          ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
+          : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
+        if (seat) ui.focusIndex = 0;
         focusNext();
       }
       break;
     }
+    case 'playerMenu':
+      ui.playerMenu = {p: a.p};
+      ui.tableFocus = ui.focusIndex;
+      ui.focusIndex = -1;
+      break;
+    case 'closeMenu':
+      ui.playerMenu = null;
+      ui.focusIndex = ui.tableFocus ?? 0;
+      break;
+    case 'seating':
+      ui.playerMenu = null;
+      ui.dealerPick = {order: [], mode: 'seat'};
+      ui.focusIndex = -1;
+      break;
     case 'resetDealer':
       ui.dealerPick.order = [];
       break;
     case 'skipDealer':
+      if (ui.dealerPick?.mode === 'seat') {
+        ui.dealerPick = false;
+        ui.focusIndex = ui.tableFocus ?? 0;
+        break;
+      }
       ui.dealerPick = false;
       ui.message = 'Dealer not tracked.';
       focusNext();
       break;
     case 'setDealer': {
+      ui.playerMenu = null;
+      ui.focusIndex = ui.tableFocus ?? 0;
       const st = deriveState(defOf(game), game);
       commit({t: 'dealer', p: a.p, r: st.round});
       ui.message = `${game.players[a.p]} deals ${defOf(game).roundLabel} ${st.round + 1}.`;
@@ -472,6 +495,29 @@ function doAction(a) {
   }
   redraw();
 }
+// Put the player columns in a new order (order[i] = old index of new column i). Scores
+// move with their players. Dealers of hands already played are pinned so the change
+// only affects the deal from now on.
+function reorderPlayers(order) {
+  const def = defOf(game);
+  if (order.every((o, i) => o === i)) return;
+  const old = deriveState(def, game);
+  const inv = [];
+  order.forEach((o, i) => (inv[o] = i));
+  game = {
+    ...game,
+    players: order.map((o) => game.players[o]),
+    events: game.events.map((e) => (e.p === undefined ? e : {...e, p: inv[e.p]})),
+    updatedAt: Date.now(),
+  };
+  if (old.dealerOf && old.dealer !== null)
+    for (let r = 0; r < old.round; r++) {
+      const want = inv[old.dealerOf(r)];
+      if (deriveState(def, game).dealerOf(r) !== want) game = apply(def, game, {t: 'dealer', p: want, r});
+    }
+  settings.players = game.players.slice();
+}
+
 // Name suggestions for the setup keyboard: everyone who played in the last month
 // (history plus the current and previous game), most recent first, so the last few
 // days' players lead. De-duplicated ignoring case and spaces, keeping the most recent
@@ -520,6 +566,7 @@ function closePicker(advance) {
 function doUndo() {
   if (ui.keyboard) return doAction({type: 'kbDone'});
   if (ui.dealerPick) return doAction({type: 'skipDealer'});
+  if (ui.playerMenu) return doAction({type: 'closeMenu'});
   if (ui.confirmEnd) return doAction({type: 'keepPlaying'});
   if (ui.screen === 'setup') return doAction({type: 'home'});
   if (ui.picker) {
@@ -739,7 +786,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' || ev.key === 'm' || ev.key === 'M') {
     ev.preventDefault();
     bumpIdle();
-    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : ui.dealerPick ? {type: 'skipDealer'} : {type: 'home'});
+    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : ui.dealerPick ? {type: 'skipDealer'} : ui.playerMenu ? {type: 'closeMenu'} : {type: 'home'});
   }
   if (ui.picker && ev.key === 'Backspace' && ui.entry) {
     doAction({type: 'key', k: 'back'});

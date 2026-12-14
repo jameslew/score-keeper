@@ -1556,6 +1556,7 @@ function render(ctx, fonts, def, game, st, ui) {
 
   if (ui.confirmEnd) return drawConfirmEnd({...g, ui}, def, game, st, out);
   if (ui.dealerPick) return drawDealerPick(g, def, game, ui, out);
+  if (ui.playerMenu) return drawPlayerMenu(g, game, st, ui, out);
   if (ui.picker) return drawPicker(g, def, game, st, ui, out);
   // Button navigation walks one player's column, then extras, then "◀ home".
   out.focusables = [...table.column, ...table.extras, ...foot, home];
@@ -1639,8 +1640,9 @@ function drawDealerPick(g, def, game, ui, out) {
   const order = ui.dealerPick.order;
   const rect = g.dialog(Math.min(720, W - 12), 210);
   const {x: px, y: py, w: PW, h: PH} = rect;
-  text(fonts.b20, n > 2 ? 'Tap players in deal order' : 'Who deals first?', px + 16, py + 12);
-  text(fonts.r14, n > 2 ? 'First dealer first; the last one fills in itself. Columns follow this order.' : 'The deal then alternates each hand.', px + 16, py + 42);
+  const seat = ui.dealerPick.mode === 'seat';
+  text(fonts.b20, n > 2 ? (seat ? 'Tap players in seating order' : 'Tap players in deal order') : 'Who deals first?', px + 16, py + 12);
+  text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}; the last one fills in itself. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
   const bw = Math.floor((PW - 32 - (n - 1) * 8) / n);
   game.players.forEach((name, p) => {
     const k = order.indexOf(p);
@@ -1648,8 +1650,26 @@ function drawDealerPick(g, def, game, ui, out) {
     button(g, out, bx, by, bw, 60, g.fit(fonts.b20, name, bw - 12), k >= 0 ? ['1st', '2nd', '3rd', '4th'][k] : '', {type: 'pickDealer', p}, {selected: k >= 0, prefer: p === 0 && !order.length});
   });
   if (order.length) button(g, out, px + 16, py + PH - 56, 160, 42, 'Start over', '', {type: 'resetDealer'});
-  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, "Don't track", '', {type: 'skipDealer'});
+  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, seat ? 'Cancel' : "Don't track", '', {type: 'skipDealer'});
   out.hits.push({...rect, action: {type: 'none'}});
+  if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
+  return out;
+}
+
+// Tapped a player's name in a rounds game: dealer or seating.
+function drawPlayerMenu(g, game, st, ui, out) {
+  out.hits = [];
+  out.focusables = [];
+  const {fonts, text} = g;
+  const name = game.players[ui.playerMenu.p];
+  const rect = g.dialog(560, 190);
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, g.fit(fonts.b20, name, PW - 32), px + 16, py + 12);
+  const bw = Math.floor((PW - 40) / 2);
+  button(g, out, px + 16, py + 50, bw, 56, `${g.fit(fonts.b20, name, bw - 60)} deals`, `this hand`, {type: 'setDealer', p: ui.playerMenu.p}, {prefer: true, disabled: st.dealer === ui.playerMenu.p});
+  button(g, out, px + 24 + bw, py + 50, bw, 56, 'Seating order', 'reorder columns', {type: 'seating'});
+  button(g, out, px + PW - 16 - 160, py + PH - 56, 160, 42, 'Cancel', '', {type: 'closeMenu'});
+  out.hits.push({...rect, action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'closeMenu'}});
   if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
 }
@@ -1762,9 +1782,9 @@ function drawRounds(g, def, game, st, ui, out) {
   const colW = Math.floor((W - LABEL_W) / n);
   const colX = (p) => LABEL_W + p * colW;
   playerHeader(g, game, st, LABEL_W, colW, st.reached, st.complete ? null : st.dealer);
-  // Tapping a player's name makes them the dealer of the hand being played.
-  if (st.dealer !== null && !st.complete)
-    for (let p = 0; p < n; p++) out.hits.push({x: colX(p), y: HEAD_H, w: colW, h: NAMES_H, action: {type: 'setDealer', p}});
+  // Tapping a player's name: make them the dealer of this hand, or change the seating.
+  if (!st.complete && n > 1)
+    for (let p = 0; p < n; p++) out.hits.push({x: colX(p), y: HEAD_H, w: colW, h: NAMES_H, action: {type: 'playerMenu', p}});
   // Target score (tap to set); shown, never enforced.
   const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
   text(fonts.r12, 'target', 8, HEAD_H + 2);
@@ -2267,7 +2287,7 @@ function redraw({full = false} = {}) {
   if (ui.focusIndex < 0) ui.focusIndex = layout.preferred ?? 0;
   // Closing a dialog leaves its ghost on the sheet: clean it with one full refresh.
   // A dialog that stays open across steps (Rummy player-by-player) refreshes once, at the end.
-  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd || ui.dealerPick);
+  const overlayOpen = !!(ui.picker || ui.keyboard || ui.confirmEnd || ui.dealerPick || ui.playerMenu);
   if (settings.fullOnClose && overlayWasOpen && !overlayOpen && ui.screen !== 'setup') full = true;
   overlayWasOpen = overlayOpen;
   // No automatic (every-N-partials) full refresh while a dialog is open: typing a
@@ -2422,27 +2442,50 @@ function doAction(a) {
       const n = game.players.length;
       if (order.length >= n - 1) {
         for (let p = 0; p < n; p++) if (!order.includes(p)) order.push(p);
-        // No scores yet, so the columns can simply be put in deal order.
-        if (!game.events.length) {
-          game = {...game, players: order.map((p) => game.players[p])};
-          settings.players = game.players.slice();
-          commit({t: 'dealer', p: 0, r: 0});
-        } else commit({t: 'dealer', p: order[0], r: 0});
+        // Columns go into deal order; the first tapped deals the hand being played.
+        reorderPlayers(order);
+        commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
+        const seat = ui.dealerPick.mode === 'seat';
         ui.dealerPick = false;
-        ui.message = `${game.players[deriveState(defOf(game), game).dealer]} deals first. Tap a name at the top to change the dealer.`;
+        const st = deriveState(defOf(game), game);
+        ui.message = seat
+          ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
+          : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
+        if (seat) ui.focusIndex = 0;
         focusNext();
       }
       break;
     }
+    case 'playerMenu':
+      ui.playerMenu = {p: a.p};
+      ui.tableFocus = ui.focusIndex;
+      ui.focusIndex = -1;
+      break;
+    case 'closeMenu':
+      ui.playerMenu = null;
+      ui.focusIndex = ui.tableFocus ?? 0;
+      break;
+    case 'seating':
+      ui.playerMenu = null;
+      ui.dealerPick = {order: [], mode: 'seat'};
+      ui.focusIndex = -1;
+      break;
     case 'resetDealer':
       ui.dealerPick.order = [];
       break;
     case 'skipDealer':
+      if (ui.dealerPick?.mode === 'seat') {
+        ui.dealerPick = false;
+        ui.focusIndex = ui.tableFocus ?? 0;
+        break;
+      }
       ui.dealerPick = false;
       ui.message = 'Dealer not tracked.';
       focusNext();
       break;
     case 'setDealer': {
+      ui.playerMenu = null;
+      ui.focusIndex = ui.tableFocus ?? 0;
       const st = deriveState(defOf(game), game);
       commit({t: 'dealer', p: a.p, r: st.round});
       ui.message = `${game.players[a.p]} deals ${defOf(game).roundLabel} ${st.round + 1}.`;
@@ -2525,6 +2568,29 @@ function doAction(a) {
   }
   redraw();
 }
+// Put the player columns in a new order (order[i] = old index of new column i). Scores
+// move with their players. Dealers of hands already played are pinned so the change
+// only affects the deal from now on.
+function reorderPlayers(order) {
+  const def = defOf(game);
+  if (order.every((o, i) => o === i)) return;
+  const old = deriveState(def, game);
+  const inv = [];
+  order.forEach((o, i) => (inv[o] = i));
+  game = {
+    ...game,
+    players: order.map((o) => game.players[o]),
+    events: game.events.map((e) => (e.p === undefined ? e : {...e, p: inv[e.p]})),
+    updatedAt: Date.now(),
+  };
+  if (old.dealerOf && old.dealer !== null)
+    for (let r = 0; r < old.round; r++) {
+      const want = inv[old.dealerOf(r)];
+      if (deriveState(def, game).dealerOf(r) !== want) game = apply(def, game, {t: 'dealer', p: want, r});
+    }
+  settings.players = game.players.slice();
+}
+
 // Name suggestions for the setup keyboard: everyone who played in the last month
 // (history plus the current and previous game), most recent first, so the last few
 // days' players lead. De-duplicated ignoring case and spaces, keeping the most recent
@@ -2573,6 +2639,7 @@ function closePicker(advance) {
 function doUndo() {
   if (ui.keyboard) return doAction({type: 'kbDone'});
   if (ui.dealerPick) return doAction({type: 'skipDealer'});
+  if (ui.playerMenu) return doAction({type: 'closeMenu'});
   if (ui.confirmEnd) return doAction({type: 'keepPlaying'});
   if (ui.screen === 'setup') return doAction({type: 'home'});
   if (ui.picker) {
@@ -2792,7 +2859,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' || ev.key === 'm' || ev.key === 'M') {
     ev.preventDefault();
     bumpIdle();
-    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : ui.dealerPick ? {type: 'skipDealer'} : {type: 'home'});
+    return doAction(ui.picker ? {type: 'cancel'} : ui.confirmEnd ? {type: 'keepPlaying'} : ui.dealerPick ? {type: 'skipDealer'} : ui.playerMenu ? {type: 'closeMenu'} : {type: 'home'});
   }
   if (ui.picker && ev.key === 'Backspace' && ui.entry) {
     doAction({type: 'key', k: 'back'});

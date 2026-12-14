@@ -48,7 +48,8 @@ node --test test/engine.test.js
   running totals smaller beside them; the entry dialog sits over the first player column.
 - Rummy tracks the dealer (display only): a new game asks for the deal order (tap players in
   order, the last fills in; columns are then arranged in that order; "Don't track" skips it); a reversed D marks the dealer in each hand and in the header, rotating one seat per hand.
-  Tap a player's name at the top to change who deals the current hand (earlier hands keep theirs).
+  Tap a player's name at the top to make them deal the current hand (earlier hands keep theirs)
+  or to change the seating order mid-game: columns and scores move, played hands keep their dealers.
 - Rummy hands are entered back to back: Next (or OK) saves and moves to the next player, Back
   returns to the previous one, and the last player gets Done instead of Next. Next with nothing
   typed leaves that box as it is. Tapping outside the dialog stops early and keeps what was
