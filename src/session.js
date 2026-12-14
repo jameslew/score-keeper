@@ -59,6 +59,24 @@ export function syncHistory(history, game) {
   return history.some((h) => h.key === key) ? history.filter((h) => h.key !== key) : history;
 }
 
+// Delete one game from the history. Sync sends the missing row as a tombstone, so it
+// disappears on every device. If it is this device's current (finished) game or the
+// previous game kept for Undo, that copy goes too; otherwise the history would put the
+// row straight back. Returns {history, game, prevGame}.
+export function deleteGame({history, game, prevGame}, key) {
+  return forgetGames({history: history.filter((h) => h.key !== key), game, prevGame}, [{key, rev: Infinity}]);
+}
+// Deletes that arrived by sync ([{key, rev}], rev = when it was deleted): drop the local
+// copies of those games the same way, unless the local copy changed after the delete
+// (for example it was reopened and finished again). An unfinished game is never dropped.
+export function forgetGames({history, game, prevGame}, deletes) {
+  const when = new Map(deletes.map((d) => [d.key, d.rev]));
+  const gone = (g) => g && when.has(historyKey(g)) && when.get(historyKey(g)) >= (g.updatedAt || g.startedAt || 0);
+  if (gone(game) && deriveState(defOf(game), game).complete) game = null;
+  if (gone(prevGame)) prevGame = null;
+  return {history, game, prevGame};
+}
+
 // Name suggestions while typing a player name: everyone who played in the last month
 // (history plus the current and previous game), most recent first. De-duplicated
 // ignoring case and spaces (most recent spelling wins), minus names already in the

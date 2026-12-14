@@ -14,6 +14,7 @@ import re
 import os
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
@@ -35,7 +36,7 @@ MAX_CHANGES = 1000
 MAX_GAME_BYTES = 64_000  # a long game is a few KB
 
 app = FastAPI(title="Score Keeper sync", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST"], allow_headers=["Content-Type"], max_age=86400)
+app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type"], max_age=86400)
 lock = threading.Lock()
 
 
@@ -165,6 +166,20 @@ def history(since: int = 0):
         seq = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM history").fetchone()[0]
         recs = conn.execute("SELECT * FROM history WHERE seq > ? ORDER BY seq", (since,)).fetchall()
     return {"format": "score-keeper-sync", "v": 1, "cursor": seq, "changes": [as_change(r) for r in recs]}
+
+
+@app.delete("/api/history/{key}")
+def delete_game(key: str):
+    """Delete one game everywhere: store a tombstone newer than any copy of it, so every
+    device drops the row at its next sync. (The apps do the same through /sync.)"""
+    with lock, db() as conn:
+        old = conn.execute("SELECT rev FROM history WHERE key = ?", (key,)).fetchone()
+        if not old:
+            raise HTTPException(404, "No game with that key.")
+        seq = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM history").fetchone()[0] + 1
+        rev = max(int(time.time() * 1000), old["rev"] + 1)
+        conn.execute("UPDATE history SET rev = ?, row = NULL, seq = ? WHERE key = ?", (rev, seq, key))
+    return {"key": key, "rev": rev, "row": None, "seq": seq}
 
 
 @app.get("/")

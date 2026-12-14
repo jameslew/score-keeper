@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
-import {defOf, isValidGame, rowGame, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, describeEvent, exportHistory, importHistory} from '../session.js';
+import {defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, describeEvent, exportHistory, importHistory} from '../session.js';
 import {localChanges, applyRemote, normalizeServer} from '../sync.js';
 
 const STORE = 'scoreKeeper.v2'; // same shape as the e-ink save: {v:2, game, prevGame, settings, history}
@@ -158,7 +158,8 @@ function homeView() {
     .map((r) => {
       const def = GAMES[r.gameId];
       const ps = r.players.map((n, p) => (r.winners.includes(p) ? `<span><b>${esc(n)} ${num(r.totals[p])}</b></span>` : `<span>${esc(n)} ${num(r.totals[p])}</span>`)).join('');
-      const open = r.game ? ` class="has-game" data-act="viewGame" data-key="${esc(r.key)}"` : '';
+      // A row with its full game opens it read only; an older summary-only row offers delete.
+      const open = ` class="${r.game ? 'has-game' : 'summary'}" data-act="${r.game ? 'viewGame' : 'deleteAsk'}" data-key="${esc(r.key)}"`;
       return `<tr${open}><td class="date">${esc(describeDate(r.endedAt, true))}</td><td class="game">${esc(def?.name ?? r.gameId)}</td><td><div class="ps">${ps}${r.finished ? '' : '<span class="note">not finished</span>'}</div></td><td class="go">${r.game ? I.next : ''}</td></tr>`;
     })
     .join('');
@@ -236,7 +237,7 @@ function gameView() {
         <div><h1>${esc(def.name)}</h1><div class="sub">${esc(ui.view.finished ? `Played ${when}` : `Not finished · ${when}`)}</div></div><span class="grow"></span>
         ${rounds && st.target ? `<span class="chip target static">${I.flag} Target ${st.target}</span>` : ''}</header>
       <main data-screen="view" class="readonly">${over}${rounds ? roundsSheet(def, st) : yahtzeeSheet(def, st)}</main>
-      <footer class="bar"><span class="sub">From the history. Read only.</span><span class="grow"></span><button class="btn" data-act="viewBack">Back to history</button></footer>`;
+      <footer class="bar"><button class="btn danger" data-act="deleteAsk" data-key="${esc(ui.view.key)}">Delete game</button><span class="sub">From the history. Read only.</span><span class="grow"></span><button class="btn" data-act="viewBack">Back to history</button></footer>`;
   }
   return `<header class="top"><button class="btn quiet" data-act="home">${I.back} Menu</button>
       <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${target}</header>
@@ -453,6 +454,13 @@ function renderDialog() {
       <input class="field" id="syncServer" value="${esc(sync.server)}" placeholder="scores.example.org" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="done">
       <p class="status">${esc(status)}</p>
       <div class="acts"><button class="btn" data-act="syncOff" ${sync.server ? '' : 'disabled'}>Turn off</button><button class="btn" data-act="dclose">Close</button><button class="btn primary" data-act="syncSave">${sync.server ? 'Sync now' : 'Turn on'}</button></div></div>`;
+  } else if (d.kind === 'delete') {
+    const r = history.find((h) => h.key === d.key);
+    const line = r ? r.players.map((n, p) => `${esc(n)} ${num(r.totals[p])}`).join(' · ') : '';
+    html = `<div class="dlg"><h3>Delete this game?</h3>
+      <p><b>${esc(GAMES[r?.gameId]?.name ?? 'Game')}</b>, ${esc(describeDate(r?.endedAt))}<br>${line}</p>
+      <p>It's removed from the history${sync.server ? ' on every device that syncs with this one' : ''}. This can't be undone.</p>
+      <div class="acts"><button class="btn" data-act="dclose">Keep it</button><button class="btn primary danger-fill" data-act="confirmDelete">Delete game</button></div></div>`;
   } else if (d.kind === 'end') {
     const st = deriveState(defOf(game), game);
     const line = game.players.map((n, p) => `${esc(n)} ${num(st.totals[p])}`).join(' · ');
@@ -570,7 +578,7 @@ function startNewGame(id, players) {
 function act(a) {
   const st = () => deriveState(defOf(game), game);
   // Viewing a history game: nothing on the sheet can change it.
-  if (ui.screen === 'view' && !['viewBack', 'home', 'syncOpen', 'dclose'].includes(a.act)) return;
+  if (ui.screen === 'view' && !['viewBack', 'home', 'syncOpen', 'dclose', 'deleteAsk', 'confirmDelete'].includes(a.act)) return;
   switch (a.act) {
     case 'viewGame': {
       const row = history.find((h) => h.key === a.key);
@@ -587,6 +595,21 @@ function act(a) {
       ui.view = null;
       ui.screen = 'home';
       break;
+    case 'deleteAsk':
+      if (history.some((h) => h.key === a.key)) ui.dialog = {kind: 'delete', key: a.key};
+      break;
+    case 'confirmDelete': {
+      const key = ui.dialog?.key;
+      ui.dialog = null;
+      if (!key) break;
+      ({history, game, prevGame} = deleteGame({history, game, prevGame}, key));
+      if (ui.view) {
+        ui.view = null;
+        ui.screen = 'home';
+      }
+      toast(sync.server ? 'Game deleted here and on the other synced devices.' : 'Game deleted.');
+      break;
+    }
     case 'none':
       return;
     case 'awake':
@@ -882,6 +905,9 @@ async function runSync(manual = false) {
     if (history !== sent) syncAgain = true;
     history = merged.history;
     syncedRef = history;
+    // Games deleted on another device: drop this device's copies too.
+    const deletes = data.changes.filter((c) => !c.row);
+    if (deletes.length) ({game, prevGame} = forgetGames({history, game, prevGame}, deletes));
     setSync({cursor: data.cursor, known: merged.known, lastOk: Date.now(), lastError: ''});
     if (manual) toast(`History synced with ${syncHost()}.`);
     if (changed || manual) render();

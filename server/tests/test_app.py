@@ -56,6 +56,16 @@ def test_full_game_kept():
     assert "game" not in kept and kept["totals"] == [10, 5]
 
 
+def test_delete():
+    sync(0, [{"key": "rummy:50", "rev": 500, "row": row("rummy:50", 500)}])
+    r = client.delete("/api/history/rummy:50")
+    assert r.status_code == 200 and r.json()["row"] is None and r.json()["rev"] > 500
+    assert client.delete("/api/history/rummy:404").status_code == 404
+    # An older copy pushed afterwards doesn't bring it back.
+    back = sync(0, [{"key": "rummy:50", "rev": 500, "row": row("rummy:50", 500)}])
+    assert [c for c in back["changes"] if c["key"] == "rummy:50"][-1]["row"] is None
+
+
 def test_cors_for_pages_copy():
     r = client.options("/api/history/sync", headers={"Origin": "https://jameslew.github.io", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
     assert r.headers.get("access-control-allow-origin") == "https://jameslew.github.io"

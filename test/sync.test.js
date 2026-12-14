@@ -110,3 +110,34 @@ test('normalizeServer', () => {
   assert.equal(normalizeServer(''), '');
   assert.throws(() => normalizeServer('http://nas.local:8001', 'https:'), /must be https/);
 });
+
+test('a deleted game is gone everywhere, including the copy kept as the current game', async () => {
+  const {deleteGame, forgetGames, historyRow, syncHistory} = await import('../src/session.js');
+  const {RUMMY, newGame, apply} = await import('../src/engine.js');
+  let g = {...newGame(RUMMY, ['A', 'B']), startedAt: 10, updatedAt: 10};
+  for (const e of [{t: 'score', p: 0, r: 0, v: 5}, {t: 'score', p: 1, r: 0, v: 3}, {t: 'end'}]) g = apply(RUMMY, g, e);
+  g = {...g, updatedAt: 100};
+  const s = fakeServer();
+  const a = device();
+  const b = device();
+  a.history = syncHistory([], g);
+  run(a, s, 200);
+  run(b, s, 201);
+  assert.equal(b.history.length, 1);
+  // B deletes it.
+  ({history: b.history} = deleteGame({history: b.history, game: null, prevGame: null}, a.history[0].key));
+  run(b, s, 300);
+  // A syncs: row gone, and its current game (the same finished game) is dropped too,
+  // so the history doesn't put the row back.
+  const before = s.sync({since: a.cursor, changes: []}).changes.filter((c) => !c.row);
+  run(a, s, 301);
+  assert.equal(a.history.length, 0);
+  const left = forgetGames({history: a.history, game: g, prevGame: null}, before);
+  assert.equal(left.game, null);
+  assert.equal(syncHistory(a.history, left.game).length, 0);
+  // A game changed after the delete is kept.
+  const newer = {...g, updatedAt: 999};
+  assert.equal(forgetGames({history: [], game: newer, prevGame: null}, before).game, newer);
+  // Deleting the current game locally drops it as well.
+  assert.equal(deleteGame({history: syncHistory([], g), game: g, prevGame: null}, historyRow(g, true).key).game, null);
+});
