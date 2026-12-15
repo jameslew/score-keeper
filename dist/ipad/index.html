@@ -94,6 +94,14 @@ main { overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: c
 }
 .bar .grow { flex: 1; }
 body.docked main, body.docked .bar, body.docked .top { padding-right: calc(var(--panel-w) + var(--safe-r) + 24px); }
+/* Score sheets: iOS rubber-bands a scroller even with overscroll-behavior: contain, and the new entry row is the
+   last row, so reaching it meant scrolling into the bounce. Stop the bounce on the sheet, leave blank room under
+   it, and keep scrollIntoView from parking a row under the sticky header or right at the bottom edge. */
+main[data-screen="game"], main[data-screen="view"] {
+  overscroll-behavior: none;
+  scroll-padding: 84px 0 calc(var(--safe-b) + 28vh);
+}
+main[data-screen="game"]::after, main[data-screen="view"]::after { content: ''; display: block; height: 28vh; }
 
 /* ---- Buttons ---- */
 .btn {
@@ -279,6 +287,9 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
   #panel .pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
   body.docked main, body.docked .bar, body.docked .top { padding-right: calc(var(--safe-r) + 24px); }
   body.docked main { padding-bottom: 62vh; }
+  /* The bottom sheet already reserves its space; keep the row being entered above it and above the totals row that sticks just over it. */
+  body.docked main[data-screen="game"] { scroll-padding-bottom: calc(62vh + 96px); }
+  body.docked main[data-screen="game"]::after { height: 0; }
 }
 
 /* ---- Dialogs ---- */
