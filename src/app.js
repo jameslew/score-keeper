@@ -7,7 +7,7 @@ import {GAMES, maxDigits, newGame, apply, undo, deriveState, winnersOf} from './
 import {render, renderHome, renderSetup, roundsWindow, historyWindow, historyBox, setProfile, W, H} from './render.js';
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
 import {sampleYahtzee, sampleRummy, sampleFarkle} from './sample.js';
-import {defOf, historyRow, putHistory, syncHistory, rowGame, deleteGame, forgetGames, nameSuggestions, reorderPlayers} from './session.js';
+import {defOf, historyRow, putHistory, syncHistory, rowGame, deleteGame, forgetGames, nameSuggestions, reorderPlayers, completeOrder} from './session.js';
 import {localChanges, applyRemote, normalizeServer} from './sync.js';
 
 const STORE = 'einkScorer.v2';
@@ -290,6 +290,29 @@ function openPicker(pk) {
   ui.focusIndex = -1; // renderer picks the preferred target
 }
 
+// Completes a deal/turn order (see completeOrder) and starts play from it.
+function finishOrder() {
+  const order = ui.dealerPick.order;
+  const n = game.players.length;
+  order.splice(0, order.length, ...completeOrder(order, n));
+  // Columns go into deal order; the first tapped deals the hand being played.
+  // Games with a fixed turn order (Farkle) only reorder the columns.
+  game = {...reorderPlayers(game, order), updatedAt: Date.now()};
+  settings.players = game.players.slice();
+  const dealt = defOf(game).dealer;
+  if (dealt) commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
+  const seat = ui.dealerPick.mode === 'seat';
+  ui.dealerPick = false;
+  const st = deriveState(defOf(game), game);
+  ui.message = !dealt
+    ? `${seat ? 'Turn order updated' : `${game.players[0]} goes first`}. Tap a name at the top to change the order.`
+    : seat
+      ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
+      : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
+  if (seat) ui.focusIndex = 0;
+  focusNext();
+}
+
 function doAction(a) {
   const pk = ui.picker;
   switch (a.type) {
@@ -382,28 +405,12 @@ function doAction(a) {
       const k = order.indexOf(a.p);
       if (k >= 0) order.splice(k);
       else order.push(a.p);
-      const n = game.players.length;
-      if (order.length >= n - 1) {
-        for (let p = 0; p < n; p++) if (!order.includes(p)) order.push(p);
-        // Columns go into deal order; the first tapped deals the hand being played.
-        // Games with a fixed turn order (Farkle) only reorder the columns.
-        game = {...reorderPlayers(game, order), updatedAt: Date.now()};
-        settings.players = game.players.slice();
-        const dealt = defOf(game).dealer;
-        if (dealt) commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
-        const seat = ui.dealerPick.mode === 'seat';
-        ui.dealerPick = false;
-        const st = deriveState(defOf(game), game);
-        ui.message = !dealt
-          ? `${seat ? 'Turn order updated' : `${game.players[0]} goes first`}. Tap a name at the top to change the order.`
-          : seat
-            ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
-            : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
-        if (seat) ui.focusIndex = 0;
-        focusNext();
-      }
+      if (order.length >= game.players.length - 1) finishOrder();
       break;
     }
+    case 'doneDealer':
+      if (ui.dealerPick?.order.length) finishOrder();
+      break;
     case 'playerMenu':
       ui.tableFocus = ui.focusIndex;
       // No dealer to pick: tapping a name goes straight to the turn order.
@@ -1145,3 +1152,4 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 addEventListener('online', () => scheduleSync(300));
 setInterval(() => document.visibilityState === 'visible' && scheduleSync(0), 5 * 60e3);
 if (sync.server) scheduleSync(300);
+

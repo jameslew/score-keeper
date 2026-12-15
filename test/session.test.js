@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {RUMMY, YAHTZEE, newGame, apply, deriveState} from '../src/engine.js';
-import {historyRow, syncHistory, nameSuggestions, reorderPlayers, exportHistory, importHistory, isValidGame, rowGame} from '../src/session.js';
+import {historyRow, syncHistory, nameSuggestions, reorderPlayers, completeOrder, exportHistory, importHistory, isValidGame, rowGame} from '../src/session.js';
 
 const play = (def, players, events, t = 1000) => {
   let g = {...newGame(def, players), startedAt: t, updatedAt: t + 10};
@@ -65,4 +65,12 @@ test('history rows carry the full game; import keeps it only when it matches and
   const res = importHistory([], {format: 'score-keeper-history', v: 1, history: [wrong, broken]});
   assert.equal(res.history.length, 2);
   assert.ok(res.history.every((h) => h.game === undefined && h.totals.length === 2));
+});
+
+test('completeOrder: one tap rotates, untapped players keep their seats', () => {
+  assert.deepEqual(completeOrder([2], 4), [2, 3, 0, 1]);
+  assert.deepEqual(completeOrder([0], 3), [0, 1, 2]);
+  assert.deepEqual(completeOrder([3, 0], 4), [3, 0, 1, 2]);
+  assert.deepEqual(completeOrder([1, 3], 4), [1, 3, 0, 2]);
+  assert.deepEqual(completeOrder([2, 0, 1], 4), [2, 0, 1, 3]);
 });
