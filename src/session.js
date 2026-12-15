@@ -98,6 +98,19 @@ export function nameSuggestions({history = [], games = [], lineup = [], typed = 
   return [...out.values()];
 }
 
+// Finish a partly tapped deal/turn order for n players. Players not tapped keep their
+// seats: they follow on, in column order, after the last one tapped, so one tap just
+// rotates the columns to start with that player.
+export function completeOrder(tapped, n) {
+  const order = tapped.slice();
+  const from = order.length ? order[order.length - 1] + 1 : 0;
+  for (let i = 0; i < n; i++) {
+    const q = (from + i) % n;
+    if (!order.includes(q)) order.push(q);
+  }
+  return order;
+}
+
 // Put the player columns in a new order (order[i] = old index of new column i). Scores
 // move with their players. Dealers of hands already played are pinned, so a change
 // mid-game only affects the deal from now on.

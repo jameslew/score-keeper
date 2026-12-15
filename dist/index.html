@@ -1296,6 +1296,19 @@ function nameSuggestions({history = [], games = [], lineup = [], typed = '', now
   return [...out.values()];
 }
 
+// Finish a partly tapped deal/turn order for n players. Players not tapped keep their
+// seats: they follow on, in column order, after the last one tapped, so one tap just
+// rotates the columns to start with that player.
+function completeOrder(tapped, n) {
+  const order = tapped.slice();
+  const from = order.length ? order[order.length - 1] + 1 : 0;
+  for (let i = 0; i < n; i++) {
+    const q = (from + i) % n;
+    if (!order.includes(q)) order.push(q);
+  }
+  return order;
+}
+
 // Put the player columns in a new order (order[i] = old index of new column i). Scores
 // move with their players. Dealers of hands already played are pinned, so a change
 // mid-game only affects the deal from now on.
@@ -2002,11 +2015,11 @@ function drawDealerPick(g, def, game, ui, out) {
   const seat = ui.dealerPick.mode === 'seat';
   if (def.dealer) {
     text(fonts.b20, n > 2 ? (seat ? 'Tap players in seating order' : 'Tap players in deal order') : 'Who deals first?', px + 16, py + 12);
-    text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}; the last one fills in itself. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
+    text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}, or pick one and tap ${seat ? 'Done' : 'Start game'}. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
   } else {
     // Fixed turn order (Farkle): no dealer, just who plays first, second...
     text(fonts.b20, n > 2 ? 'Tap players in turn order' : 'Who goes first?', px + 16, py + 12);
-    text(fonts.r14, n > 2 ? 'First player first; the last one fills in itself. Columns follow this order.' : 'Columns follow this order.', px + 16, py + 42);
+    text(fonts.r14, n > 2 ? 'First player first, or pick one and tap Start game. Columns follow this order.' : 'Columns follow this order.', px + 16, py + 42);
   }
   const bw = Math.floor((PW - 32 - (n - 1) * 8) / n);
   game.players.forEach((name, p) => {
@@ -2015,7 +2028,10 @@ function drawDealerPick(g, def, game, ui, out) {
     button(g, out, bx, by, bw, 60, g.fit(fonts.b20, name, bw - 12), k >= 0 ? ['1st', '2nd', '3rd', '4th'][k] : '', {type: 'pickDealer', p}, {selected: k >= 0, prefer: p === 0 && !order.length});
   });
   if (order.length) button(g, out, px + 16, py + PH - 56, 160, 42, 'Start over', '', {type: 'resetDealer'});
-  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, seat ? 'Cancel' : def.dealer ? "Don't track" : 'Keep as is', '', {type: 'skipDealer'});
+  // Once someone is picked, the rest can keep their order.
+  const skipX = px + PW - 16 - (order.length ? 200 + 8 + 180 : 200);
+  button(g, out, skipX, py + PH - 56, 200, 42, seat ? 'Cancel' : def.dealer ? "Don't track" : 'Keep as is', '', {type: 'skipDealer'});
+  if (order.length) button(g, out, px + PW - 16 - 180, py + PH - 56, 180, 42, seat ? 'Done' : 'Start game', '', {type: 'doneDealer'}, {prefer: true});
   out.hits.push({...rect, action: {type: 'none'}});
   if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
@@ -2758,6 +2774,29 @@ function openPicker(pk) {
   ui.focusIndex = -1; // renderer picks the preferred target
 }
 
+// Completes a deal/turn order (see completeOrder) and starts play from it.
+function finishOrder() {
+  const order = ui.dealerPick.order;
+  const n = game.players.length;
+  order.splice(0, order.length, ...completeOrder(order, n));
+  // Columns go into deal order; the first tapped deals the hand being played.
+  // Games with a fixed turn order (Farkle) only reorder the columns.
+  game = {...reorderPlayers(game, order), updatedAt: Date.now()};
+  settings.players = game.players.slice();
+  const dealt = defOf(game).dealer;
+  if (dealt) commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
+  const seat = ui.dealerPick.mode === 'seat';
+  ui.dealerPick = false;
+  const st = deriveState(defOf(game), game);
+  ui.message = !dealt
+    ? `${seat ? 'Turn order updated' : `${game.players[0]} goes first`}. Tap a name at the top to change the order.`
+    : seat
+      ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
+      : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
+  if (seat) ui.focusIndex = 0;
+  focusNext();
+}
+
 function doAction(a) {
   const pk = ui.picker;
   switch (a.type) {
@@ -2850,28 +2889,12 @@ function doAction(a) {
       const k = order.indexOf(a.p);
       if (k >= 0) order.splice(k);
       else order.push(a.p);
-      const n = game.players.length;
-      if (order.length >= n - 1) {
-        for (let p = 0; p < n; p++) if (!order.includes(p)) order.push(p);
-        // Columns go into deal order; the first tapped deals the hand being played.
-        // Games with a fixed turn order (Farkle) only reorder the columns.
-        game = {...reorderPlayers(game, order), updatedAt: Date.now()};
-        settings.players = game.players.slice();
-        const dealt = defOf(game).dealer;
-        if (dealt) commit({t: 'dealer', p: 0, r: deriveState(defOf(game), game).round});
-        const seat = ui.dealerPick.mode === 'seat';
-        ui.dealerPick = false;
-        const st = deriveState(defOf(game), game);
-        ui.message = !dealt
-          ? `${seat ? 'Turn order updated' : `${game.players[0]} goes first`}. Tap a name at the top to change the order.`
-          : seat
-            ? `Seating updated. ${game.players[st.dealer]} deals ${defOf(game).roundLabel} ${st.round + 1}.`
-            : `${game.players[st.dealer]} deals first. Tap a name at the top to change the dealer or seating.`;
-        if (seat) ui.focusIndex = 0;
-        focusNext();
-      }
+      if (order.length >= game.players.length - 1) finishOrder();
       break;
     }
+    case 'doneDealer':
+      if (ui.dealerPick?.order.length) finishOrder();
+      break;
     case 'playerMenu':
       ui.tableFocus = ui.focusIndex;
       // No dealer to pick: tapping a name goes straight to the turn order.
@@ -3613,6 +3636,7 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 addEventListener('online', () => scheduleSync(300));
 setInterval(() => document.visibilityState === 'visible' && scheduleSync(0), 5 * 60e3);
 if (sync.server) scheduleSync(300);
+
 
 }
 </script>

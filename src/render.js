@@ -483,11 +483,11 @@ function drawDealerPick(g, def, game, ui, out) {
   const seat = ui.dealerPick.mode === 'seat';
   if (def.dealer) {
     text(fonts.b20, n > 2 ? (seat ? 'Tap players in seating order' : 'Tap players in deal order') : 'Who deals first?', px + 16, py + 12);
-    text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}; the last one fills in itself. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
+    text(fonts.r14, n > 2 ? `${seat ? "Start with this hand's dealer" : 'First dealer first'}, or pick one and tap ${seat ? 'Done' : 'Start game'}. Columns follow this order.` : 'The deal then alternates each hand.', px + 16, py + 42);
   } else {
     // Fixed turn order (Farkle): no dealer, just who plays first, second...
     text(fonts.b20, n > 2 ? 'Tap players in turn order' : 'Who goes first?', px + 16, py + 12);
-    text(fonts.r14, n > 2 ? 'First player first; the last one fills in itself. Columns follow this order.' : 'Columns follow this order.', px + 16, py + 42);
+    text(fonts.r14, n > 2 ? 'First player first, or pick one and tap Start game. Columns follow this order.' : 'Columns follow this order.', px + 16, py + 42);
   }
   const bw = Math.floor((PW - 32 - (n - 1) * 8) / n);
   game.players.forEach((name, p) => {
@@ -496,7 +496,10 @@ function drawDealerPick(g, def, game, ui, out) {
     button(g, out, bx, by, bw, 60, g.fit(fonts.b20, name, bw - 12), k >= 0 ? ['1st', '2nd', '3rd', '4th'][k] : '', {type: 'pickDealer', p}, {selected: k >= 0, prefer: p === 0 && !order.length});
   });
   if (order.length) button(g, out, px + 16, py + PH - 56, 160, 42, 'Start over', '', {type: 'resetDealer'});
-  button(g, out, px + PW - 16 - 200, py + PH - 56, 200, 42, seat ? 'Cancel' : def.dealer ? "Don't track" : 'Keep as is', '', {type: 'skipDealer'});
+  // Once someone is picked, the rest can keep their order.
+  const skipX = px + PW - 16 - (order.length ? 200 + 8 + 180 : 200);
+  button(g, out, skipX, py + PH - 56, 200, 42, seat ? 'Cancel' : def.dealer ? "Don't track" : 'Keep as is', '', {type: 'skipDealer'});
+  if (order.length) button(g, out, px + PW - 16 - 180, py + PH - 56, 180, 42, seat ? 'Done' : 'Start game', '', {type: 'doneDealer'}, {prefer: true});
   out.hits.push({...rect, action: {type: 'none'}});
   if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
