@@ -1,0 +1,90 @@
+{
+  "name": "Birthday: Case File",
+  "description": "Manila folders, red string and a magnifying glass.",
+  "birthday": {
+    "confetti": "paper"
+  },
+  "light": {
+    "bg": "#f6f3ea",
+    "paper": "#fffdf6",
+    "ink": "#1b2233",
+    "muted": "#606778",
+    "faint": "#a3a7b2",
+    "line": "#e8e2d0",
+    "rule": "#cfc5a8",
+    "accent": "#b3261e",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#f8e3df",
+    "open": "#fdf3d0",
+    "win": "#f1e2b4",
+    "p0": "#2c3a55",
+    "p1": "#b3261e",
+    "p2": "#6b5a2a",
+    "p3": "#2f7a6b"
+  },
+  "dark": {
+    "bg": "#0f1219",
+    "paper": "#161a23",
+    "ink": "#ecedf1",
+    "muted": "#a2a7b5",
+    "faint": "#626876",
+    "line": "#232836",
+    "rule": "#363d4e",
+    "accent": "#ff7a6e",
+    "accent-ink": "#2a0705",
+    "accent-soft": "#3a1f22",
+    "open": "#2a2716",
+    "win": "#3b3217",
+    "p0": "#9fb4dc",
+    "p1": "#ff7a6e",
+    "p2": "#d9c27a",
+    "p3": "#6fd0bb"
+  },
+  "header": {
+    "light": {
+      "bg": "#232b3e",
+      "ink": "#f4f1e6",
+      "muted": "#bfc4d1",
+      "faint": "#8b92a3",
+      "line": "#2f3850",
+      "rule": "#465068",
+      "paper": "#2c3550",
+      "accent": "#e0b45c",
+      "accent-ink": "#1d1400",
+      "accent-soft": "#36405a"
+    },
+    "dark": {
+      "bg": "#090b10",
+      "ink": "#ecedf1",
+      "muted": "#a2a7b5",
+      "faint": "#626876",
+      "line": "#1b1f2a",
+      "rule": "#2c3240",
+      "paper": "#141822",
+      "accent": "#e0b45c",
+      "accent-ink": "#1d1400",
+      "accent-soft": "#1d2230"
+    },
+    "border": {
+      "width": 4,
+      "light": "#b3261e",
+      "dark": "#c9372d"
+    }
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 700,
+    "soft": 0
+  },
+  "backdrop": {
+    "file": "case.svg",
+    "size": 440,
+    "light": "#ebe5d4",
+    "dark": "#1a1f2a"
+  },
+  "ornament": {
+    "file": "magnifier.svg",
+    "width": 40,
+    "height": 40
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "name": "Birthday: Astronomy",
+  "description": "Night sky, ringed planet and stars.",
+  "birthday": {
+    "confetti": "stars"
+  },
+  "light": {
+    "bg": "#f5f6fb",
+    "paper": "#ffffff",
+    "ink": "#141a33",
+    "muted": "#5c6584",
+    "faint": "#9ca3bd",
+    "line": "#e1e4f0",
+    "rule": "#c2c8de",
+    "accent": "#3b3fb8",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#e7e8fb",
+    "open": "#fff6dd",
+    "win": "#fdeec2",
+    "p0": "#3b3fb8",
+    "p1": "#b8741a",
+    "p2": "#0f7f8a",
+    "p3": "#a13a8f"
+  },
+  "dark": {
+    "bg": "#0a0d1f",
+    "paper": "#11152b",
+    "ink": "#eceefa",
+    "muted": "#a0a7c6",
+    "faint": "#626a8c",
+    "line": "#1e2442",
+    "rule": "#313a63",
+    "accent": "#f2c14e",
+    "accent-ink": "#1a1400",
+    "accent-soft": "#262a4a",
+    "open": "#262414",
+    "win": "#3a3110",
+    "p0": "#9aa4ff",
+    "p1": "#f2c14e",
+    "p2": "#5fd4d4",
+    "p3": "#e58fd5"
+  },
+  "header": {
+    "light": {
+      "bg": "#161a3d",
+      "ink": "#ffffff",
+      "muted": "#b8bde0",
+      "faint": "#8389b3",
+      "line": "#272c5c",
+      "rule": "#40467a",
+      "paper": "#20255a",
+      "accent": "#f2c14e",
+      "accent-ink": "#1a1400",
+      "accent-soft": "#2b3170"
+    },
+    "dark": {
+      "bg": "#05071a",
+      "ink": "#eceefa",
+      "muted": "#a0a7c6",
+      "faint": "#626a8c",
+      "line": "#1e2442",
+      "rule": "#313a63",
+      "paper": "#11152b",
+      "accent": "#f2c14e",
+      "accent-ink": "#1a1400",
+      "accent-soft": "#1c2142"
+    },
+    "border": {
+      "width": 4,
+      "light": "#f2c14e",
+      "dark": "#c9a03a"
+    }
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 600,
+    "soft": 30
+  },
+  "backdrop": {
+    "file": "sky.svg",
+    "size": 440,
+    "light": "#e8eaf4",
+    "dark": "#151a35"
+  },
+  "ornament": {
+    "file": "planet.svg",
+    "width": 56,
+    "height": 40
+  }
+}

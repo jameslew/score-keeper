@@ -60,10 +60,11 @@ export function seasonalTheme(themes, date) {
 }
 
 // The theme to show for a saved choice: 'auto' (default), 'classic' or a theme id.
-// Returns a theme id, or null for Classic. An unknown id (theme removed) falls back to auto.
+// Returns a theme id, or null for Classic. An unknown id (theme removed) falls back to auto,
+// and so does a birthday pack (those only show on a birthday; see src/birthdays.js).
 export function resolveTheme(choice, themes, date) {
   if (choice === 'classic') return null;
-  if (choice && choice !== 'auto' && themes.some((t) => t.id === choice)) return choice;
+  if (choice && choice !== 'auto' && themes.some((t) => t.id === choice && !t.birthday)) return choice;
   return seasonalTheme(themes, date) ?? themes.find((t) => t.isDefault)?.id ?? null;
 }
 

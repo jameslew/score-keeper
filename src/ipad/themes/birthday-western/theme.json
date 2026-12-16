@@ -1,0 +1,90 @@
+{
+  "name": "Birthday: Western",
+  "description": "Saddle leather, turquoise and a horse on the open range.",
+  "birthday": {
+    "confetti": "paper"
+  },
+  "light": {
+    "bg": "#faf4ea",
+    "paper": "#fffdf8",
+    "ink": "#2b1d12",
+    "muted": "#76624f",
+    "faint": "#b2a08b",
+    "line": "#efe2cf",
+    "rule": "#d9c1a0",
+    "accent": "#9a4f1c",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#f8e6d4",
+    "open": "#fff3d8",
+    "win": "#f9e0bf",
+    "p0": "#9a4f1c",
+    "p1": "#13827e",
+    "p2": "#a8322a",
+    "p3": "#5b6b2a"
+  },
+  "dark": {
+    "bg": "#17110b",
+    "paper": "#211912",
+    "ink": "#f6ecdf",
+    "muted": "#c1ab92",
+    "faint": "#7f6c58",
+    "line": "#33261b",
+    "rule": "#4d3a29",
+    "accent": "#e09a5a",
+    "accent-ink": "#2a1405",
+    "accent-soft": "#3a2717",
+    "open": "#2c2414",
+    "win": "#45301a",
+    "p0": "#e09a5a",
+    "p1": "#4fc9c1",
+    "p2": "#f08a7e",
+    "p3": "#b8c46a"
+  },
+  "header": {
+    "light": {
+      "bg": "#5a3418",
+      "ink": "#fff6ea",
+      "muted": "#e3c9ab",
+      "faint": "#b9946f",
+      "line": "#6e4425",
+      "rule": "#8a5a35",
+      "paper": "#6b3f1f",
+      "accent": "#4fc9c1",
+      "accent-ink": "#06201f",
+      "accent-soft": "#74482a"
+    },
+    "dark": {
+      "bg": "#2a180c",
+      "ink": "#f6ecdf",
+      "muted": "#c1ab92",
+      "faint": "#7f6c58",
+      "line": "#3c2716",
+      "rule": "#56391f",
+      "paper": "#33200f",
+      "accent": "#4fc9c1",
+      "accent-ink": "#06201f",
+      "accent-soft": "#43291a"
+    },
+    "border": {
+      "width": 5,
+      "light": "#13827e",
+      "dark": "#2aa39c"
+    }
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 800,
+    "soft": 0
+  },
+  "backdrop": {
+    "file": "range.svg",
+    "size": 440,
+    "light": "#f1e5d2",
+    "dark": "#251a10"
+  },
+  "ornament": {
+    "file": "horseshoe.svg",
+    "width": 50,
+    "height": 34
+  }
+}
