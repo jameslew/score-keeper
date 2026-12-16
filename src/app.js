@@ -337,6 +337,12 @@ function doAction(a) {
       break;
     }
     case 'seq': {
+      // Save (dir 0) keeps a typed number and closes, so another box can be tapped out of order.
+      if (a.dir === 0) {
+        if (/\d/.test(ui.entry || '')) commit({t: 'score', p: pk.p, r: pk.r, v: Number(ui.entry)});
+        closePicker(true);
+        break;
+      }
       // Next / Done saves a typed number first; with nothing typed the box is left as it is.
       if (a.dir > 0 && /\d/.test(ui.entry || '')) return doAction({type: 'choose', v: Number(ui.entry)});
       const next = pk.p + a.dir;

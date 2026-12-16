@@ -820,9 +820,11 @@ function drawPicker(g, def, game, st, ui, out) {
       // Back-to-back entry: Next saves and moves on; the last player gets Done instead.
       const sy = spec.quick?.length ? ky + 132 : ky + 104;
       text(fonts.r14, spec.seq.next ? `Next up: ${spec.seq.next}` : `Last player in this ${def.roundLabel.toLowerCase()}`, rx, sy - 24);
-      const sw = Math.floor((rw - 8) / 2);
+      // Save keeps the number and closes, so another box can be tapped out of order.
+      const sw = Math.floor((rw - 16) / 3);
       button(g, out, rx, sy, sw, 46, '◀ Back', '', {type: 'seq', dir: -1}, {disabled: !spec.seq.back});
-      button(g, out, rx + sw + 8, sy, sw, 46, spec.seq.next ? 'Next ▶' : 'Done', '', {type: 'seq', dir: 1}, {selected: !spec.seq.next});
+      button(g, out, rx + sw + 8, sy, sw, 46, 'Save', '', {type: 'seq', dir: 0});
+      button(g, out, rx + 2 * (sw + 8), sy, sw, 46, spec.seq.next ? 'Next ▶' : 'Done', '', {type: 'seq', dir: 1}, {selected: !spec.seq.next});
     }
     if (spec.current !== undefined && !ui.picker.kind) button(g, out, rx, ay, aw, 40, 'Clear box', '', {type: 'clear'});
   }
