@@ -388,7 +388,7 @@ function renderPanel() {
     let acts;
     if (pk.seq) {
       const lastP = pk.p + 1 >= n || (st.lastTurn?.r === pk.r && st.lastTurn.p === pk.p);
-      acts = `<button class="btn" data-act="prev" ${pk.p > 0 ? '' : 'disabled'}>Back</button><button class="btn primary" data-act="ok">${lastP ? 'Done' : 'Next'}</button>`;
+      acts = `<button class="btn" data-act="prev" ${pk.p > 0 ? '' : 'disabled'}>Back</button><button class="btn" data-act="save">Save</button><button class="btn primary" data-act="ok">${lastP ? 'Done' : 'Next'}</button>`;
     } else {
       acts = `${v !== undefined ? '<button class="btn danger" data-act="clear">Clear</button>' : ''}<button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>OK</button>`;
     }
@@ -701,6 +701,14 @@ function act(a) {
     case 'choose':
       choose(Number(a.v));
       break;
+    case 'save': {
+      // Save and close: keeps a typed number (or leaves the box as it is) so the next
+      // player's box can be tapped out of order.
+      const pk = ui.panel;
+      if (pk && /\d/.test(ui.entry)) commit({t: 'score', p: pk.p, r: pk.r, v: Number(ui.entry)});
+      closePanel(true);
+      break;
+    }
     case 'prev':
       if (ui.panel.p > 0) openPanel({...ui.panel, p: ui.panel.p - 1});
       break;
