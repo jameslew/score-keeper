@@ -9,6 +9,7 @@ number, so a device asks for "everything after seq N".
 The container also serves the built web apps from dist/ (the iPad app at /ipad/), so
 the app and its API share one https address behind the NAS reverse proxy.
 """
+import csv
 import json
 import re
 import os
@@ -19,7 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -29,6 +30,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.getenv("DATABASE_PATH", str(ROOT / "data" / "score-keeper.db"))).expanduser()
 DIST = Path(os.getenv("STATIC_DIR", str(ROOT / "dist")))
 # Web pages on other addresses that may sync here (the GitHub Pages copy by default).
+# Family birthdays (see birthdays.example.csv). Kept in the data folder, never in the repo.
+BIRTHDAYS_PATH = Path(os.getenv("BIRTHDAYS_PATH", str(DB_PATH.parent / "birthdays.csv"))).expanduser()
 ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "https://jameslew.github.io").split(",") if o.strip()]
 # Any game id the apps define (yahtzee, rummy, farkle, ...): short lowercase names.
 GAME_ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
@@ -180,6 +183,44 @@ def delete_game(key: str):
         rev = max(int(time.time() * 1000), old["rev"] + 1)
         conn.execute("UPDATE history SET rev = ?, row = NULL, seq = ? WHERE key = ?", (rev, seq, key))
     return {"key": key, "rev": rev, "row": None, "seq": seq}
+
+
+DATE = re.compile(r"^\s*(\d{1,2})\s*[/-]\s*(\d{1,2})\s*$")
+
+
+def read_birthdays(path: Path) -> list[dict]:
+    """birthdays.csv: one line per person, `month/day, person, theme, message`.
+    Blank lines and lines starting with # are skipped; quotes are optional unless a
+    field has a comma in it. Lines that don't parse are skipped, not fatal."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (FileNotFoundError, IsADirectoryError, PermissionError, UnicodeDecodeError):
+        return []
+    out = []
+    lines = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    for fields in csv.reader(lines, skipinitialspace=True):
+        fields = [f.strip() for f in fields]
+        if len(fields) < 2:
+            continue
+        m = DATE.match(fields[0])
+        if not m:
+            continue
+        month, day = int(m.group(1)), int(m.group(2))
+        person = fields[1][:40]
+        if not (1 <= month <= 12 and 1 <= day <= 31) or not person:
+            continue
+        theme = (fields[2] if len(fields) > 2 else "").lower()[:30]
+        message = (fields[3] if len(fields) > 3 else "")[:80] or f"Happy birthday {person}!"
+        out.append({"month": month, "day": day, "person": person, "theme": theme, "message": message})
+    return out
+
+
+@app.get("/api/birthdays")
+def birthdays(response: Response):
+    """The family birthday list, read fresh from the data folder each time (so edits to
+    the file show up without a restart). Empty when there's no file."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"format": "score-keeper-birthdays", "v": 1, "birthdays": read_birthdays(BIRTHDAYS_PATH)}
 
 
 @app.get("/")

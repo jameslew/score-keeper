@@ -76,3 +76,28 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_birthdays():
+    import server.app as srv
+    path = Path(tempfile.mkdtemp()) / "birthdays.csv"
+    old = srv.BIRTHDAYS_PATH
+    srv.BIRTHDAYS_PATH = path
+    try:
+        assert client.get("/api/birthdays").json()["birthdays"] == []  # no file yet
+        path.write_text(
+            "﻿# month/day, person, theme, message\n\n"
+            '2/4, "Sam", "Hollywood", "Hi, Sam!"\n'
+            "10-26,Kit,astronomy\n"
+            "13/1, Bad, x, y\n"
+            "nonsense line\n",
+            encoding="utf-8",
+        )
+        r = client.get("/api/birthdays")
+        assert r.headers["cache-control"] == "no-store"
+        assert r.json()["birthdays"] == [
+            {"month": 2, "day": 4, "person": "Sam", "theme": "hollywood", "message": "Hi, Sam!"},
+            {"month": 10, "day": 26, "person": "Kit", "theme": "astronomy", "message": "Happy birthday Kit!"},
+        ]
+    finally:
+        srv.BIRTHDAYS_PATH = old

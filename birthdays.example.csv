@@ -1,0 +1,12 @@
+# Score Keeper family birthdays. Copy this to birthdays.csv in the server's data folder
+# (on the NAS: the folder mounted at /data) and edit it there. It is read fresh on every
+# request, so no restart is needed. Keep the real file out of the repo.
+#
+# month/day, person, theme, message
+#
+# theme is one of the birthday packs: astronomy, western, blocks, case-file, hollywood,
+# party (balloons and cake). Anything else gets party.
+# Quotes are optional; use them only around a message with a comma in it.
+1/15, Sam, astronomy, Happy birthday Sam!
+6/2, Robin, western, "Happy trails, Robin!"
+11/9, Kit, blocks, Happy birthday Kit!

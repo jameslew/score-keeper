@@ -119,7 +119,7 @@ product decisions as the e-ink prototype, with a touch layout, color and real fo
 
 ```sh
 node build-ipad.js                 # rebuild dist/ipad/ after editing src/
-node --test test/session.test.js test/themes.test.js
+node --test test/session.test.js test/themes.test.js test/birthdays.test.js
 ```
 
 | Path | What it is |
@@ -171,6 +171,25 @@ low-contrast backdrop, a small ornament beside the title on the menu). Add a fol
 year. `src/ipad/theme-css.js` documents the format and checks it strictly (known keys, real
 colors, plain SVG shapes only). When seasons overlap, the shorter one wins. Themes use
 colors only: no team logos or names, since this repo is public.
+
+### Birthdays
+
+On a family member's birthday the iPad app dresses up for them all day: their birthday
+theme (over any holiday and over the picker's choice), a banner with their message at the
+top of the menu, the theme's ornament beside every screen title, and confetti the first
+time the app opens that day (tap the banner for more; none with Reduce Motion on).
+
+The list of birthdays is not in this repo. It is `birthdays.csv` in the sync server's data
+folder (beside `score-keeper.db`), one line per person; see
+[`birthdays.example.csv`](birthdays.example.csv). The app reads it from
+`GET /api/birthdays` when it syncs (at most every 3 hours) and keeps a copy, so the day
+still works offline. Edit the file; nothing to restart.
+
+Birthday packs are theme folders named `birthday-<pack>` (astronomy, western, blocks,
+case-file, hollywood, and party for anyone else). They never show in the picker or in
+Automatic. To try one once, open the app with `?birthday=<name or pack>`, for example
+`https://scores.example.org/ipad/?birthday=astronomy`: nothing is saved, and reloading
+without it goes back to normal.
 
 ## Shared history on a home server (optional)
 

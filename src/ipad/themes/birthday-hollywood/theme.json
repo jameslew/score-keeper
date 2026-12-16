@@ -1,0 +1,91 @@
+{
+  "name": "Birthday: Hollywood",
+  "description": "Red carpet, spotlights and a gold star.",
+  "birthday": {
+    "confetti": "stars"
+  },
+  "light": {
+    "bg": "#fbf7f2",
+    "paper": "#ffffff",
+    "ink": "#1a1214",
+    "muted": "#6e5f62",
+    "faint": "#ab9ea1",
+    "line": "#efe5df",
+    "rule": "#dccbbf",
+    "accent": "#a3161f",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#f9e1e2",
+    "open": "#fff5d6",
+    "win": "#f8e7b0",
+    "p0": "#a3161f",
+    "p1": "#9a7314",
+    "p2": "#1d4f8a",
+    "p3": "#6b2d7a"
+  },
+  "dark": {
+    "bg": "#0d0a0b",
+    "paper": "#171213",
+    "ink": "#f6efe9",
+    "muted": "#b9a9a3",
+    "faint": "#71645f",
+    "line": "#2a2022",
+    "rule": "#3f3134",
+    "accent": "#e9c15a",
+    "accent-ink": "#1d1400",
+    "accent-soft": "#33262a",
+    "open": "#2b2414",
+    "win": "#40310f",
+    "p0": "#ff8a90",
+    "p1": "#e9c15a",
+    "p2": "#8fb4ff",
+    "p3": "#d39be6"
+  },
+  "header": {
+    "light": {
+      "bg": "#111013",
+      "ink": "#f6efe9",
+      "muted": "#c9bcb4",
+      "faint": "#8a7f7a",
+      "line": "#26232a",
+      "rule": "#3a363e",
+      "paper": "#1d1b21",
+      "accent": "#e9c15a",
+      "accent-ink": "#1d1400",
+      "accent-soft": "#2b2830"
+    },
+    "dark": {
+      "bg": "#050405",
+      "ink": "#f6efe9",
+      "muted": "#b9a9a3",
+      "faint": "#71645f",
+      "line": "#1d1819",
+      "rule": "#33292b",
+      "paper": "#120f10",
+      "accent": "#e9c15a",
+      "accent-ink": "#1d1400",
+      "accent-soft": "#221b1d"
+    },
+    "border": {
+      "width": 5,
+      "light": "#a3161f",
+      "dark": "#b5202a"
+    }
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 600,
+    "soft": 0,
+    "wonk": true
+  },
+  "backdrop": {
+    "file": "marquee.svg",
+    "size": 440,
+    "light": "#f1e8df",
+    "dark": "#1d1618"
+  },
+  "ornament": {
+    "file": "star.svg",
+    "width": 40,
+    "height": 40
+  }
+}

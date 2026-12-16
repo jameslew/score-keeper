@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="400" viewBox="0 0 420 400">
+<circle cx="80" cy="90" r="40" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(0 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(30 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(60 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(90 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(120 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(150 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(180 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(210 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(240 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(270 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(300 80 90)" fill="currentColor"/><rect x="76" y="20" width="8" height="18" rx="4" transform="rotate(330 80 90)" fill="currentColor"/><path d="M0 400V330L40 330L60 300L130 300L150 330L270 330L285 312L330 312L345 330L420 330V400Z" fill="currentColor"/><g fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="200" cy="215" rx="66" ry="28" stroke="none"/>
+<path d="M238 205L252 176L272 150L290 144L300 150L318 168L322 178L312 182L294 172L282 176L270 200L256 226Z" stroke-width="2"/>
+<path d="M283 146L286 130L293 143Z" stroke-width="3"/>
+<path d="M284 148L266 156L250 182L246 196L256 186L268 166Z" stroke-width="3"/>
+<path d="M140 205C110 200 92 214 78 232C100 222 116 222 130 226C120 236 112 250 108 262C124 246 136 234 146 226Z" stroke-width="2"/>
+<polyline points="250,226 278,246 306,240" fill="none" stroke-width="11"/>
+<polyline points="236,232 252,262 276,274" fill="none" stroke-width="11"/>
+<polyline points="160,226 136,252 104,258" fill="none" stroke-width="12"/>
+<polyline points="172,232 160,266 140,286" fill="none" stroke-width="11"/>
+</g><g fill="currentColor"><rect x="360" y="230" width="18" height="110" rx="9"/><path d="M360 290H344a9 9 0 0 1 -9 -9V258a8 8 0 0 1 16 0V276h9Z"/><path d="M378 275h12V248a8 8 0 0 1 16 0v27a9 9 0 0 1 -9 9h-19Z"/></g>
+</svg>

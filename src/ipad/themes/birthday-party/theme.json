@@ -1,0 +1,60 @@
+{
+  "name": "Birthday",
+  "description": "Balloons and cake: for any birthday without its own pack.",
+  "birthday": {
+    "confetti": "paper"
+  },
+  "light": {
+    "bg": "#fbf8fd",
+    "paper": "#ffffff",
+    "ink": "#1d1730",
+    "muted": "#675f7d",
+    "faint": "#a59ebb",
+    "line": "#ebe6f3",
+    "rule": "#d2c8e2",
+    "accent": "#c2367a",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#fbe2ee",
+    "open": "#fff6db",
+    "win": "#fde5f0",
+    "p0": "#c2367a",
+    "p1": "#2f78c4",
+    "p2": "#16866f",
+    "p3": "#c46a0f"
+  },
+  "dark": {
+    "bg": "#120f19",
+    "paper": "#1a1624",
+    "ink": "#f1edf8",
+    "muted": "#aca4c2",
+    "faint": "#6b6482",
+    "line": "#272137",
+    "rule": "#3b3350",
+    "accent": "#ff86bd",
+    "accent-ink": "#2a0516",
+    "accent-soft": "#3a1d30",
+    "open": "#29251a",
+    "win": "#3d1e30",
+    "p0": "#ff86bd",
+    "p1": "#7ab8ff",
+    "p2": "#5fd4b7",
+    "p3": "#ffb35c"
+  },
+  "titles": {
+    "font": "serif",
+    "weight": 650,
+    "soft": 100,
+    "wonk": true
+  },
+  "backdrop": {
+    "file": "balloons.svg",
+    "size": 420,
+    "light": "#f1eaf6",
+    "dark": "#1f1a2b"
+  },
+  "ornament": {
+    "file": "cake.svg",
+    "width": 40,
+    "height": 40
+  }
+}

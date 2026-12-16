@@ -18,12 +18,17 @@
 //   "titles": {"font": "sans" | "serif", "weight": 400-900, "soft": 0-100, "wonk": true},
 //   "pattern": {"file": "snow.svg", "size": 240, "light": "#..", "dark": "#.."},
 //   "ornament": {"file": "holly.svg", "width": 64, "height": 40},
-//   "backdrop": {"file": "tree.svg", "size": 460, "light": "#..", "dark": "#.."}
+//   "backdrop": {"file": "tree.svg", "size": 460, "light": "#..", "dark": "#.."},
+//   "birthday": {"confetti": "paper" | "stars" | "squares"}  // birthday packs only, see below
 // }
 // pattern: small art tiled behind the page; it scrolls with it.
 // backdrop: one large picture fixed in the lower right corner, behind everything. Keep its
 // colors close to the background (low contrast) so scores stay easy to read.
 // In pattern and backdrop SVGs, currentColor is replaced by the light / dark color.
+//
+// Birthday packs: a folder named birthday-<pack> with a "birthday" block. They are never in
+// the picker or Automatic; the app shows one only on a birthday from the server's list
+// (src/birthdays.js). Their ornament sits beside every screen title and on the banner.
 
 export const COLOR_KEYS = ['bg', 'paper', 'ink', 'muted', 'faint', 'line', 'rule', 'accent', 'accent-ink', 'accent-soft', 'open', 'win', 'danger', 'p0', 'p1', 'p2', 'p3'];
 // What the header (.top) uses; a theme can give the header its own palette.
@@ -74,6 +79,15 @@ export function compileTheme(id, theme, readArt) {
     }
   }
   if (theme.default === true) meta.isDefault = true;
+  const bday = id.startsWith('birthday-');
+  if (bday !== !!theme.birthday) fail(id, 'birthday packs are folders named birthday-<pack> with a "birthday" block');
+  if (bday) {
+    if (meta.season || meta.isDefault) fail(id, 'a birthday pack has no season and is never the default');
+    const confetti = theme.birthday.confetti ?? 'paper';
+    if (!['paper', 'stars', 'squares'].includes(confetti)) fail(id, 'birthday.confetti is paper, stars or squares');
+    meta.birthday = true;
+    meta.confetti = confetti;
+  }
   const vars = palette(id, 'colors', theme.light, theme.dark, COLOR_KEYS);
   const t = theme.titles ?? {};
   if (t.font) vars.push(`--serif: ${{sans: 'var(--sans-stack)', serif: 'var(--serif-stack)'}[t.font] ?? fail(id, 'titles.font is sans or serif')};`);
@@ -117,7 +131,9 @@ export function compileTheme(id, theme, readArt) {
     const url = svgUrl(id, readArt(text(id, 'ornament.file', o.file, 60)));
     const w = int(id, 'ornament.width', o.width, 8, 200);
     const h = int(id, 'ornament.height', o.height, 8, 120);
-    css.push(`html${sel} .top h1.brand::after { content: ''; display: inline-block; width: ${w}px; height: ${h}px; margin-left: 12px; vertical-align: -6px; background: ${url} center / contain no-repeat; }`);
+    const where = bday ? `html${sel} .top h1::after` : `html${sel} .top h1.brand::after`;
+    css.push(`html${sel} .bday .badge { background-image: ${url}; }`);
+    css.push(`${where} { content: ''; display: inline-block; width: ${w}px; height: ${h}px; margin-left: 12px; vertical-align: -6px; background: ${url} center / contain no-repeat; }`);
   }
   return {css: css.join('\n'), meta};
 }

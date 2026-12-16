@@ -1,0 +1,89 @@
+{
+  "name": "Birthday: Blocks",
+  "description": "A blocky pixel world: grass, dirt and sky.",
+  "birthday": {
+    "confetti": "squares"
+  },
+  "light": {
+    "bg": "#f1f7ee",
+    "paper": "#ffffff",
+    "ink": "#1c2a16",
+    "muted": "#5b6b52",
+    "faint": "#9cab93",
+    "line": "#dfe9d8",
+    "rule": "#bfd0b4",
+    "accent": "#3d8b27",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#e2f1da",
+    "open": "#fff7dc",
+    "win": "#e6f3c4",
+    "p0": "#3d8b27",
+    "p1": "#8a5a2b",
+    "p2": "#2f78c4",
+    "p3": "#b03a8c"
+  },
+  "dark": {
+    "bg": "#0f150c",
+    "paper": "#161e12",
+    "ink": "#eaf3e4",
+    "muted": "#a3b597",
+    "faint": "#62735a",
+    "line": "#223019",
+    "rule": "#344a28",
+    "accent": "#7ed957",
+    "accent-ink": "#0d2005",
+    "accent-soft": "#1f3317",
+    "open": "#29261a",
+    "win": "#2d3b14",
+    "p0": "#7ed957",
+    "p1": "#d9a46a",
+    "p2": "#7ab8ff",
+    "p3": "#f08ad0"
+  },
+  "header": {
+    "light": {
+      "bg": "#5b8f2e",
+      "ink": "#ffffff",
+      "muted": "#dcebc9",
+      "faint": "#a9c78a",
+      "line": "#6aa03a",
+      "rule": "#7fb34c",
+      "paper": "#4e7c27",
+      "accent": "#ffe066",
+      "accent-ink": "#2a2000",
+      "accent-soft": "#6b9e3c"
+    },
+    "dark": {
+      "bg": "#203512",
+      "ink": "#eaf3e4",
+      "muted": "#a3b597",
+      "faint": "#62735a",
+      "line": "#2b4419",
+      "rule": "#3d5c24",
+      "paper": "#1a2b0f",
+      "accent": "#ffe066",
+      "accent-ink": "#2a2000",
+      "accent-soft": "#2b4419"
+    },
+    "border": {
+      "width": 8,
+      "light": "#7a4f26",
+      "dark": "#5c3a1b"
+    }
+  },
+  "titles": {
+    "font": "sans",
+    "weight": 800
+  },
+  "backdrop": {
+    "file": "world.svg",
+    "size": 440,
+    "light": "#e0ecd9",
+    "dark": "#182414"
+  },
+  "ornament": {
+    "file": "cake.svg",
+    "width": 44,
+    "height": 40
+  }
+}
