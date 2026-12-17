@@ -210,7 +210,9 @@ up within the hour (or when reopened) and keeps a copy for offline. A file that 
 parse is reported on the Achievements screen and the last good list stays in use; entries
 the app doesn't understand are skipped and named there.
 
-Each entry is `{id, game, name, desc, when: [conditions], final?}`. `game` is `yahtzee`,
+Only games finished on or after the file's `"since"` date (`YYYY-MM-DD`, local time) count;
+leave it out to count the whole history. The built-in list starts on 2026-12-17, the day
+achievements arrived. Each entry is `{id, game, name, desc, when: [conditions], final?}`. `game` is `yahtzee`,
 `rummy`, `farkle`, or `all` for career ones (earned once). Every condition must hold; a
 condition is `{stat, min?, max?, eq?}` (no bounds = the stat is 1 or more). Game
 achievements show as they happen unless a condition needs the game over or `final` is true.

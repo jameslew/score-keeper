@@ -1,6 +1,7 @@
 {
   "format": "score-keeper-achievements",
   "v": 1,
+  "since": "2026-12-17",
   "achievements": [
     {"id": "y-yahtzee", "game": "yahtzee", "name": "Yahtzee!", "desc": "Score the 50", "when": [{"stat": "box:yahtzee", "min": 1}]},
     {"id": "y-double", "game": "yahtzee", "name": "Seeing Double", "desc": "2 Yahtzees in one game", "when": [{"stat": "yahtzees", "min": 2}]},

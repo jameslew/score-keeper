@@ -118,12 +118,20 @@ const knownStat = (name, career) => {
   return name in GAME_STATS || /^box:\w+$/.test(name) || /^yahtzeesOf:[1-6]$/.test(name);
 };
 const optNumber = (x) => x === undefined || Number.isFinite(x);
+// "since": "YYYY-MM-DD" in the file: only games finished on or after that day (local
+// time) count. 0 = every game.
+export function parseSince(v) {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(v ?? '').trim());
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : 0;
+}
 // Clean a list from a file: keep the well-formed achievements, drop the rest (with the
-// reason, for the server log or a test). Returns {list, problems}.
+// reason, for the server log or a test). Returns {list, problems, since}.
 export function cleanAchievements(data) {
   const raw = Array.isArray(data) ? data : data?.format === ACHIEVEMENTS_FORMAT ? data.achievements : null;
-  if (!Array.isArray(raw)) return {list: [], problems: ['not a Score Keeper achievements list']};
+  if (!Array.isArray(raw)) return {list: [], problems: ['not a Score Keeper achievements list'], since: 0};
+  const since = Array.isArray(data) ? 0 : parseSince(data.since);
   const list = [], problems = [], seen = new Set();
+  if (!Array.isArray(data) && data.since && !since) problems.push(`since: "${data.since}" is not a YYYY-MM-DD date, so every game counts`);
   for (const a of raw) {
     const bad = (why) => problems.push(`${a?.id ?? '?'}: ${why}`);
     if (!a || typeof a.id !== 'string' || !a.id || seen.has(a.id)) { bad('missing or repeated id'); continue; }
@@ -138,7 +146,7 @@ export function cleanAchievements(data) {
     if (!career) item.final = !!a.final || when.some((c) => FINAL_STATS.has(c.stat));
     list.push(item);
   }
-  return {list, problems};
+  return {list, problems, since};
 }
 
 // ---- Earning them -----------------------------------------------------------------
@@ -169,14 +177,15 @@ export function newAchievements(list, before, after) {
   return gameAchievements(list, after).filter((x) => !had.has(`${x.id}/${x.p}`));
 }
 
-// Everything earned, from the history (any order). Only finished games count, and game
-// achievements need the full game kept with the row. Returns
+// Everything earned, from the history (any order). Only finished games count (those
+// finished on or after `since`, ms), and game achievements need the full game kept
+// with the row. Returns
 //   players: [{key, name, awards: [{id, count, first, last}]}]   most awards first
 //   log:     [{id, key, name, at, gameKey, first}]   newest first; first = first time
 //            that player earned it
-export function achievementsFrom(list, history) {
+export function achievementsFrom(list, history, since = 0) {
   const career = list.filter((a) => a.game === 'all');
-  const rows = history.filter((h) => h.finished && h.players?.length).slice().sort((a, b) => a.endedAt - b.endedAt);
+  const rows = history.filter((h) => h.finished && h.players?.length && h.endedAt >= since).slice().sort((a, b) => a.endedAt - b.endedAt);
   const people = new Map();
   const log = [];
   const person = (name) => {

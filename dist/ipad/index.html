@@ -879,7 +879,7 @@ html[data-theme="valentines"] .top h1.brand::after { content: ''; display: inlin
 // ---- themes (generated from src/ipad/themes/) ----
 const THEMES = [{"id":"birthday-astronomy","name":"Birthday: Astronomy","description":"Night sky, ringed planet and stars.","birthday":true,"confetti":"stars","bar":{"light":"#161a3d","dark":"#05071a"}},{"id":"birthday-blocks","name":"Birthday: Blocks","description":"A blocky pixel world: grass, dirt and sky.","birthday":true,"confetti":"squares","bar":{"light":"#5b8f2e","dark":"#203512"}},{"id":"birthday-case-file","name":"Birthday: Case File","description":"Manila folders, red string and a magnifying glass.","birthday":true,"confetti":"paper","bar":{"light":"#232b3e","dark":"#090b10"}},{"id":"birthday-hollywood","name":"Birthday: Hollywood","description":"Red carpet, spotlights and a gold star.","birthday":true,"confetti":"stars","bar":{"light":"#111013","dark":"#050405"}},{"id":"birthday-party","name":"Birthday","description":"Balloons and cake: for any birthday without its own pack.","birthday":true,"confetti":"paper","bar":{"light":"#fbf8fd","dark":"#120f19"}},{"id":"birthday-western","name":"Birthday: Western","description":"Saddle leather, turquoise and a horse on the open range.","birthday":true,"confetti":"paper","bar":{"light":"#5a3418","dark":"#2a180c"}},{"id":"christmas","name":"Christmas","description":"Cranberry, evergreen and gold, with a little snow.","season":{"from":"12-01","to":"12-31"},"bar":{"light":"#1e4d2b","dark":"#0f2a18"}},{"id":"emerald-city","name":"Emerald City","description":"Navy, action green and wolf gray. Shown whenever no holiday theme is on.","isDefault":true,"bar":{"light":"#002244","dark":"#000d1a"}},{"id":"fourth-of-july","name":"Fourth of July","description":"Red, white and blue, with fireworks.","season":{"until":"07-04","days":14},"bar":{"light":"#1c2a55","dark":"#070d1c"}},{"id":"halloween","name":"Halloween","description":"Pumpkin orange and midnight purple.","season":{"until":"10-31","days":14},"bar":{"light":"#2a1f33","dark":"#0b080d"}},{"id":"thanksgiving","name":"Thanksgiving","description":"Harvest rust, olive and gold, with falling leaves.","season":{"until":"11-thu-4","days":14},"bar":{"light":"#5a2e14","dark":"#22130a"}},{"id":"valentines","name":"Valentine's Day","description":"Rose, berry and blush, with hearts.","season":{"until":"02-14","days":14},"bar":{"light":"#8e1243","dark":"#3a0d20"}}];
 // ---- built-in achievements (src/achievements.json) ----
-const BUILTIN_ACHIEVEMENTS = {"format":"score-keeper-achievements","v":1,"achievements":[{"id":"y-yahtzee","game":"yahtzee","name":"Yahtzee!","desc":"Score the 50","when":[{"stat":"box:yahtzee","min":1}]},{"id":"y-double","game":"yahtzee","name":"Seeing Double","desc":"2 Yahtzees in one game","when":[{"stat":"yahtzees","min":2}]},{"id":"y-triple","game":"yahtzee","name":"Somebody Check Those Dice","desc":"3 or more Yahtzees in one game","when":[{"stat":"yahtzees","min":3}]},{"id":"y-ones","game":"yahtzee","name":"Lamest Yahtzee Ever","desc":"A Yahtzee of 1s","when":[{"stat":"yahtzeesOf:1","min":1}]},{"id":"y-sixes","game":"yahtzee","name":"The Big One","desc":"A Yahtzee of 6s","when":[{"stat":"yahtzeesOf:6","min":1}]},{"id":"y-chance-low","game":"yahtzee","name":"Scraping the Bottom of the Barrel, Eh?","desc":"Chance of less than 10","when":[{"stat":"box:chance","max":9}]},{"id":"y-chance-30","game":"yahtzee","name":"Chance of a Lifetime","desc":"Chance of 29 or more","when":[{"stat":"box:chance","min":29}]},{"id":"y-so-close","game":"yahtzee","name":"So Close","desc":"Finish the upper section 1 to 3 short of the bonus","when":[{"stat":"filled","min":13},{"stat":"upperTotal","min":60,"max":62}]},{"id":"y-top-heavy","game":"yahtzee","name":"Top Heavy","desc":"Upper section of 80 or more","when":[{"stat":"upperTotal","min":80}]},{"id":"y-slam","game":"yahtzee","name":"Grand Slam","desc":"Full house, both straights and a Yahtzee in one game","when":[{"stat":"box:fullHouse","min":1},{"stat":"box:smStraight","min":1},{"stat":"box:lgStraight","min":1},{"stat":"box:yahtzee","min":1}]},{"id":"y-clean","game":"yahtzee","name":"Clean Sheet","desc":"All 13 boxes filled without a single 0","when":[{"stat":"filled","min":13},{"stat":"scratches","eq":0}]},{"id":"y-scratch","game":"yahtzee","name":"Demolition Derby","desc":"5 or more scratched boxes in one game","when":[{"stat":"scratches","min":5}]},{"id":"y-300","game":"yahtzee","name":"300 Club","desc":"Finish with 300 or more","final":true,"when":[{"stat":"total","min":300}]},{"id":"y-400","game":"yahtzee","name":"400 Club","desc":"Finish with 400 or more","final":true,"when":[{"stat":"total","min":400}]},{"id":"y-participation","game":"yahtzee","name":"Participation Trophy","desc":"Fill the whole sheet and finish under 150","when":[{"stat":"filled","min":13},{"stat":"total","max":149}]},{"id":"y-photo","game":"yahtzee","name":"Photo Finish","desc":"Win by 5 points or fewer","when":[{"stat":"margin","max":5}]},{"id":"r-175","game":"rummy","name":"Monster Hand","desc":"A hand of more than 175 points","when":[{"stat":"bestRow","min":176}]},{"id":"r-250","game":"rummy","name":"Legendary Hand","desc":"A hand of more than 250 points","when":[{"stat":"bestRow","min":251}]},{"id":"r-goose","game":"rummy","name":"Goose Egg","desc":"A hand of exactly 0","when":[{"stat":"zeroRun","min":1}]},{"id":"r-ouch","game":"rummy","name":"Caught Holding the Bag","desc":"A hand below zero","when":[{"stat":"worstRow","max":-1}]},{"id":"r-hot","game":"rummy","name":"On Fire","desc":"Top score 3 hands in a row","when":[{"stat":"topRun","min":3}]},{"id":"r-hole","game":"rummy","name":"In the Hole","desc":"Finish the game below zero","final":true,"when":[{"stat":"total","max":-1}]},{"id":"r-wire","game":"rummy","name":"Wire to Wire","desc":"Lead after every hand and win","when":[{"stat":"ledAll"}]},{"id":"r-comeback","game":"rummy","name":"Never Count Me Out","desc":"Win after trailing by 150 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":150}]},{"id":"r-photo","game":"rummy","name":"Photo Finish","desc":"Win by 10 points or fewer","when":[{"stat":"margin","max":10}]},{"id":"f-2000","game":"farkle","name":"Big Turn","desc":"Bank 2,000 or more in one turn","when":[{"stat":"bestRow","min":2000}]},{"id":"f-4000","game":"farkle","name":"Let It Ride","desc":"Bank 4,000 or more in one turn","when":[{"stat":"bestRow","min":4000}]},{"id":"f-cold","game":"farkle","name":"Cold Dice","desc":"Farkle 3 turns in a row","when":[{"stat":"zeroRun","min":3}]},{"id":"f-ice","game":"farkle","name":"Ice Cold","desc":"Farkle 5 turns in a row","when":[{"stat":"zeroRun","min":5}]},{"id":"f-parking","game":"farkle","name":"Still in the Parking Lot","desc":"Never get on the board","when":[{"stat":"notOnBoard"}]},{"id":"f-steal","game":"farkle","name":"Snatched It","desc":"Win after someone else started the final round","when":[{"stat":"stole"}]},{"id":"f-wire","game":"farkle","name":"Wire to Wire","desc":"Lead after every round and win","when":[{"stat":"ledAll"}]},{"id":"f-comeback","game":"farkle","name":"Never Count Me Out","desc":"Win after trailing by 3,000 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":3000}]},{"id":"f-photo","game":"farkle","name":"Photo Finish","desc":"Win by 250 points or fewer","when":[{"stat":"margin","max":250}]},{"id":"c-win1","game":"all","name":"First Win","desc":"Win a game","when":[{"stat":"wins","min":1}]},{"id":"c-win10","game":"all","name":"Double Digits","desc":"Win 10 games","when":[{"stat":"wins","min":10}]},{"id":"c-win50","game":"all","name":"Fifty Wins","desc":"Win 50 games","when":[{"stat":"wins","min":50}]},{"id":"c-games10","game":"all","name":"Regular","desc":"Finish 10 games","when":[{"stat":"games","min":10}]},{"id":"c-games100","game":"all","name":"Centurion","desc":"Finish 100 games","when":[{"stat":"games","min":100}]},{"id":"c-streak3","game":"all","name":"Hat Trick","desc":"Win 3 games in a row","when":[{"stat":"winStreak","min":3}]},{"id":"c-streak5","game":"all","name":"Unstoppable","desc":"Win 5 games in a row","when":[{"stat":"winStreak","min":5}]},{"id":"c-slump","game":"all","name":"Character Building","desc":"Lose 5 games in a row","when":[{"stat":"lossStreak","min":5}]},{"id":"c-night","game":"all","name":"Big Night","desc":"Win 3 games on the same day","when":[{"stat":"winsInADay","min":3}]},{"id":"c-marathon","game":"all","name":"Marathon","desc":"Finish 6 games on the same day","when":[{"stat":"gamesInADay","min":6}]},{"id":"c-triple","game":"all","name":"Triple Threat","desc":"Win at least one Yahtzee, Rummy and Farkle game","when":[{"stat":"gameTypesWon","min":3}]},{"id":"c-yahtzee-hunter","game":"all","name":"Yahtzee Hunter","desc":"Roll a Yahtzee in 10 different games","when":[{"stat":"earned:y-yahtzee","min":10}]}]};
+const BUILTIN_ACHIEVEMENTS = {"format":"score-keeper-achievements","v":1,"since":"2026-12-17","achievements":[{"id":"y-yahtzee","game":"yahtzee","name":"Yahtzee!","desc":"Score the 50","when":[{"stat":"box:yahtzee","min":1}]},{"id":"y-double","game":"yahtzee","name":"Seeing Double","desc":"2 Yahtzees in one game","when":[{"stat":"yahtzees","min":2}]},{"id":"y-triple","game":"yahtzee","name":"Somebody Check Those Dice","desc":"3 or more Yahtzees in one game","when":[{"stat":"yahtzees","min":3}]},{"id":"y-ones","game":"yahtzee","name":"Lamest Yahtzee Ever","desc":"A Yahtzee of 1s","when":[{"stat":"yahtzeesOf:1","min":1}]},{"id":"y-sixes","game":"yahtzee","name":"The Big One","desc":"A Yahtzee of 6s","when":[{"stat":"yahtzeesOf:6","min":1}]},{"id":"y-chance-low","game":"yahtzee","name":"Scraping the Bottom of the Barrel, Eh?","desc":"Chance of less than 10","when":[{"stat":"box:chance","max":9}]},{"id":"y-chance-30","game":"yahtzee","name":"Chance of a Lifetime","desc":"Chance of 29 or more","when":[{"stat":"box:chance","min":29}]},{"id":"y-so-close","game":"yahtzee","name":"So Close","desc":"Finish the upper section 1 to 3 short of the bonus","when":[{"stat":"filled","min":13},{"stat":"upperTotal","min":60,"max":62}]},{"id":"y-top-heavy","game":"yahtzee","name":"Top Heavy","desc":"Upper section of 80 or more","when":[{"stat":"upperTotal","min":80}]},{"id":"y-slam","game":"yahtzee","name":"Grand Slam","desc":"Full house, both straights and a Yahtzee in one game","when":[{"stat":"box:fullHouse","min":1},{"stat":"box:smStraight","min":1},{"stat":"box:lgStraight","min":1},{"stat":"box:yahtzee","min":1}]},{"id":"y-clean","game":"yahtzee","name":"Clean Sheet","desc":"All 13 boxes filled without a single 0","when":[{"stat":"filled","min":13},{"stat":"scratches","eq":0}]},{"id":"y-scratch","game":"yahtzee","name":"Demolition Derby","desc":"5 or more scratched boxes in one game","when":[{"stat":"scratches","min":5}]},{"id":"y-300","game":"yahtzee","name":"300 Club","desc":"Finish with 300 or more","final":true,"when":[{"stat":"total","min":300}]},{"id":"y-400","game":"yahtzee","name":"400 Club","desc":"Finish with 400 or more","final":true,"when":[{"stat":"total","min":400}]},{"id":"y-participation","game":"yahtzee","name":"Participation Trophy","desc":"Fill the whole sheet and finish under 150","when":[{"stat":"filled","min":13},{"stat":"total","max":149}]},{"id":"y-photo","game":"yahtzee","name":"Photo Finish","desc":"Win by 5 points or fewer","when":[{"stat":"margin","max":5}]},{"id":"r-175","game":"rummy","name":"Monster Hand","desc":"A hand of more than 175 points","when":[{"stat":"bestRow","min":176}]},{"id":"r-250","game":"rummy","name":"Legendary Hand","desc":"A hand of more than 250 points","when":[{"stat":"bestRow","min":251}]},{"id":"r-goose","game":"rummy","name":"Goose Egg","desc":"A hand of exactly 0","when":[{"stat":"zeroRun","min":1}]},{"id":"r-ouch","game":"rummy","name":"Caught Holding the Bag","desc":"A hand below zero","when":[{"stat":"worstRow","max":-1}]},{"id":"r-hot","game":"rummy","name":"On Fire","desc":"Top score 3 hands in a row","when":[{"stat":"topRun","min":3}]},{"id":"r-hole","game":"rummy","name":"In the Hole","desc":"Finish the game below zero","final":true,"when":[{"stat":"total","max":-1}]},{"id":"r-wire","game":"rummy","name":"Wire to Wire","desc":"Lead after every hand and win","when":[{"stat":"ledAll"}]},{"id":"r-comeback","game":"rummy","name":"Never Count Me Out","desc":"Win after trailing by 150 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":150}]},{"id":"r-photo","game":"rummy","name":"Photo Finish","desc":"Win by 10 points or fewer","when":[{"stat":"margin","max":10}]},{"id":"f-2000","game":"farkle","name":"Big Turn","desc":"Bank 2,000 or more in one turn","when":[{"stat":"bestRow","min":2000}]},{"id":"f-4000","game":"farkle","name":"Let It Ride","desc":"Bank 4,000 or more in one turn","when":[{"stat":"bestRow","min":4000}]},{"id":"f-cold","game":"farkle","name":"Cold Dice","desc":"Farkle 3 turns in a row","when":[{"stat":"zeroRun","min":3}]},{"id":"f-ice","game":"farkle","name":"Ice Cold","desc":"Farkle 5 turns in a row","when":[{"stat":"zeroRun","min":5}]},{"id":"f-parking","game":"farkle","name":"Still in the Parking Lot","desc":"Never get on the board","when":[{"stat":"notOnBoard"}]},{"id":"f-steal","game":"farkle","name":"Snatched It","desc":"Win after someone else started the final round","when":[{"stat":"stole"}]},{"id":"f-wire","game":"farkle","name":"Wire to Wire","desc":"Lead after every round and win","when":[{"stat":"ledAll"}]},{"id":"f-comeback","game":"farkle","name":"Never Count Me Out","desc":"Win after trailing by 3,000 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":3000}]},{"id":"f-photo","game":"farkle","name":"Photo Finish","desc":"Win by 250 points or fewer","when":[{"stat":"margin","max":250}]},{"id":"c-win1","game":"all","name":"First Win","desc":"Win a game","when":[{"stat":"wins","min":1}]},{"id":"c-win10","game":"all","name":"Double Digits","desc":"Win 10 games","when":[{"stat":"wins","min":10}]},{"id":"c-win50","game":"all","name":"Fifty Wins","desc":"Win 50 games","when":[{"stat":"wins","min":50}]},{"id":"c-games10","game":"all","name":"Regular","desc":"Finish 10 games","when":[{"stat":"games","min":10}]},{"id":"c-games100","game":"all","name":"Centurion","desc":"Finish 100 games","when":[{"stat":"games","min":100}]},{"id":"c-streak3","game":"all","name":"Hat Trick","desc":"Win 3 games in a row","when":[{"stat":"winStreak","min":3}]},{"id":"c-streak5","game":"all","name":"Unstoppable","desc":"Win 5 games in a row","when":[{"stat":"winStreak","min":5}]},{"id":"c-slump","game":"all","name":"Character Building","desc":"Lose 5 games in a row","when":[{"stat":"lossStreak","min":5}]},{"id":"c-night","game":"all","name":"Big Night","desc":"Win 3 games on the same day","when":[{"stat":"winsInADay","min":3}]},{"id":"c-marathon","game":"all","name":"Marathon","desc":"Finish 6 games on the same day","when":[{"stat":"gamesInADay","min":6}]},{"id":"c-triple","game":"all","name":"Triple Threat","desc":"Win at least one Yahtzee, Rummy and Farkle game","when":[{"stat":"gameTypesWon","min":3}]},{"id":"c-yahtzee-hunter","game":"all","name":"Yahtzee Hunter","desc":"Roll a Yahtzee in 10 different games","when":[{"stat":"earned:y-yahtzee","min":10}]}]};
 // ---- src/engine.js ----
 // Scoring engine: pure functions, no DOM, no storage, no clock.
 // Design principle: like a paper sheet, the engine does not enforce game rules. Any
@@ -1574,12 +1574,20 @@ const knownStat = (name, career) => {
   return name in GAME_STATS || /^box:\w+$/.test(name) || /^yahtzeesOf:[1-6]$/.test(name);
 };
 const optNumber = (x) => x === undefined || Number.isFinite(x);
+// "since": "YYYY-MM-DD" in the file: only games finished on or after that day (local
+// time) count. 0 = every game.
+function parseSince(v) {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(v ?? '').trim());
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : 0;
+}
 // Clean a list from a file: keep the well-formed achievements, drop the rest (with the
-// reason, for the server log or a test). Returns {list, problems}.
+// reason, for the server log or a test). Returns {list, problems, since}.
 function cleanAchievements(data) {
   const raw = Array.isArray(data) ? data : data?.format === ACHIEVEMENTS_FORMAT ? data.achievements : null;
-  if (!Array.isArray(raw)) return {list: [], problems: ['not a Score Keeper achievements list']};
+  if (!Array.isArray(raw)) return {list: [], problems: ['not a Score Keeper achievements list'], since: 0};
+  const since = Array.isArray(data) ? 0 : parseSince(data.since);
   const list = [], problems = [], seen = new Set();
+  if (!Array.isArray(data) && data.since && !since) problems.push(`since: "${data.since}" is not a YYYY-MM-DD date, so every game counts`);
   for (const a of raw) {
     const bad = (why) => problems.push(`${a?.id ?? '?'}: ${why}`);
     if (!a || typeof a.id !== 'string' || !a.id || seen.has(a.id)) { bad('missing or repeated id'); continue; }
@@ -1594,7 +1602,7 @@ function cleanAchievements(data) {
     if (!career) item.final = !!a.final || when.some((c) => FINAL_STATS.has(c.stat));
     list.push(item);
   }
-  return {list, problems};
+  return {list, problems, since};
 }
 
 // ---- Earning them -----------------------------------------------------------------
@@ -1625,14 +1633,15 @@ function newAchievements(list, before, after) {
   return gameAchievements(list, after).filter((x) => !had.has(`${x.id}/${x.p}`));
 }
 
-// Everything earned, from the history (any order). Only finished games count, and game
-// achievements need the full game kept with the row. Returns
+// Everything earned, from the history (any order). Only finished games count (those
+// finished on or after `since`, ms), and game achievements need the full game kept
+// with the row. Returns
 //   players: [{key, name, awards: [{id, count, first, last}]}]   most awards first
 //   log:     [{id, key, name, at, gameKey, first}]   newest first; first = first time
 //            that player earned it
-function achievementsFrom(list, history) {
+function achievementsFrom(list, history, since = 0) {
   const career = list.filter((a) => a.game === 'all');
-  const rows = history.filter((h) => h.finished && h.players?.length).slice().sort((a, b) => a.endedAt - b.endedAt);
+  const rows = history.filter((h) => h.finished && h.players?.length && h.endedAt >= since).slice().sort((a, b) => a.endedAt - b.endedAt);
   const people = new Map();
   const log = [];
   const person = (name) => {
@@ -3161,21 +3170,21 @@ function confetti(shape) {
 // built-in one, or the house list from the sync server (its data folder's
 // achievements.json), kept here for offline. Earned ones pop up as they happen.
 const ACH_STORE = 'scoreKeeper.achievements';
-const builtinAch = cleanAchievements(BUILTIN_ACHIEVEMENTS).list;
-let ach = {list: builtinAch, source: 'built-in', error: '', fetchedAt: 0};
+const builtinAch = cleanAchievements(BUILTIN_ACHIEVEMENTS);
+let ach = {list: builtinAch.list, since: builtinAch.since, source: 'built-in', error: '', fetchedAt: 0};
 try {
   const s = JSON.parse(localStorage.getItem(ACH_STORE));
   const list = cleanAchievements(s?.list ?? null).list;
-  if (list.length) ach = {list, source: 'server', error: '', fetchedAt: s.fetchedAt || 0};
+  if (list.length) ach = {list, since: s.since || 0, source: 'server', error: '', fetchedAt: s.fetchedAt || 0};
 } catch {}
 function saveAchievements() {
   try {
-    if (ach.source === 'server') localStorage.setItem(ACH_STORE, JSON.stringify({list: ach.list, fetchedAt: ach.fetchedAt}));
+    if (ach.source === 'server') localStorage.setItem(ACH_STORE, JSON.stringify({list: ach.list, since: ach.since, fetchedAt: ach.fetchedAt}));
     else localStorage.removeItem(ACH_STORE);
   } catch {}
 }
 function useBuiltinAchievements(error = '') {
-  ach = {list: builtinAch, source: 'built-in', error, fetchedAt: Date.now()};
+  ach = {list: builtinAch.list, since: builtinAch.since, source: 'built-in', error, fetchedAt: Date.now()};
   saveAchievements();
 }
 async function loadAchievements(force = false) {
@@ -3188,9 +3197,9 @@ async function loadAchievements(force = false) {
     if (data.error) ach = {...ach, error: `The server's list has a problem (${data.error}), so the last good list is in use.`, fetchedAt: Date.now()};
     else if (!Array.isArray(data.achievements)) useBuiltinAchievements();
     else {
-      const {list, problems} = cleanAchievements(data.achievements);
+      const {list, problems, since} = cleanAchievements({format: data.format, since: data.since, achievements: data.achievements});
       const note = problems.length ? `${problems.length} ${problems.length === 1 ? 'entry was' : 'entries were'} skipped: ${problems.slice(0, 3).join('; ')}${problems.length > 3 ? '; …' : ''}` : '';
-      if (list.length) ach = {list, source: 'server', error: note, fetchedAt: Date.now()};
+      if (list.length) ach = {list, since, source: 'server', error: note, fetchedAt: Date.now()};
       else useBuiltinAchievements(note || "The server's list is empty.");
     }
     saveAchievements();
@@ -3202,7 +3211,8 @@ const gameLabel = (a) => (a.game === 'all' ? 'All games' : GAMES[a.game]?.name ?
 // The history's achievements, worked out again only when the history or the list changes.
 let achMemo = {history: null, list: null, value: null};
 function earnedAll() {
-  if (achMemo.history !== history || achMemo.list !== ach.list) achMemo = {history, list: ach.list, value: achievementsFrom(ach.list, history)};
+  if (achMemo.history !== history || achMemo.list !== ach.list || achMemo.since !== ach.since)
+    achMemo = {history, list: ach.list, since: ach.since, value: achievementsFrom(ach.list, history, ach.since)};
   return achMemo.value;
 }
 // Pop-up for achievements just earned in the game being played.
@@ -3223,6 +3233,7 @@ function announce(list, g) {
 }
 // Chips on a finished game's banner: what each player earned in it.
 function earnedChips(g) {
+  if ((g.updatedAt || g.startedAt || 0) < ach.since) return ''; // before achievements started counting
   const got = gameAchievements(ach.list, g);
   if (!got.length) return '';
   return `<div class="earned">${got.map(({id, p}) => `<span class="ach" style="--pc:${pc(p)}">${I.trophy}<b>${esc(achById(id).name)}</b> ${esc(g.players[p])}</span>`).join('')}</div>`;
@@ -3272,7 +3283,7 @@ function awardsView() {
     <main data-screen="awards"><div class="home">
       ${strip}
       ${groups}
-      <p class="achsource">${esc(source)} They're worked out from the finished games in the history, so changes count for past games too.${ach.error ? `<br><b>${esc(ach.error)}</b>` : ''}</p>
+      <p class="achsource">${esc(source)} They're worked out from the finished games in the history${ach.since ? ` since ${new Date(ach.since).toLocaleDateString(undefined, {month: 'long', day: 'numeric', year: 'numeric'})} (the list's "since" date)` : ''}, so changes count for past games too.${ach.error ? `<br><b>${esc(ach.error)}</b>` : ''}</p>
     </div></main>`;
 }
 

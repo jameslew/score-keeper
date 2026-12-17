@@ -1264,21 +1264,21 @@ function confetti(shape) {
 // built-in one, or the house list from the sync server (its data folder's
 // achievements.json), kept here for offline. Earned ones pop up as they happen.
 const ACH_STORE = 'scoreKeeper.achievements';
-const builtinAch = cleanAchievements(BUILTIN_ACHIEVEMENTS).list;
-let ach = {list: builtinAch, source: 'built-in', error: '', fetchedAt: 0};
+const builtinAch = cleanAchievements(BUILTIN_ACHIEVEMENTS);
+let ach = {list: builtinAch.list, since: builtinAch.since, source: 'built-in', error: '', fetchedAt: 0};
 try {
   const s = JSON.parse(localStorage.getItem(ACH_STORE));
   const list = cleanAchievements(s?.list ?? null).list;
-  if (list.length) ach = {list, source: 'server', error: '', fetchedAt: s.fetchedAt || 0};
+  if (list.length) ach = {list, since: s.since || 0, source: 'server', error: '', fetchedAt: s.fetchedAt || 0};
 } catch {}
 function saveAchievements() {
   try {
-    if (ach.source === 'server') localStorage.setItem(ACH_STORE, JSON.stringify({list: ach.list, fetchedAt: ach.fetchedAt}));
+    if (ach.source === 'server') localStorage.setItem(ACH_STORE, JSON.stringify({list: ach.list, since: ach.since, fetchedAt: ach.fetchedAt}));
     else localStorage.removeItem(ACH_STORE);
   } catch {}
 }
 function useBuiltinAchievements(error = '') {
-  ach = {list: builtinAch, source: 'built-in', error, fetchedAt: Date.now()};
+  ach = {list: builtinAch.list, since: builtinAch.since, source: 'built-in', error, fetchedAt: Date.now()};
   saveAchievements();
 }
 async function loadAchievements(force = false) {
@@ -1291,9 +1291,9 @@ async function loadAchievements(force = false) {
     if (data.error) ach = {...ach, error: `The server's list has a problem (${data.error}), so the last good list is in use.`, fetchedAt: Date.now()};
     else if (!Array.isArray(data.achievements)) useBuiltinAchievements();
     else {
-      const {list, problems} = cleanAchievements(data.achievements);
+      const {list, problems, since} = cleanAchievements({format: data.format, since: data.since, achievements: data.achievements});
       const note = problems.length ? `${problems.length} ${problems.length === 1 ? 'entry was' : 'entries were'} skipped: ${problems.slice(0, 3).join('; ')}${problems.length > 3 ? '; …' : ''}` : '';
-      if (list.length) ach = {list, source: 'server', error: note, fetchedAt: Date.now()};
+      if (list.length) ach = {list, since, source: 'server', error: note, fetchedAt: Date.now()};
       else useBuiltinAchievements(note || "The server's list is empty.");
     }
     saveAchievements();
@@ -1305,7 +1305,8 @@ const gameLabel = (a) => (a.game === 'all' ? 'All games' : GAMES[a.game]?.name ?
 // The history's achievements, worked out again only when the history or the list changes.
 let achMemo = {history: null, list: null, value: null};
 function earnedAll() {
-  if (achMemo.history !== history || achMemo.list !== ach.list) achMemo = {history, list: ach.list, value: achievementsFrom(ach.list, history)};
+  if (achMemo.history !== history || achMemo.list !== ach.list || achMemo.since !== ach.since)
+    achMemo = {history, list: ach.list, since: ach.since, value: achievementsFrom(ach.list, history, ach.since)};
   return achMemo.value;
 }
 // Pop-up for achievements just earned in the game being played.
@@ -1326,6 +1327,7 @@ function announce(list, g) {
 }
 // Chips on a finished game's banner: what each player earned in it.
 function earnedChips(g) {
+  if ((g.updatedAt || g.startedAt || 0) < ach.since) return ''; // before achievements started counting
   const got = gameAchievements(ach.list, g);
   if (!got.length) return '';
   return `<div class="earned">${got.map(({id, p}) => `<span class="ach" style="--pc:${pc(p)}">${I.trophy}<b>${esc(achById(id).name)}</b> ${esc(g.players[p])}</span>`).join('')}</div>`;
@@ -1375,7 +1377,7 @@ function awardsView() {
     <main data-screen="awards"><div class="home">
       ${strip}
       ${groups}
-      <p class="achsource">${esc(source)} They're worked out from the finished games in the history, so changes count for past games too.${ach.error ? `<br><b>${esc(ach.error)}</b>` : ''}</p>
+      <p class="achsource">${esc(source)} They're worked out from the finished games in the history${ach.since ? ` since ${new Date(ach.since).toLocaleDateString(undefined, {month: 'long', day: 'numeric', year: 'numeric'})} (the list's "since" date)` : ''}, so changes count for past games too.${ach.error ? `<br><b>${esc(ach.error)}</b>` : ''}</p>
     </div></main>`;
 }
 

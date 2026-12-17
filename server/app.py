@@ -246,7 +246,10 @@ def achievements(response: Response):
     items = data.get("achievements") if isinstance(data, dict) else data
     if not isinstance(items, list):
         return {**out, "error": 'achievements.json needs an "achievements" list'}
-    return {**out, "achievements": items[:500]}
+    out = {**out, "achievements": items[:500]}
+    if isinstance(data, dict) and isinstance(data.get("since"), str):
+        out["since"] = data["since"][:10]
+    return out
 
 
 @app.get("/")

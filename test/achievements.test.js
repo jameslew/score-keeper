@@ -130,3 +130,14 @@ test('Yahtzee face on a bonus check counts too; unchecking takes the latest off'
   assert.ok(!earned(g2).includes('y-ones/0') && earned(g2).includes('y-sixes/0'));
   assert.throws(() => apply(YAHTZEE, g, {t: 'count', p: 0, id: 'yahtzeeBonus', d: -1, face: 2}));
 });
+
+test('since: only games finished on or after that day count', () => {
+  const {since} = cleanAchievements({format: 'score-keeper-achievements', since: '2026-12-17', achievements: []});
+  assert.equal(since, new Date(2026, 11, 17).getTime());
+  const old = historyRow(play(RUMMY, ['A', 'B'], [...hands([[200, 0]]), {t: 'end'}], since - 864e5), true);
+  const recent = historyRow(play(RUMMY, ['A', 'B'], [...hands([[0, 200]]), {t: 'end'}], since + 3600e3), true);
+  const {players} = achievementsFrom(LIST, [recent, old], since);
+  assert.equal(players.find((p) => p.name === 'A').awards.some((a) => a.id === 'r-175'), false);
+  assert.equal(players.find((p) => p.name === 'B').awards.some((a) => a.id === 'r-175'), true);
+  assert.ok(cleanAchievements({format: 'score-keeper-achievements', since: 'soon', achievements: []}).problems.length === 1);
+});
