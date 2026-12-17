@@ -372,6 +372,43 @@ main.readonly button { pointer-events: none; }
 .bday:active { transform: scale(.995); }
 canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 50; pointer-events: none; }
 
+/* ---- Achievements ---- */
+#award { position: fixed; z-index: 41; left: 50%; top: calc(var(--safe-t) + 14px); transform: translate(-50%, -20px);
+  background: var(--paper); color: var(--ink); border: 2px solid var(--accent); border-radius: 16px; box-shadow: var(--shadow);
+  padding: 12px 18px; display: grid; gap: 10px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: min(560px, 90vw); }
+#award.show { opacity: 1; transform: translate(-50%, 0); }
+#award div { display: flex; align-items: center; gap: 12px; }
+#award .i { width: 30px; height: 30px; color: var(--accent); }
+#award b { display: block; font-family: var(--serif); font-size: 21px; font-weight: 650; line-height: 1.15; }
+#award small { color: var(--muted); font-size: 15px; }
+#award .more { color: var(--muted); font-size: 14px; padding-left: 42px; }
+@media (prefers-reduced-motion: reduce) { #award { transition: none; } }
+.over .earned { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.ach { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px; border-radius: 999px;
+  background: var(--paper); border: 1px solid var(--line); font-size: 15px; }
+.ach .i { width: 17px; height: 17px; color: var(--pc, var(--accent)); }
+.achlog, .achlist { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.achlog li, .achlist li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.achlog li:last-child, .achlist li:last-child { border-bottom: 0; }
+.achlog li { cursor: pointer; }
+.achlog li:active { background: var(--accent-soft); }
+.achlog .i, .achlist .i { width: 24px; height: 24px; color: var(--accent); }
+.achlist li:not(.got) .i { color: var(--faint); }
+.achlist li:not(.got) .what b { color: var(--muted); }
+.achlog .what b, .achlist .what b { display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.achlog small, .achlist small { display: block; color: var(--muted); font-size: 14px; }
+.achlog .who { text-align: right; font-weight: 600; }
+.achlist .who { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 420px; }
+.achlist .who small { white-space: nowrap; }
+.achlist .holder { display: inline-block; line-height: 1.5; padding: 2px 10px; border-radius: 999px; background: var(--win); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.achlist .holder i { font-style: normal; color: var(--muted); font-weight: 500; }
+.achplayers { display: flex; flex-wrap: wrap; gap: 12px; }
+.achplayers div { padding: 12px 18px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); display: grid; }
+.achplayers b { font-family: var(--serif); font-size: 21px; font-weight: 600; }
+.achplayers span { color: var(--muted); font-size: 14px; }
+.achsource { color: var(--muted); font-size: 14px; margin: 0; }
+.picks.faces { grid-template-columns: repeat(3, 1fr); }
+
 /* theme: birthday-astronomy */
 [data-theme="birthday-astronomy"] {
   --bg: light-dark(#f5f6fb, #0a0d1f);
@@ -836,10 +873,13 @@ html[data-theme="valentines"] .top h1.brand::after { content: ''; display: inlin
 <div id="panel" hidden></div>
 <div id="dialog" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="award" role="status" aria-live="polite"></div>
 <script>
 {
 // ---- themes (generated from src/ipad/themes/) ----
 const THEMES = [{"id":"birthday-astronomy","name":"Birthday: Astronomy","description":"Night sky, ringed planet and stars.","birthday":true,"confetti":"stars","bar":{"light":"#161a3d","dark":"#05071a"}},{"id":"birthday-blocks","name":"Birthday: Blocks","description":"A blocky pixel world: grass, dirt and sky.","birthday":true,"confetti":"squares","bar":{"light":"#5b8f2e","dark":"#203512"}},{"id":"birthday-case-file","name":"Birthday: Case File","description":"Manila folders, red string and a magnifying glass.","birthday":true,"confetti":"paper","bar":{"light":"#232b3e","dark":"#090b10"}},{"id":"birthday-hollywood","name":"Birthday: Hollywood","description":"Red carpet, spotlights and a gold star.","birthday":true,"confetti":"stars","bar":{"light":"#111013","dark":"#050405"}},{"id":"birthday-party","name":"Birthday","description":"Balloons and cake: for any birthday without its own pack.","birthday":true,"confetti":"paper","bar":{"light":"#fbf8fd","dark":"#120f19"}},{"id":"birthday-western","name":"Birthday: Western","description":"Saddle leather, turquoise and a horse on the open range.","birthday":true,"confetti":"paper","bar":{"light":"#5a3418","dark":"#2a180c"}},{"id":"christmas","name":"Christmas","description":"Cranberry, evergreen and gold, with a little snow.","season":{"from":"12-01","to":"12-31"},"bar":{"light":"#1e4d2b","dark":"#0f2a18"}},{"id":"emerald-city","name":"Emerald City","description":"Navy, action green and wolf gray. Shown whenever no holiday theme is on.","isDefault":true,"bar":{"light":"#002244","dark":"#000d1a"}},{"id":"fourth-of-july","name":"Fourth of July","description":"Red, white and blue, with fireworks.","season":{"until":"07-04","days":14},"bar":{"light":"#1c2a55","dark":"#070d1c"}},{"id":"halloween","name":"Halloween","description":"Pumpkin orange and midnight purple.","season":{"until":"10-31","days":14},"bar":{"light":"#2a1f33","dark":"#0b080d"}},{"id":"thanksgiving","name":"Thanksgiving","description":"Harvest rust, olive and gold, with falling leaves.","season":{"until":"11-thu-4","days":14},"bar":{"light":"#5a2e14","dark":"#22130a"}},{"id":"valentines","name":"Valentine's Day","description":"Rose, berry and blush, with hearts.","season":{"until":"02-14","days":14},"bar":{"light":"#8e1243","dark":"#3a0d20"}}];
+// ---- built-in achievements (src/achievements.json) ----
+const BUILTIN_ACHIEVEMENTS = {"format":"score-keeper-achievements","v":1,"achievements":[{"id":"y-yahtzee","game":"yahtzee","name":"Yahtzee!","desc":"Score the 50","when":[{"stat":"box:yahtzee","min":1}]},{"id":"y-double","game":"yahtzee","name":"Seeing Double","desc":"2 Yahtzees in one game","when":[{"stat":"yahtzees","min":2}]},{"id":"y-triple","game":"yahtzee","name":"Somebody Check Those Dice","desc":"3 or more Yahtzees in one game","when":[{"stat":"yahtzees","min":3}]},{"id":"y-ones","game":"yahtzee","name":"Lamest Yahtzee Ever","desc":"A Yahtzee of 1s","when":[{"stat":"yahtzeeFace","eq":1}]},{"id":"y-sixes","game":"yahtzee","name":"The Big One","desc":"A Yahtzee of 6s","when":[{"stat":"yahtzeeFace","eq":6}]},{"id":"y-chance-low","game":"yahtzee","name":"Scraping the Bottom of the Barrel, Eh?","desc":"Chance of less than 10","when":[{"stat":"box:chance","max":9}]},{"id":"y-chance-30","game":"yahtzee","name":"Chance of a Lifetime","desc":"Chance of 30","when":[{"stat":"box:chance","min":30}]},{"id":"y-so-close","game":"yahtzee","name":"So Close","desc":"Finish the upper section 1 to 3 short of the bonus","when":[{"stat":"filled","min":13},{"stat":"upperTotal","min":60,"max":62}]},{"id":"y-top-heavy","game":"yahtzee","name":"Top Heavy","desc":"Upper section of 80 or more","when":[{"stat":"upperTotal","min":80}]},{"id":"y-slam","game":"yahtzee","name":"Grand Slam","desc":"Full house, both straights and a Yahtzee in one game","when":[{"stat":"box:fullHouse","min":1},{"stat":"box:smStraight","min":1},{"stat":"box:lgStraight","min":1},{"stat":"box:yahtzee","min":1}]},{"id":"y-clean","game":"yahtzee","name":"Clean Sheet","desc":"All 13 boxes filled without a single 0","when":[{"stat":"filled","min":13},{"stat":"scratches","eq":0}]},{"id":"y-scratch","game":"yahtzee","name":"Demolition Derby","desc":"5 or more scratched boxes in one game","when":[{"stat":"scratches","min":5}]},{"id":"y-300","game":"yahtzee","name":"300 Club","desc":"Finish with 300 or more","final":true,"when":[{"stat":"total","min":300}]},{"id":"y-400","game":"yahtzee","name":"400 Club","desc":"Finish with 400 or more","final":true,"when":[{"stat":"total","min":400}]},{"id":"y-participation","game":"yahtzee","name":"Participation Trophy","desc":"Fill the whole sheet and finish under 150","when":[{"stat":"filled","min":13},{"stat":"total","max":149}]},{"id":"y-photo","game":"yahtzee","name":"Photo Finish","desc":"Win by 5 points or fewer","when":[{"stat":"margin","max":5}]},{"id":"r-175","game":"rummy","name":"Monster Hand","desc":"A hand of more than 175 points","when":[{"stat":"bestRow","min":176}]},{"id":"r-250","game":"rummy","name":"Legendary Hand","desc":"A hand of more than 250 points","when":[{"stat":"bestRow","min":251}]},{"id":"r-goose","game":"rummy","name":"Goose Egg","desc":"A hand of exactly 0","when":[{"stat":"zeroRun","min":1}]},{"id":"r-ouch","game":"rummy","name":"Caught Holding the Bag","desc":"A hand below zero","when":[{"stat":"worstRow","max":-1}]},{"id":"r-hot","game":"rummy","name":"On Fire","desc":"Top score 3 hands in a row","when":[{"stat":"topRun","min":3}]},{"id":"r-hole","game":"rummy","name":"In the Hole","desc":"Finish the game below zero","final":true,"when":[{"stat":"total","max":-1}]},{"id":"r-wire","game":"rummy","name":"Wire to Wire","desc":"Lead after every hand and win","when":[{"stat":"ledAll"}]},{"id":"r-comeback","game":"rummy","name":"Never Count Me Out","desc":"Win after trailing by 150 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":150}]},{"id":"r-photo","game":"rummy","name":"Photo Finish","desc":"Win by 10 points or fewer","when":[{"stat":"margin","max":10}]},{"id":"f-2000","game":"farkle","name":"Big Turn","desc":"Bank 2,000 or more in one turn","when":[{"stat":"bestRow","min":2000}]},{"id":"f-4000","game":"farkle","name":"Let It Ride","desc":"Bank 4,000 or more in one turn","when":[{"stat":"bestRow","min":4000}]},{"id":"f-cold","game":"farkle","name":"Cold Dice","desc":"Farkle 3 turns in a row","when":[{"stat":"zeroRun","min":3}]},{"id":"f-ice","game":"farkle","name":"Ice Cold","desc":"Farkle 5 turns in a row","when":[{"stat":"zeroRun","min":5}]},{"id":"f-parking","game":"farkle","name":"Still in the Parking Lot","desc":"Never get on the board","when":[{"stat":"notOnBoard"}]},{"id":"f-steal","game":"farkle","name":"Snatched It","desc":"Win after someone else started the final round","when":[{"stat":"stole"}]},{"id":"f-wire","game":"farkle","name":"Wire to Wire","desc":"Lead after every round and win","when":[{"stat":"ledAll"}]},{"id":"f-comeback","game":"farkle","name":"Never Count Me Out","desc":"Win after trailing by 3,000 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":3000}]},{"id":"f-photo","game":"farkle","name":"Photo Finish","desc":"Win by 250 points or fewer","when":[{"stat":"margin","max":250}]},{"id":"c-win1","game":"all","name":"First Win","desc":"Win a game","when":[{"stat":"wins","min":1}]},{"id":"c-win10","game":"all","name":"Double Digits","desc":"Win 10 games","when":[{"stat":"wins","min":10}]},{"id":"c-win50","game":"all","name":"Fifty Wins","desc":"Win 50 games","when":[{"stat":"wins","min":50}]},{"id":"c-games10","game":"all","name":"Regular","desc":"Finish 10 games","when":[{"stat":"games","min":10}]},{"id":"c-games100","game":"all","name":"Centurion","desc":"Finish 100 games","when":[{"stat":"games","min":100}]},{"id":"c-streak3","game":"all","name":"Hat Trick","desc":"Win 3 games in a row","when":[{"stat":"winStreak","min":3}]},{"id":"c-streak5","game":"all","name":"Unstoppable","desc":"Win 5 games in a row","when":[{"stat":"winStreak","min":5}]},{"id":"c-slump","game":"all","name":"Character Building","desc":"Lose 5 games in a row","when":[{"stat":"lossStreak","min":5}]},{"id":"c-night","game":"all","name":"Big Night","desc":"Win 3 games on the same day","when":[{"stat":"winsInADay","min":3}]},{"id":"c-marathon","game":"all","name":"Marathon","desc":"Finish 6 games on the same day","when":[{"stat":"gamesInADay","min":6}]},{"id":"c-triple","game":"all","name":"Triple Threat","desc":"Win at least one Yahtzee, Rummy and Farkle game","when":[{"stat":"gameTypesWon","min":3}]},{"id":"c-yahtzee-hunter","game":"all","name":"Yahtzee Hunter","desc":"Roll a Yahtzee in 10 different games","when":[{"stat":"earned:y-yahtzee","min":10}]}]};
 // ---- src/engine.js ----
 // Scoring engine: pure functions, no DOM, no storage, no clock.
 // Design principle: like a paper sheet, the engine does not enforce game rules. Any
@@ -986,7 +1026,8 @@ function newGame(def, players) {
 }
 
 // Events:
-//   {t:'score', p, cat, v}   set (or correct) a category
+//   {t:'score', p, cat, v}   set (or correct) a category; optional face: 1-6 (the dice
+//                            a Yahtzee was made of; display and achievements only)
 //   {t:'clear', p, cat}      empty a category (correction)
 //   {t:'count', p, id, d}    change a counter by d (+1/-1)
 //   {t:'end'}                players call the game over (any game type; Undo reopens it).
@@ -1004,7 +1045,10 @@ function apply(def, game, event) {
     const cat = def.categories.find((c) => c.id === event.cat);
     if (!cat) throw new RangeError(`Unknown category ${event.cat}`);
     if (!isValidScore(event.v)) throw new RangeError(`Scores are whole numbers from 0 to ${MAX_SCORE}`);
-    if (state.scores[p][cat.id] === event.v) return game; // no-op
+    // Optional face (1-6) of the dice behind a score, e.g. a Yahtzee of 1s. Only for
+    // achievements; it never changes the math.
+    if (event.face !== undefined && !(Number.isInteger(event.face) && event.face >= 1 && event.face <= 6)) throw new RangeError('Bad face');
+    if (state.scores[p][cat.id] === event.v && state.faces[p][cat.id] === event.face) return game; // no-op
   } else if (event.t === 'clear') {
     if (state.scores[p][event.cat] === undefined) return game;
   } else if (event.t === 'count') {
@@ -1065,13 +1109,18 @@ function deriveState(def, game) {
   if (def.type === 'rounds') return deriveRounds(def, game);
   const n = game.players.length;
   const scores = Array.from({length: n}, () => ({}));
+  const faces = Array.from({length: n}, () => ({}));
   const counters = Array.from({length: n}, () => Object.fromEntries(def.counters.map((c) => [c.id, 0])));
   const lastFilled = Array(n).fill(-1);
   game.events.forEach((e, i) => {
     if (e.t === 'score') {
       scores[e.p][e.cat] = e.v;
+      faces[e.p][e.cat] = e.face;
       lastFilled[e.p] = i;
-    } else if (e.t === 'clear') delete scores[e.p][e.cat];
+    } else if (e.t === 'clear') {
+      delete scores[e.p][e.cat];
+      delete faces[e.p][e.cat];
+    }
     else if (e.t === 'count') counters[e.p][e.id] += e.d;
   });
   const derived = scores.map((s, p) => computeDerived(def, s, counters[p]));
@@ -1084,6 +1133,7 @@ function deriveState(def, game) {
   const totals = derived.map((d) => d[def.totalId]);
   return {
     scores,
+    faces, // faces[p][cat]: the face recorded with that score, if any
     counters,
     derived,
     filled,
@@ -1341,7 +1391,7 @@ function describeEvent(e, g) {
   if (def.type === 'rounds')
     return e.t === 'score' ? `${who}, ${def.roundLabel.toLowerCase()} ${e.r + 1}: ${e.v}` : `${who}, cleared ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
-  if (e.t === 'score') return `${who}, ${label(e.cat)}: ${e.v}`;
+  if (e.t === 'score') return `${who}, ${label(e.cat)}: ${e.v}${e.face ? ` (${e.face}s)` : ''}`;
   if (e.t === 'clear') return `${who}, cleared ${label(e.cat)}`;
   return `${who}, ${label(e.id)} ${e.d > 0 ? '+1' : '−1'}`;
 }
@@ -1392,6 +1442,219 @@ function importHistory(history, data) {
   }
   const merged = [...byKey.values()].sort((a, b) => b.endedAt - a.endedAt).slice(0, HISTORY_MAX);
   return {history: merged, added, updated, skipped};
+}
+
+// ---- src/achievements.js ----
+// Achievements: fun milestones read off the game history. Pure functions, no storage.
+//
+// Nothing about them is saved. Every achievement is worked out again from the games in
+// the history (and the game being played), so the list can change at any time: tune a
+// threshold, rename one, add one, and old games count too. Synced history means every
+// device shows the same thing. Players are matched by name, ignoring case and spaces.
+//
+// The list itself is data (src/achievements.json, or the home server's copy, see
+// /api/achievements): each achievement names a game and a few conditions on "stats".
+// The stats are the code part: a fixed vocabulary, below, worked out per player per game
+// (game achievements) or across all of a player's finished games (career, game "all").
+//
+//   {id, game, name, desc, when: [{stat, min?, max?, eq?}, ...], final?}
+//
+// All conditions must hold. A condition with no min/max/eq means "stat is 1 or more".
+// Game achievements show up as soon as they're earned while the game is played (and go
+// away again on Undo), unless a condition needs the game over (won, margin, ...) or the
+// achievement says "final": true. Career achievements are earned once.
+
+
+const ACHIEVEMENTS_FORMAT = 'score-keeper-achievements';
+
+// ---- Stats for one player in one game --------------------------------------------
+// Each returns a number, or undefined when it doesn't apply (the condition then fails).
+
+const soleWinner = (st) => (st.complete && st.winners.length === 1 ? st.winners[0] : -1);
+const fullRows = (st) => st.hands.flatMap((row, r) => (row.every((v) => v !== undefined) ? [r] : []));
+const longest = (list, test) => {
+  let run = 0, best = 0;
+  for (const x of list) best = Math.max(best, (run = test(x) ? run + 1 : 0));
+  return best;
+};
+// Stats that need the game over: an achievement using one waits for the end.
+const FINAL_STATS = new Set(['won', 'margin', 'lastPlace', 'ledAll', 'maxDeficit', 'stole', 'notOnBoard']);
+
+const GAME_STATS = {
+  // Any game
+  won: (c) => (c.st.complete ? +(soleWinner(c.st) === c.p && c.n >= 2) : undefined), // won outright against someone
+  margin: (c) => {
+    // how far the outright winner finished ahead of second place
+    if (soleWinner(c.st) !== c.p || c.n < 2) return undefined;
+    return c.st.totals[c.p] - Math.max(...c.st.totals.filter((_, q) => q !== c.p));
+  },
+  lastPlace: (c) => (c.st.complete && c.n >= 2 ? +c.st.totals.every((t, q) => q === c.p || t > c.st.totals[c.p]) : undefined),
+  total: (c) => c.st.totals[c.p],
+  players: (c) => c.n,
+  // Yahtzee (sheet games): 'box:<category>' is the number in that box
+  yahtzees: (c) => (c.sheet ? (c.st.scores[c.p].yahtzee > 0 ? 1 : 0) + (c.st.counters[c.p].yahtzeeBonus ?? 0) : undefined),
+  yahtzeeFace: (c) => (c.sheet && c.st.scores[c.p].yahtzee > 0 ? c.st.faces[c.p].yahtzee : undefined), // if the entry recorded one
+  upperTotal: (c) => c.st.derived?.[c.p].upperTotal,
+  scratches: (c) => (c.sheet ? c.def.categories.filter((k) => c.st.scores[c.p][k.id] === 0).length : undefined),
+  filled: (c) => (c.sheet ? c.st.filled[c.p] : undefined),
+  // Rounds games (Rummy hands, Farkle turns): one number per player per row
+  bestRow: (c) => (c.rows.length ? Math.max(...c.rows) : undefined),
+  worstRow: (c) => (c.rows.length ? Math.min(...c.rows) : undefined),
+  rows: (c) => (c.sheet ? undefined : c.rows.length),
+  zeroRun: (c) => (c.sheet ? undefined : longest(c.rows, (v) => v === 0)), // most 0s in a row (Farkle: farkles)
+  negativeRun: (c) => (c.sheet ? undefined : longest(c.rows, (v) => v < 0)),
+  topRun: (c) => {
+    // most rows in a row with the outright top score of the row
+    if (c.sheet || c.n < 2) return undefined;
+    return longest(fullRows(c.st), (r) => c.st.hands[r].every((v, q) => q === c.p || v < c.st.hands[r][c.p]));
+  },
+  ledAll: (c) => {
+    // won after leading outright after every full row (3 rows at least)
+    if (c.sheet || soleWinner(c.st) !== c.p || c.n < 2) return c.sheet ? undefined : 0;
+    const rows = fullRows(c.st);
+    return +(rows.length >= 3 && rows.every((r) => c.st.running[r].every((t, q) => q === c.p || t < c.st.running[r][c.p])));
+  },
+  maxDeficit: (c) => (c.sheet ? undefined : Math.max(0, ...fullRows(c.st).map((r) => Math.max(...c.st.running[r]) - c.st.running[r][c.p]))),
+  stole: (c) => (c.st.final && c.st.complete ? +(soleWinner(c.st) === c.p && c.st.final.p !== c.p) : undefined), // Farkle final round
+  notOnBoard: (c) => (c.st.onBoard && c.st.complete ? +!c.st.onBoard[c.p] : undefined),
+};
+const gameStat = (name, c) => (name.startsWith('box:') ? (c.sheet ? c.st.scores[c.p][name.slice(4)] : undefined) : GAME_STATS[name]?.(c));
+
+// ---- Career stats: one player's finished games, oldest first ----------------------
+// games: [{gameId, at, won, lost, multi, earned: Set(game achievement ids)}]
+const dayOf = (ms) => new Date(ms).toDateString();
+const maxPerDay = (list) => {
+  const by = new Map();
+  for (const x of list) by.set(dayOf(x.at), (by.get(dayOf(x.at)) ?? 0) + 1);
+  return Math.max(0, ...by.values());
+};
+const CAREER_STATS = {
+  games: (s) => s.length,
+  wins: (s) => s.filter((x) => x.won).length,
+  winStreak: (s) => longest(s.filter((x) => x.multi), (x) => x.won),
+  lossStreak: (s) => longest(s.filter((x) => x.multi), (x) => !x.won),
+  winsInADay: (s) => maxPerDay(s.filter((x) => x.won)),
+  gamesInADay: (s) => maxPerDay(s),
+  days: (s) => new Set(s.map((x) => dayOf(x.at))).size,
+  gameTypesWon: (s) => new Set(s.filter((x) => x.won).map((x) => x.gameId)).size,
+  // 'games:<game>' and 'wins:<game>' count one game type; 'earned:<id>' counts the
+  // games in which that game achievement was earned.
+};
+function careerStat(name, s) {
+  const [k, arg] = name.split(':');
+  if (k === 'games' && arg) return s.filter((x) => x.gameId === arg).length;
+  if (k === 'wins' && arg) return s.filter((x) => x.won && x.gameId === arg).length;
+  if (k === 'earned' && arg) return s.filter((x) => x.earned.has(arg)).length;
+  return CAREER_STATS[name]?.(s);
+}
+
+const holds = (cond, v) =>
+  v !== undefined && (cond.eq !== undefined ? v === cond.eq : (cond.min === undefined || v >= cond.min) && (cond.max === undefined || v <= cond.max) && (cond.min !== undefined || cond.max !== undefined || v >= 1));
+
+// ---- The list ----------------------------------------------------------------------
+
+const knownStat = (name, career) => {
+  if (career) return name in CAREER_STATS || /^(games|wins|earned):[\w-]+$/.test(name);
+  return name in GAME_STATS || /^box:\w+$/.test(name);
+};
+const optNumber = (x) => x === undefined || Number.isFinite(x);
+// Clean a list from a file: keep the well-formed achievements, drop the rest (with the
+// reason, for the server log or a test). Returns {list, problems}.
+function cleanAchievements(data) {
+  const raw = Array.isArray(data) ? data : data?.format === ACHIEVEMENTS_FORMAT ? data.achievements : null;
+  if (!Array.isArray(raw)) return {list: [], problems: ['not a Score Keeper achievements list']};
+  const list = [], problems = [], seen = new Set();
+  for (const a of raw) {
+    const bad = (why) => problems.push(`${a?.id ?? '?'}: ${why}`);
+    if (!a || typeof a.id !== 'string' || !a.id || seen.has(a.id)) { bad('missing or repeated id'); continue; }
+    if (a.game !== 'all' && !GAMES[a.game]) { bad(`unknown game "${a.game}"`); continue; }
+    if (typeof a.name !== 'string' || !a.name.trim()) { bad('no name'); continue; }
+    const when = Array.isArray(a.when) ? a.when : [];
+    const career = a.game === 'all';
+    const off = when.find((c) => !c || typeof c.stat !== 'string' || !knownStat(c.stat, career) || !optNumber(c.min) || !optNumber(c.max) || !optNumber(c.eq));
+    if (!when.length || off) { bad(off ? `unknown stat or bad number in ${JSON.stringify(off)}` : 'no conditions'); continue; }
+    seen.add(a.id);
+    const item = {id: a.id, game: a.game, name: a.name.trim().slice(0, 60), desc: String(a.desc ?? '').trim().slice(0, 140), when: when.map((c) => ({...c}))};
+    if (!career) item.final = !!a.final || when.some((c) => FINAL_STATS.has(c.stat));
+    list.push(item);
+  }
+  return {list, problems};
+}
+
+// ---- Earning them -----------------------------------------------------------------
+
+// Game achievements in one game: [{id, p}], in list order. A game still being played
+// only gets the ones that don't wait for the end.
+function gameAchievements(list, game) {
+  const def = GAMES[game?.gameId];
+  if (!def || !game.events?.length) return [];
+  const st = deriveState(def, game);
+  const n = game.players.length;
+  const out = [];
+  for (let p = 0; p < n; p++) {
+    const c = {g: game, def, st, p, n, sheet: def.type === 'sheet', rows: def.type === 'rounds' ? st.hands.map((row) => row[p]).filter((v) => v !== undefined) : []};
+    for (const a of list) {
+      if (a.game !== def.id || (a.final && !st.complete)) continue;
+      if (a.when.every((cond) => holds(cond, gameStat(cond.stat, c)))) out.push({id: a.id, p});
+    }
+  }
+  const order = new Map(list.map((a, i) => [a.id, i]));
+  return out.sort((x, y) => order.get(x.id) - order.get(y.id) || x.p - y.p);
+}
+
+// Awards in `after` that weren't in `before` (the same game a step earlier), for a
+// message as they happen.
+function newAchievements(list, before, after) {
+  const had = new Set((before ? gameAchievements(list, before) : []).map((x) => `${x.id}/${x.p}`));
+  return gameAchievements(list, after).filter((x) => !had.has(`${x.id}/${x.p}`));
+}
+
+// Everything earned, from the history (any order). Only finished games count, and game
+// achievements need the full game kept with the row. Returns
+//   players: [{key, name, awards: [{id, count, first, last}]}]   most awards first
+//   log:     [{id, key, name, at, gameKey, first}]   newest first; first = first time
+//            that player earned it
+function achievementsFrom(list, history) {
+  const career = list.filter((a) => a.game === 'all');
+  const rows = history.filter((h) => h.finished && h.players?.length).slice().sort((a, b) => a.endedAt - b.endedAt);
+  const people = new Map();
+  const log = [];
+  const person = (name) => {
+    const key = nameKey(name);
+    const pr = people.get(key) ?? {key, awards: new Map(), games: []};
+    pr.name = name.trim().replace(/\s+/g, ' '); // most recent spelling wins
+    people.set(key, pr);
+    return pr;
+  };
+  const award = (pr, id, at, gameKey) => {
+    const a = pr.awards.get(id);
+    if (a) Object.assign(a, {count: a.count + 1, last: at});
+    else pr.awards.set(id, {id, count: 1, first: at, last: at});
+    log.push({id, key: pr.key, name: pr.name, at, gameKey, first: !a});
+  };
+  for (const h of rows) {
+    if (!h.players.every((n) => nameKey(n))) continue;
+    const prs = h.players.map(person);
+    const earned = h.players.map(() => new Set());
+    if (h.game)
+      for (const {id, p} of gameAchievements(list, h.game)) {
+        award(prs[p], id, h.endedAt, h.key);
+        earned[p].add(id);
+      }
+    const multi = h.players.length >= 2;
+    const solo = multi && h.winners.length === 1;
+    h.players.forEach((_, p) => {
+      const pr = prs[p];
+      pr.games.push({gameId: h.gameId, at: h.endedAt, won: solo && h.winners[0] === p, multi, earned: earned[p]});
+      for (const a of career) if (!pr.awards.has(a.id) && a.when.every((cond) => holds(cond, careerStat(cond.stat, pr.games)))) award(pr, a.id, h.endedAt, h.key);
+    });
+  }
+  const players = [...people.values()]
+    .filter((pr) => !/^player \d$/.test(pr.key))
+    .map((pr) => ({key: pr.key, name: pr.name, awards: [...pr.awards.values()]}))
+    .sort((a, b) => b.awards.length - a.awards.length || a.name.localeCompare(b.name));
+  const named = new Set(players.map((p) => p.key));
+  return {players, log: log.filter((x) => named.has(x.key)).reverse()};
 }
 
 // ---- src/sync.js ----
@@ -1625,7 +1888,9 @@ function previewBirthday(query, list, themes) {
 
 
 
-// THEMES ([{id, name, description, season?, bar}]) is generated by build-ipad.js from src/ipad/themes/.
+
+// THEMES ([{id, name, description, season?, bar}]) is generated by build-ipad.js from src/ipad/themes/,
+// and BUILTIN_ACHIEVEMENTS from src/achievements.json.
 
 const STORE = 'scoreKeeper.v2'; // same shape as the e-ink save: {v:2, game, prevGame, settings, history}
 const $ = (id) => document.getElementById(id);
@@ -1652,7 +1917,7 @@ navigator.storage?.persist?.().catch(() => {});
 
 // ---- UI state ----
 const ui = {
-  screen: 'home', // 'home' | 'setup' | 'game' | 'view' (a history game, read only)
+  screen: 'home', // 'home' | 'setup' | 'game' | 'view' (a history game, read only) | 'awards'
   view: null, // the history row being viewed (has .game)
   panel: null, // entry panel: {kind:'cat', p, id} | {kind:'hand', p, r, seq} | {kind:'target'}
   entry: '', // digits typed on the keypad
@@ -1671,6 +1936,7 @@ const I = {
   del: '<svg class="i" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z"/><path d="m17 9-6 6M11 9l6 6"/></svg>',
   palette: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9l-.3-.9c-.4-1.1.4-2.2 1.6-2.2H17a4 4 0 0 0 4-4c0-5-4-9-9-9Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg>',
   flag: '<svg class="i" viewBox="0 0 24 24"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg>',
+  trophy: '<svg class="i" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/></svg>',
 };
 const pip = (cx, cy) => `<circle cx="${cx}" cy="${cy}" r="3.6" fill="currentColor"/>`;
 const ART = {
@@ -1723,7 +1989,10 @@ function commit(event) {
   try {
     const before = game;
     game = apply(defOf(game), game, event);
-    if (game !== before) game = {...game, updatedAt: Date.now()};
+    if (game !== before) {
+      game = {...game, updatedAt: Date.now()};
+      announce(newAchievements(ach.list, before, game), game);
+    }
     return game !== before;
   } catch (err) {
     toast(err.message);
@@ -1740,7 +2009,7 @@ function render() {
   if (ui.screen === 'view' && !ui.view) ui.screen = 'home';
   const main = document.querySelector('main');
   const keep = main && main.dataset.screen === ui.screen ? main.scrollTop : null;
-  $('app').innerHTML = ui.screen === 'game' || ui.screen === 'view' ? gameView() : ui.screen === 'setup' ? setupView() : homeView();
+  $('app').innerHTML = ui.screen === 'game' || ui.screen === 'view' ? gameView() : ui.screen === 'setup' ? setupView() : ui.screen === 'awards' ? awardsView() : homeView();
   const m = document.querySelector('main');
   if (keep !== null) m.scrollTop = keep;
   if (ui.screen === 'home' && ui.homeScroll != null) {
@@ -1796,6 +2065,7 @@ function homeView() {
         <button class="start" data-act="start" data-id="rummy">${ART.rummy}<div><b>Rummy</b><span>Hand by hand, running totals, dealer and target</span></div></button>
         <button class="start" data-act="start" data-id="farkle">${ART.farkle}<div><b>Farkle</b><span>Turn by turn, one-tap Farkle, playing to 10,000</span></div></button>
       </div></section>
+      ${awardsSection()}
       <section><div class="sechead"><h2>History</h2>
         <button class="btn sync ${sync.server ? (sync.lastError ? 'bad' : 'ok') : ''}" data-act="syncOpen">${esc(syncLabel())}</button><button class="btn" data-act="import">Import</button><button class="btn" data-act="export" ${history.length ? '' : 'disabled'}>Export</button></div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
@@ -1852,7 +2122,7 @@ function gameView() {
     const who = st.winners.map((p) => G.players[p]);
     const line = who.length === 1 ? `${who[0]} wins with ${num(best)}` : `${joinNames(who)} tie at ${num(best)}`;
     const why = st.ended ? 'Game ended.' : st.final ? 'Final round played.' : `Reached the ${st.target} target.`;
-    over = `<div class="over"><h2>${esc(line)}</h2><span class="grow"></span><span class="sub">${why}${ui.view ? '' : ' Undo reopens it.'}</span></div>`;
+    over = `<div class="over"><h2>${esc(line)}</h2><span class="grow"></span><span class="sub">${why}${ui.view ? '' : ' Undo reopens it.'}</span>${earnedChips(G)}</div>`;
   }
   if (ui.view) {
     // A finished game from the history: the same sheet, read only.
@@ -1985,7 +2255,16 @@ function renderPanel() {
     const v = st.scores[pk.p][pk.id];
     const head = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(cat.label)} · ${esc(cat.hint)}</div></div>${close}</div>`;
     const clear = v !== undefined ? '<button class="btn danger" data-act="clear">Clear</button>' : '';
-    if (cat.keypad === false) {
+    if (pk.id === 'yahtzee' && cat.choice.kind === 'fixed') {
+      // The Yahtzee box: one tap on the face it was made of (for achievements), or scratch.
+      const f = st.faces[pk.p].yahtzee;
+      const faces = [1, 2, 3, 4, 5, 6]
+        .map((k) => `<button class="${v === cat.choice.value && f === k ? 'sel' : ''}" data-act="choose" data-v="${cat.choice.value}" data-face="${k}">${cat.choice.value}<small>five ${k}s</small></button>`)
+        .join('');
+      const plain = v === cat.choice.value && f === undefined ? `<button class="sel" data-act="choose" data-v="${v}">${v}<small>face not noted</small></button>` : '';
+      html = `${head}<div class="picks faces">${faces}${plain}<button class="${v === 0 ? 'sel' : ''}" data-act="choose" data-v="0">0<small>scratch</small></button></div>
+        <div class="acts">${clear}<button class="btn" data-act="close">Cancel</button></div>`;
+    } else if (cat.keypad === false) {
       const picks = choicesFor(cat)
         .map((c) => {
           const small = c.value === 0 ? 'scratch' : cat.choice.kind === 'multiples' ? `${c.value / cat.choice.face} × ${cat.choice.face}` : cat.label;
@@ -2118,14 +2397,14 @@ function closePanel(scroll = false) {
   ui.entry = '';
   if (scroll) ui.scrollOpen = true;
 }
-function choose(v) {
+function choose(v, face) {
   const pk = ui.panel;
   if (pk.kind === 'target') {
     commit({t: 'target', v});
     return closePanel();
   }
   if (pk.kind === 'cat') {
-    commit({t: 'score', p: pk.p, cat: pk.id, v});
+    commit(face ? {t: 'score', p: pk.p, cat: pk.id, v, face} : {t: 'score', p: pk.p, cat: pk.id, v});
     return closePanel();
   }
   commit({t: 'score', p: pk.p, r: pk.r, v});
@@ -2181,6 +2460,7 @@ function doUndo() {
   }
 }
 function go(screen) {
+  $('award')?.classList.remove('show');
   ui.screen = screen;
   ui.panel = null;
   ui.dialog = null;
@@ -2216,6 +2496,7 @@ function act(a) {
   const st = () => deriveState(defOf(game), game);
   // Viewing a history game: nothing on the sheet can change it.
   if (ui.screen === 'view' && !['viewBack', 'home', 'syncOpen', 'dclose', 'deleteAsk', 'confirmDelete'].includes(a.act)) return;
+  if (ui.screen === 'awards' && !['awardsBack', 'viewGame', 'dclose'].includes(a.act)) return;
   switch (a.act) {
     case 'viewGame': {
       const row = history.find((h) => h.key === a.key);
@@ -2267,6 +2548,13 @@ function act(a) {
       break;
     case 'resume':
       go('game');
+      break;
+    case 'awards':
+      ui.homeScroll = document.querySelector('main')?.scrollTop ?? 0;
+      go('awards');
+      break;
+    case 'awardsBack':
+      go('home');
       break;
     case 'home':
       go('home');
@@ -2321,7 +2609,7 @@ function act(a) {
       ok();
       break;
     case 'choose':
-      choose(Number(a.v));
+      choose(Number(a.v), a.face ? Number(a.face) : undefined);
       break;
     case 'save': {
       // Save and close: keeps a typed number (or leaves the box as it is) so the next
@@ -2361,6 +2649,7 @@ function act(a) {
       setSync({server: '', off: true, cursor: 0, known: {}, lastOk: 0, lastError: ''});
       birthdays = {list: [], fetchedAt: 0, celebrated: ''}; // the list came from that server
       saveBirthdays();
+      useBuiltinAchievements();
       applyTheme();
       toast('Sync turned off. History stays on this device.');
       break;
@@ -2604,6 +2893,7 @@ function saveSyncServer(input) {
   if (server !== sync.server) {
     setSync({server, off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''});
     loadBirthdays(true);
+    loadAchievements(true);
   }
   ui.dialog = null;
   render();
@@ -2618,6 +2908,7 @@ async function detectSameOriginServer() {
       setSync({server: location.origin});
       runSync();
       loadBirthdays(true);
+      loadAchievements(true);
     }
   } catch {}
 }
@@ -2715,6 +3006,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   applyTheme();
   loadBirthdays();
+  loadAchievements();
 });
 setInterval(applyTheme, 5 * 60000);
 
@@ -2836,6 +3128,127 @@ function confetti(shape) {
   requestAnimationFrame(frame);
 }
 
+
+// ---- Achievements (src/achievements.js) ----
+// Worked out from the history every time, never saved, so they follow the list: the
+// built-in one, or the house list from the sync server (its data folder's
+// achievements.json), kept here for offline. Earned ones pop up as they happen.
+const ACH_STORE = 'scoreKeeper.achievements';
+const builtinAch = cleanAchievements(BUILTIN_ACHIEVEMENTS).list;
+let ach = {list: builtinAch, source: 'built-in', error: '', fetchedAt: 0};
+try {
+  const s = JSON.parse(localStorage.getItem(ACH_STORE));
+  const list = cleanAchievements(s?.list ?? null).list;
+  if (list.length) ach = {list, source: 'server', error: '', fetchedAt: s.fetchedAt || 0};
+} catch {}
+function saveAchievements() {
+  try {
+    if (ach.source === 'server') localStorage.setItem(ACH_STORE, JSON.stringify({list: ach.list, fetchedAt: ach.fetchedAt}));
+    else localStorage.removeItem(ACH_STORE);
+  } catch {}
+}
+function useBuiltinAchievements(error = '') {
+  ach = {list: builtinAch, source: 'built-in', error, fetchedAt: Date.now()};
+  saveAchievements();
+}
+async function loadAchievements(force = false) {
+  if (!sync.server || (!force && Date.now() - ach.fetchedAt < 3600000)) return;
+  try {
+    const res = await fetch(`${sync.server}/api/achievements`, {cache: 'no-store'});
+    if (!res.ok) return; // an older server: keep what we have
+    const data = await res.json();
+    if (data?.format !== 'score-keeper-achievements') return;
+    if (data.error) ach = {...ach, error: `The server's list has a problem (${data.error}), so the last good list is in use.`, fetchedAt: Date.now()};
+    else if (!Array.isArray(data.achievements)) useBuiltinAchievements();
+    else {
+      const {list, problems} = cleanAchievements(data.achievements);
+      const note = problems.length ? `${problems.length} ${problems.length === 1 ? 'entry was' : 'entries were'} skipped: ${problems.slice(0, 3).join('; ')}${problems.length > 3 ? '; …' : ''}` : '';
+      if (list.length) ach = {list, source: 'server', error: note, fetchedAt: Date.now()};
+      else useBuiltinAchievements(note || "The server's list is empty.");
+    }
+    saveAchievements();
+    if (ui.screen === 'home' || ui.screen === 'awards') render();
+  } catch {} // offline: the saved copy carries on
+}
+const achById = (id) => ach.list.find((a) => a.id === id);
+const gameLabel = (a) => (a.game === 'all' ? 'All games' : GAMES[a.game]?.name ?? a.game);
+// The history's achievements, worked out again only when the history or the list changes.
+let achMemo = {history: null, list: null, value: null};
+function earnedAll() {
+  if (achMemo.history !== history || achMemo.list !== ach.list) achMemo = {history, list: ach.list, value: achievementsFrom(ach.list, history)};
+  return achMemo.value;
+}
+// Pop-up for achievements just earned in the game being played.
+let awardTimer = 0;
+function announce(list, g) {
+  if (!list.length) return;
+  const el = $('award');
+  el.innerHTML = list
+    .slice(0, 3)
+    .map(({id, p}) => {
+      const a = achById(id);
+      return `<div>${I.trophy}<span><b>${esc(a.name)}</b><small>${esc(g.players[p])} · ${esc(a.desc)}</small></span></div>`;
+    })
+    .join('') + (list.length > 3 ? `<div class="more">and ${list.length - 3} more</div>` : '');
+  el.classList.add('show');
+  clearTimeout(awardTimer);
+  awardTimer = setTimeout(() => el.classList.remove('show'), 5000);
+}
+// Chips on a finished game's banner: what each player earned in it.
+function earnedChips(g) {
+  const got = gameAchievements(ach.list, g);
+  if (!got.length) return '';
+  return `<div class="earned">${got.map(({id, p}) => `<span class="ach" style="--pc:${pc(p)}">${I.trophy}<b>${esc(achById(id).name)}</b> ${esc(g.players[p])}</span>`).join('')}</div>`;
+}
+function awardsSection() {
+  const {players, log} = earnedAll();
+  const recent = log.slice(0, 5)
+    .map((x) => {
+      const a = achById(x.id);
+      const pr = players.find((p) => p.key === x.key);
+      const count = pr?.awards.find((w) => w.id === x.id)?.count ?? 1;
+      const again = x.first ? (count > 1 ? 'first time' : 'new') : 'again';
+      return `<li data-act="awards">${I.trophy}<span class="what"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>
+        <span class="who">${esc(x.name)}<small>${esc(gameLabel(a))} · ${esc(describeDate(x.at, true))} · ${again}</small></span></li>`;
+    })
+    .join('');
+  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all ${ach.list.length}</button></div>
+    ${recent ? `<ul class="achlog">${recent}</ul>` : '<div class="empty">Finish a game to start earning them. Tap See all for the list.</div>'}</section>`;
+}
+function awardsView() {
+  const {players} = earnedAll();
+  const total = ach.list.length;
+  const strip = players.length
+    ? `<div class="achplayers">${players.map((p) => `<div><b>${esc(p.name)}</b><span>${p.awards.length} of ${total}</span></div>`).join('')}</div>`
+    : '';
+  const groups = ['yahtzee', 'rummy', 'farkle', 'all']
+    .map((gid) => {
+      const items = ach.list.filter((a) => a.game === gid);
+      if (!items.length) return '';
+      const rows = items
+        .map((a) => {
+          const who = players.flatMap((p) => {
+            const w = p.awards.find((x) => x.id === a.id);
+            return w ? [`<span class="holder">${esc(p.name)}${w.count > 1 ? ` <i>×${w.count}</i>` : ''}</span>`] : [];
+          });
+          return `<li class="${who.length ? 'got' : ''}">${I.trophy}<span class="what"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>
+            <span class="who">${who.length ? who.join('') : '<small>Not yet</small>'}</span></li>`;
+        })
+        .join('');
+      return `<section><h2>${esc(gid === 'all' ? 'All games' : GAMES[gid].name)}</h2><ul class="achlist">${rows}</ul></section>`;
+    })
+    .join('');
+  const source = ach.source === 'server'
+    ? `This is your home server's list (achievements.json in its data folder). Edit that file to change it; changes show up here within the hour, or right away when the app is reopened.`
+    : `This is the built-in list. To make your own, put a copy of it, named achievements.json, in the sync server's data folder and edit it there.`;
+  return `<header class="top"><button class="btn quiet" data-act="awardsBack">${I.back} Menu</button><h1>Achievements</h1></header>
+    <main data-screen="awards"><div class="home">
+      ${strip}
+      ${groups}
+      <p class="achsource">${esc(source)} They're worked out from the finished games in the history, so changes count for past games too.${ach.error ? `<br><b>${esc(ach.error)}</b>` : ''}</p>
+    </div></main>`;
+}
+
 // ---- Offline: cache the app with a service worker when served over https ----
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   try {
@@ -2847,9 +3260,10 @@ applyTheme();
 render();
 keepAwake();
 loadBirthdays(true);
+loadAchievements(true);
 if (sync.server) runSync();
 else detectSameOriginServer();
-window.__sk = {get game() { return game; }, get history() { return history; }, sync, ui, act}; // for tests
+window.__sk = {get game() { return game; }, get history() { return history; }, get ach() { return ach; }, sync, ui, act}; // for tests
 
 }
 </script>

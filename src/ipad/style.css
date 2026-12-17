@@ -351,3 +351,40 @@ main.readonly button { pointer-events: none; }
 .bday small { color: var(--muted); font-size: 15px; }
 .bday:active { transform: scale(.995); }
 canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 50; pointer-events: none; }
+
+/* ---- Achievements ---- */
+#award { position: fixed; z-index: 41; left: 50%; top: calc(var(--safe-t) + 14px); transform: translate(-50%, -20px);
+  background: var(--paper); color: var(--ink); border: 2px solid var(--accent); border-radius: 16px; box-shadow: var(--shadow);
+  padding: 12px 18px; display: grid; gap: 10px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: min(560px, 90vw); }
+#award.show { opacity: 1; transform: translate(-50%, 0); }
+#award div { display: flex; align-items: center; gap: 12px; }
+#award .i { width: 30px; height: 30px; color: var(--accent); }
+#award b { display: block; font-family: var(--serif); font-size: 21px; font-weight: 650; line-height: 1.15; }
+#award small { color: var(--muted); font-size: 15px; }
+#award .more { color: var(--muted); font-size: 14px; padding-left: 42px; }
+@media (prefers-reduced-motion: reduce) { #award { transition: none; } }
+.over .earned { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.ach { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px; border-radius: 999px;
+  background: var(--paper); border: 1px solid var(--line); font-size: 15px; }
+.ach .i { width: 17px; height: 17px; color: var(--pc, var(--accent)); }
+.achlog, .achlist { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.achlog li, .achlist li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.achlog li:last-child, .achlist li:last-child { border-bottom: 0; }
+.achlog li { cursor: pointer; }
+.achlog li:active { background: var(--accent-soft); }
+.achlog .i, .achlist .i { width: 24px; height: 24px; color: var(--accent); }
+.achlist li:not(.got) .i { color: var(--faint); }
+.achlist li:not(.got) .what b { color: var(--muted); }
+.achlog .what b, .achlist .what b { display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.achlog small, .achlist small { display: block; color: var(--muted); font-size: 14px; }
+.achlog .who { text-align: right; font-weight: 600; }
+.achlist .who { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 420px; }
+.achlist .who small { white-space: nowrap; }
+.achlist .holder { display: inline-block; line-height: 1.5; padding: 2px 10px; border-radius: 999px; background: var(--win); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.achlist .holder i { font-style: normal; color: var(--muted); font-weight: 500; }
+.achplayers { display: flex; flex-wrap: wrap; gap: 12px; }
+.achplayers div { padding: 12px 18px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); display: grid; }
+.achplayers b { font-family: var(--serif); font-size: 21px; font-weight: 600; }
+.achplayers span { color: var(--muted); font-size: 14px; }
+.achsource { color: var(--muted); font-size: 14px; margin: 0; }
+.picks.faces { grid-template-columns: repeat(3, 1fr); }

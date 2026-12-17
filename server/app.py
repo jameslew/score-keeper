@@ -32,6 +32,9 @@ DIST = Path(os.getenv("STATIC_DIR", str(ROOT / "dist")))
 # Web pages on other addresses that may sync here (the GitHub Pages copy by default).
 # Family birthdays (see birthdays.example.csv). Kept in the data folder, never in the repo.
 BIRTHDAYS_PATH = Path(os.getenv("BIRTHDAYS_PATH", str(DB_PATH.parent / "birthdays.csv"))).expanduser()
+# Achievements list (see src/achievements.json for the built-in one and its format). A copy
+# in the data folder replaces the built-in list on every device that syncs here.
+ACHIEVEMENTS_PATH = Path(os.getenv("ACHIEVEMENTS_PATH", str(DB_PATH.parent / "achievements.json"))).expanduser()
 ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "https://jameslew.github.io").split(",") if o.strip()]
 # Any game id the apps define (yahtzee, rummy, farkle, ...): short lowercase names.
 GAME_ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
@@ -221,6 +224,29 @@ def birthdays(response: Response):
     the file show up without a restart). Empty when there's no file."""
     response.headers["Cache-Control"] = "no-store"
     return {"format": "score-keeper-birthdays", "v": 1, "birthdays": read_birthdays(BIRTHDAYS_PATH)}
+
+
+@app.get("/api/achievements")
+def achievements(response: Response):
+    """The house achievements list, read fresh from the data folder each time, so an edit
+    shows up on the next app refresh. `achievements` is null when there's no file (the
+    apps then use their built-in list). The apps check each entry; here the file only has
+    to be a JSON list in the right wrapper. A file that doesn't parse is reported back so
+    the app can say so, and the apps keep using what they had."""
+    response.headers["Cache-Control"] = "no-store"
+    out = {"format": "score-keeper-achievements", "v": 1, "achievements": None}
+    try:
+        text = ACHIEVEMENTS_PATH.read_text(encoding="utf-8-sig")
+    except (FileNotFoundError, IsADirectoryError, PermissionError, UnicodeDecodeError):
+        return out
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        return {**out, "error": f"achievements.json line {e.lineno}: {e.msg}"}
+    items = data.get("achievements") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return {**out, "error": 'achievements.json needs an "achievements" list'}
+    return {**out, "achievements": items[:500]}
 
 
 @app.get("/")
