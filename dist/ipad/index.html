@@ -387,17 +387,14 @@ canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-inde
 .ach { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px; border-radius: 999px;
   background: var(--paper); border: 1px solid var(--line); font-size: 15px; }
 .ach .i { width: 17px; height: 17px; color: var(--pc, var(--accent)); }
-.achlog, .achlist { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-.achlog li, .achlist li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.achlog li:last-child, .achlist li:last-child { border-bottom: 0; }
-.achlog li { cursor: pointer; }
-.achlog li:active { background: var(--accent-soft); }
-.achlog .i, .achlist .i { width: 24px; height: 24px; color: var(--accent); }
+.achlist { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.achlist li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.achlist li:last-child { border-bottom: 0; }
+.achlist .i { width: 24px; height: 24px; color: var(--accent); }
 .achlist li:not(.got) .i { color: var(--faint); }
 .achlist li:not(.got) .what b { color: var(--muted); }
-.achlog .what b, .achlist .what b { display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; }
-.achlog small, .achlist small { display: block; color: var(--muted); font-size: 14px; }
-.achlog .who { text-align: right; font-weight: 600; }
+.achlist .what b { display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.achlist small { display: block; color: var(--muted); font-size: 14px; }
 .achlist .who { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 420px; }
 .achlist .who small { white-space: nowrap; }
 .achlist .holder { display: inline-block; line-height: 1.5; padding: 2px 10px; border-radius: 999px; background: var(--win); font-weight: 600; font-size: 15px; white-space: nowrap; }
@@ -408,6 +405,25 @@ canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-inde
 .achplayers span { color: var(--muted); font-size: 14px; }
 .achsource { color: var(--muted); font-size: 14px; margin: 0; }
 .picks.faces { grid-template-columns: repeat(3, 1fr); }
+.achrow { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-top: -4px; }
+.achrow::-webkit-scrollbar { display: none; }
+.achrow .ach { flex: none; min-height: 40px; white-space: nowrap; cursor: pointer; }
+.achrow .ach small { color: var(--muted); font-size: 13px; margin-left: 4px; }
+.sechead .sub { color: var(--muted); font-size: 15px; }
+.sechead h2 + .sub { flex: 1; margin-left: -2px; }
+.leaders { display: flex; gap: 12px; flex-wrap: wrap; margin-top: -4px; }
+.leaders div { display: flex; align-items: center; gap: 10px; padding: 10px 18px 10px 10px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); }
+.leaders i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 15px var(--sans); font-style: normal; background: var(--bg); border: 1px solid var(--line); }
+.leaders .gold i { background: #e9b949; border-color: #e9b949; color: #3a2a00; }
+.leaders .silver i { background: #c7ccd3; border-color: #c7ccd3; color: #23272d; }
+.leaders .bronze i { background: #c98a55; border-color: #c98a55; color: #2e1800; }
+.leaders b { font-family: var(--serif); font-size: 20px; font-weight: 600; }
+.leaders span { color: var(--muted); font-size: 15px; }
+.sechead h2:has(+ .sub) { flex: none; }
+.pair { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: start; }
+.pair .leaders { flex-wrap: nowrap; }
+@media (max-width: 900px) { .pair { grid-template-columns: 1fr; } }
+.pair .sechead { min-height: 40px; }
 
 /* theme: birthday-astronomy */
 [data-theme="birthday-astronomy"] {
@@ -1356,6 +1372,30 @@ function nameSuggestions({history = [], games = [], lineup = [], typed = '', now
   return [...out.values()];
 }
 
+// This week's leaderboard: outright wins in finished games with 2+ players, in the
+// calendar week (Monday to Sunday, local time) holding `now`. Players matched by name
+// like the suggestions. Returns {start, end (ms, Sunday 00:00), leaders: [{name, wins}]}
+// with the top `top` players by wins (ties: most recent win first).
+function weekLeaders(history, now, top = 3) {
+  const d = new Date(now);
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
+  const end = new Date(new Date(start).getFullYear(), new Date(start).getMonth(), new Date(start).getDate() + 6).getTime();
+  const next = new Date(new Date(start).getFullYear(), new Date(start).getMonth(), new Date(start).getDate() + 7).getTime();
+  const by = new Map();
+  for (const h of history) {
+    if (!h.finished || h.players.length < 2 || h.winners.length !== 1 || h.endedAt < start || h.endedAt >= next) continue;
+    const name = h.players[h.winners[0]];
+    const k = nameKey(name);
+    if (!k || /^player \d$/.test(k)) continue;
+    const e = by.get(k) ?? {name: name.trim().replace(/\s+/g, ' '), wins: 0, last: 0};
+    e.wins++;
+    if (h.endedAt >= e.last) Object.assign(e, {last: h.endedAt, name: name.trim().replace(/\s+/g, ' ')});
+    by.set(k, e);
+  }
+  const leaders = [...by.values()].sort((a, b) => b.wins - a.wins || b.last - a.last).slice(0, top).map(({name, wins}) => ({name, wins}));
+  return {start, end, leaders};
+}
+
 // Finish a partly tapped deal/turn order for n players. Players not tapped keep their
 // seats: they follow on, in column order, after the last one tapped, so one tap just
 // rotates the columns to start with that player.
@@ -2090,7 +2130,7 @@ function homeView() {
         <button class="start" data-act="start" data-id="rummy">${ART.rummy}<div><b>Rummy</b><span>Hand by hand, running totals, dealer and target</span></div></button>
         <button class="start" data-act="start" data-id="farkle">${ART.farkle}<div><b>Farkle</b><span>Turn by turn, one-tap Farkle, playing to 10,000</span></div></button>
       </div></section>
-      ${awardsSection()}
+      ${pair(leaderboard(), awardsSection())}
       <section><div class="sechead"><h2>History</h2>
         <button class="btn sync ${sync.server ? (sync.lastError ? 'bad' : 'ok') : ''}" data-act="syncOpen">${esc(syncLabel())}</button><button class="btn" data-act="import">Import</button><button class="btn" data-act="export" ${history.length ? '' : 'disabled'}>Export</button></div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
@@ -3238,20 +3278,27 @@ function earnedChips(g) {
   if (!got.length) return '';
   return `<div class="earned">${got.map(({id, p}) => `<span class="ach" style="--pc:${pc(p)}">${I.trophy}<b>${esc(achById(id).name)}</b> ${esc(g.players[p])}</span>`).join('')}</div>`;
 }
+// Leaderboard and achievements side by side (one row of height), so History stays in view.
+const pair = (a, b) => (a && b ? `<div class="pair">${a}${b}</div>` : a || b);
+// Menu: this calendar week's top 3 by wins (hidden until someone has won this week).
+function leaderboard() {
+  const {start, end, leaders} = weekLeaders(history, Date.now());
+  if (!leaders.length) return '';
+  const md = (ms) => `${new Date(ms).getMonth() + 1}/${new Date(ms).getDate()}`;
+  const medal = ['gold', 'silver', 'bronze'];
+  return `<section><div class="sechead"><h2>Current week leaderboard</h2><span class="sub">${md(start)}–${md(end)}</span></div>
+    <div class="leaders">${leaders.map((l, i) => `<div class="${medal[i]}"><i>${i + 1}</i><b>${esc(l.name)}</b><span>${l.wins} ${l.wins === 1 ? 'win' : 'wins'}</span></div>`).join('')}</div></section>`;
+}
+// Menu: hidden until someone has earned one; then one compact row of the latest (it
+// scrolls sideways) so the history below stays on screen.
 function awardsSection() {
-  const {players, log} = earnedAll();
-  const recent = log.slice(0, 5)
-    .map((x) => {
-      const a = achById(x.id);
-      const pr = players.find((p) => p.key === x.key);
-      const count = pr?.awards.find((w) => w.id === x.id)?.count ?? 1;
-      const again = x.first ? (count > 1 ? 'first time' : 'new') : 'again';
-      return `<li data-act="awards">${I.trophy}<span class="what"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>
-        <span class="who">${esc(x.name)}<small>${esc(gameLabel(a))} · ${esc(describeDate(x.at, true))} · ${again}</small></span></li>`;
-    })
+  const {log} = earnedAll();
+  if (!log.length) return '';
+  const recent = log.slice(0, 8)
+    .map((x) => `<button class="ach" data-act="awards">${I.trophy}<b>${esc(achById(x.id).name)}</b> ${esc(x.name)}<small>${esc(describeDate(x.at, true))}</small></button>`)
     .join('');
-  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all ${ach.list.length}</button></div>
-    ${recent ? `<ul class="achlog">${recent}</ul>` : '<div class="empty">Finish a game to start earning them. Tap See all for the list.</div>'}</section>`;
+  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all</button></div>
+    <div class="achrow">${recent}</div></section>`;
 }
 function awardsView() {
   const {players} = earnedAll();

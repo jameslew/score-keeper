@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
-import {defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {weekLeaders, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {localChanges, applyRemote, normalizeServer} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
 import {cleanBirthdays, birthdaysOn, birthdayThemeId, previewBirthday} from '../birthdays.js';
@@ -184,7 +184,7 @@ function homeView() {
         <button class="start" data-act="start" data-id="rummy">${ART.rummy}<div><b>Rummy</b><span>Hand by hand, running totals, dealer and target</span></div></button>
         <button class="start" data-act="start" data-id="farkle">${ART.farkle}<div><b>Farkle</b><span>Turn by turn, one-tap Farkle, playing to 10,000</span></div></button>
       </div></section>
-      ${awardsSection()}
+      ${pair(leaderboard(), awardsSection())}
       <section><div class="sechead"><h2>History</h2>
         <button class="btn sync ${sync.server ? (sync.lastError ? 'bad' : 'ok') : ''}" data-act="syncOpen">${esc(syncLabel())}</button><button class="btn" data-act="import">Import</button><button class="btn" data-act="export" ${history.length ? '' : 'disabled'}>Export</button></div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
@@ -1332,20 +1332,27 @@ function earnedChips(g) {
   if (!got.length) return '';
   return `<div class="earned">${got.map(({id, p}) => `<span class="ach" style="--pc:${pc(p)}">${I.trophy}<b>${esc(achById(id).name)}</b> ${esc(g.players[p])}</span>`).join('')}</div>`;
 }
+// Leaderboard and achievements side by side (one row of height), so History stays in view.
+const pair = (a, b) => (a && b ? `<div class="pair">${a}${b}</div>` : a || b);
+// Menu: this calendar week's top 3 by wins (hidden until someone has won this week).
+function leaderboard() {
+  const {start, end, leaders} = weekLeaders(history, Date.now());
+  if (!leaders.length) return '';
+  const md = (ms) => `${new Date(ms).getMonth() + 1}/${new Date(ms).getDate()}`;
+  const medal = ['gold', 'silver', 'bronze'];
+  return `<section><div class="sechead"><h2>Current week leaderboard</h2><span class="sub">${md(start)}–${md(end)}</span></div>
+    <div class="leaders">${leaders.map((l, i) => `<div class="${medal[i]}"><i>${i + 1}</i><b>${esc(l.name)}</b><span>${l.wins} ${l.wins === 1 ? 'win' : 'wins'}</span></div>`).join('')}</div></section>`;
+}
+// Menu: hidden until someone has earned one; then one compact row of the latest (it
+// scrolls sideways) so the history below stays on screen.
 function awardsSection() {
-  const {players, log} = earnedAll();
-  const recent = log.slice(0, 5)
-    .map((x) => {
-      const a = achById(x.id);
-      const pr = players.find((p) => p.key === x.key);
-      const count = pr?.awards.find((w) => w.id === x.id)?.count ?? 1;
-      const again = x.first ? (count > 1 ? 'first time' : 'new') : 'again';
-      return `<li data-act="awards">${I.trophy}<span class="what"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>
-        <span class="who">${esc(x.name)}<small>${esc(gameLabel(a))} · ${esc(describeDate(x.at, true))} · ${again}</small></span></li>`;
-    })
+  const {log} = earnedAll();
+  if (!log.length) return '';
+  const recent = log.slice(0, 8)
+    .map((x) => `<button class="ach" data-act="awards">${I.trophy}<b>${esc(achById(x.id).name)}</b> ${esc(x.name)}<small>${esc(describeDate(x.at, true))}</small></button>`)
     .join('');
-  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all ${ach.list.length}</button></div>
-    ${recent ? `<ul class="achlog">${recent}</ul>` : '<div class="empty">Finish a game to start earning them. Tap See all for the list.</div>'}</section>`;
+  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all</button></div>
+    <div class="achrow">${recent}</div></section>`;
 }
 function awardsView() {
   const {players} = earnedAll();
