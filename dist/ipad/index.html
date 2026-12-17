@@ -879,7 +879,7 @@ html[data-theme="valentines"] .top h1.brand::after { content: ''; display: inlin
 // ---- themes (generated from src/ipad/themes/) ----
 const THEMES = [{"id":"birthday-astronomy","name":"Birthday: Astronomy","description":"Night sky, ringed planet and stars.","birthday":true,"confetti":"stars","bar":{"light":"#161a3d","dark":"#05071a"}},{"id":"birthday-blocks","name":"Birthday: Blocks","description":"A blocky pixel world: grass, dirt and sky.","birthday":true,"confetti":"squares","bar":{"light":"#5b8f2e","dark":"#203512"}},{"id":"birthday-case-file","name":"Birthday: Case File","description":"Manila folders, red string and a magnifying glass.","birthday":true,"confetti":"paper","bar":{"light":"#232b3e","dark":"#090b10"}},{"id":"birthday-hollywood","name":"Birthday: Hollywood","description":"Red carpet, spotlights and a gold star.","birthday":true,"confetti":"stars","bar":{"light":"#111013","dark":"#050405"}},{"id":"birthday-party","name":"Birthday","description":"Balloons and cake: for any birthday without its own pack.","birthday":true,"confetti":"paper","bar":{"light":"#fbf8fd","dark":"#120f19"}},{"id":"birthday-western","name":"Birthday: Western","description":"Saddle leather, turquoise and a horse on the open range.","birthday":true,"confetti":"paper","bar":{"light":"#5a3418","dark":"#2a180c"}},{"id":"christmas","name":"Christmas","description":"Cranberry, evergreen and gold, with a little snow.","season":{"from":"12-01","to":"12-31"},"bar":{"light":"#1e4d2b","dark":"#0f2a18"}},{"id":"emerald-city","name":"Emerald City","description":"Navy, action green and wolf gray. Shown whenever no holiday theme is on.","isDefault":true,"bar":{"light":"#002244","dark":"#000d1a"}},{"id":"fourth-of-july","name":"Fourth of July","description":"Red, white and blue, with fireworks.","season":{"until":"07-04","days":14},"bar":{"light":"#1c2a55","dark":"#070d1c"}},{"id":"halloween","name":"Halloween","description":"Pumpkin orange and midnight purple.","season":{"until":"10-31","days":14},"bar":{"light":"#2a1f33","dark":"#0b080d"}},{"id":"thanksgiving","name":"Thanksgiving","description":"Harvest rust, olive and gold, with falling leaves.","season":{"until":"11-thu-4","days":14},"bar":{"light":"#5a2e14","dark":"#22130a"}},{"id":"valentines","name":"Valentine's Day","description":"Rose, berry and blush, with hearts.","season":{"until":"02-14","days":14},"bar":{"light":"#8e1243","dark":"#3a0d20"}}];
 // ---- built-in achievements (src/achievements.json) ----
-const BUILTIN_ACHIEVEMENTS = {"format":"score-keeper-achievements","v":1,"achievements":[{"id":"y-yahtzee","game":"yahtzee","name":"Yahtzee!","desc":"Score the 50","when":[{"stat":"box:yahtzee","min":1}]},{"id":"y-double","game":"yahtzee","name":"Seeing Double","desc":"2 Yahtzees in one game","when":[{"stat":"yahtzees","min":2}]},{"id":"y-triple","game":"yahtzee","name":"Somebody Check Those Dice","desc":"3 or more Yahtzees in one game","when":[{"stat":"yahtzees","min":3}]},{"id":"y-ones","game":"yahtzee","name":"Lamest Yahtzee Ever","desc":"A Yahtzee of 1s","when":[{"stat":"yahtzeeFace","eq":1}]},{"id":"y-sixes","game":"yahtzee","name":"The Big One","desc":"A Yahtzee of 6s","when":[{"stat":"yahtzeeFace","eq":6}]},{"id":"y-chance-low","game":"yahtzee","name":"Scraping the Bottom of the Barrel, Eh?","desc":"Chance of less than 10","when":[{"stat":"box:chance","max":9}]},{"id":"y-chance-30","game":"yahtzee","name":"Chance of a Lifetime","desc":"Chance of 29 or more","when":[{"stat":"box:chance","min":29}]},{"id":"y-so-close","game":"yahtzee","name":"So Close","desc":"Finish the upper section 1 to 3 short of the bonus","when":[{"stat":"filled","min":13},{"stat":"upperTotal","min":60,"max":62}]},{"id":"y-top-heavy","game":"yahtzee","name":"Top Heavy","desc":"Upper section of 80 or more","when":[{"stat":"upperTotal","min":80}]},{"id":"y-slam","game":"yahtzee","name":"Grand Slam","desc":"Full house, both straights and a Yahtzee in one game","when":[{"stat":"box:fullHouse","min":1},{"stat":"box:smStraight","min":1},{"stat":"box:lgStraight","min":1},{"stat":"box:yahtzee","min":1}]},{"id":"y-clean","game":"yahtzee","name":"Clean Sheet","desc":"All 13 boxes filled without a single 0","when":[{"stat":"filled","min":13},{"stat":"scratches","eq":0}]},{"id":"y-scratch","game":"yahtzee","name":"Demolition Derby","desc":"5 or more scratched boxes in one game","when":[{"stat":"scratches","min":5}]},{"id":"y-300","game":"yahtzee","name":"300 Club","desc":"Finish with 300 or more","final":true,"when":[{"stat":"total","min":300}]},{"id":"y-400","game":"yahtzee","name":"400 Club","desc":"Finish with 400 or more","final":true,"when":[{"stat":"total","min":400}]},{"id":"y-participation","game":"yahtzee","name":"Participation Trophy","desc":"Fill the whole sheet and finish under 150","when":[{"stat":"filled","min":13},{"stat":"total","max":149}]},{"id":"y-photo","game":"yahtzee","name":"Photo Finish","desc":"Win by 5 points or fewer","when":[{"stat":"margin","max":5}]},{"id":"r-175","game":"rummy","name":"Monster Hand","desc":"A hand of more than 175 points","when":[{"stat":"bestRow","min":176}]},{"id":"r-250","game":"rummy","name":"Legendary Hand","desc":"A hand of more than 250 points","when":[{"stat":"bestRow","min":251}]},{"id":"r-goose","game":"rummy","name":"Goose Egg","desc":"A hand of exactly 0","when":[{"stat":"zeroRun","min":1}]},{"id":"r-ouch","game":"rummy","name":"Caught Holding the Bag","desc":"A hand below zero","when":[{"stat":"worstRow","max":-1}]},{"id":"r-hot","game":"rummy","name":"On Fire","desc":"Top score 3 hands in a row","when":[{"stat":"topRun","min":3}]},{"id":"r-hole","game":"rummy","name":"In the Hole","desc":"Finish the game below zero","final":true,"when":[{"stat":"total","max":-1}]},{"id":"r-wire","game":"rummy","name":"Wire to Wire","desc":"Lead after every hand and win","when":[{"stat":"ledAll"}]},{"id":"r-comeback","game":"rummy","name":"Never Count Me Out","desc":"Win after trailing by 150 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":150}]},{"id":"r-photo","game":"rummy","name":"Photo Finish","desc":"Win by 10 points or fewer","when":[{"stat":"margin","max":10}]},{"id":"f-2000","game":"farkle","name":"Big Turn","desc":"Bank 2,000 or more in one turn","when":[{"stat":"bestRow","min":2000}]},{"id":"f-4000","game":"farkle","name":"Let It Ride","desc":"Bank 4,000 or more in one turn","when":[{"stat":"bestRow","min":4000}]},{"id":"f-cold","game":"farkle","name":"Cold Dice","desc":"Farkle 3 turns in a row","when":[{"stat":"zeroRun","min":3}]},{"id":"f-ice","game":"farkle","name":"Ice Cold","desc":"Farkle 5 turns in a row","when":[{"stat":"zeroRun","min":5}]},{"id":"f-parking","game":"farkle","name":"Still in the Parking Lot","desc":"Never get on the board","when":[{"stat":"notOnBoard"}]},{"id":"f-steal","game":"farkle","name":"Snatched It","desc":"Win after someone else started the final round","when":[{"stat":"stole"}]},{"id":"f-wire","game":"farkle","name":"Wire to Wire","desc":"Lead after every round and win","when":[{"stat":"ledAll"}]},{"id":"f-comeback","game":"farkle","name":"Never Count Me Out","desc":"Win after trailing by 3,000 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":3000}]},{"id":"f-photo","game":"farkle","name":"Photo Finish","desc":"Win by 250 points or fewer","when":[{"stat":"margin","max":250}]},{"id":"c-win1","game":"all","name":"First Win","desc":"Win a game","when":[{"stat":"wins","min":1}]},{"id":"c-win10","game":"all","name":"Double Digits","desc":"Win 10 games","when":[{"stat":"wins","min":10}]},{"id":"c-win50","game":"all","name":"Fifty Wins","desc":"Win 50 games","when":[{"stat":"wins","min":50}]},{"id":"c-games10","game":"all","name":"Regular","desc":"Finish 10 games","when":[{"stat":"games","min":10}]},{"id":"c-games100","game":"all","name":"Centurion","desc":"Finish 100 games","when":[{"stat":"games","min":100}]},{"id":"c-streak3","game":"all","name":"Hat Trick","desc":"Win 3 games in a row","when":[{"stat":"winStreak","min":3}]},{"id":"c-streak5","game":"all","name":"Unstoppable","desc":"Win 5 games in a row","when":[{"stat":"winStreak","min":5}]},{"id":"c-slump","game":"all","name":"Character Building","desc":"Lose 5 games in a row","when":[{"stat":"lossStreak","min":5}]},{"id":"c-night","game":"all","name":"Big Night","desc":"Win 3 games on the same day","when":[{"stat":"winsInADay","min":3}]},{"id":"c-marathon","game":"all","name":"Marathon","desc":"Finish 6 games on the same day","when":[{"stat":"gamesInADay","min":6}]},{"id":"c-triple","game":"all","name":"Triple Threat","desc":"Win at least one Yahtzee, Rummy and Farkle game","when":[{"stat":"gameTypesWon","min":3}]},{"id":"c-yahtzee-hunter","game":"all","name":"Yahtzee Hunter","desc":"Roll a Yahtzee in 10 different games","when":[{"stat":"earned:y-yahtzee","min":10}]}]};
+const BUILTIN_ACHIEVEMENTS = {"format":"score-keeper-achievements","v":1,"achievements":[{"id":"y-yahtzee","game":"yahtzee","name":"Yahtzee!","desc":"Score the 50","when":[{"stat":"box:yahtzee","min":1}]},{"id":"y-double","game":"yahtzee","name":"Seeing Double","desc":"2 Yahtzees in one game","when":[{"stat":"yahtzees","min":2}]},{"id":"y-triple","game":"yahtzee","name":"Somebody Check Those Dice","desc":"3 or more Yahtzees in one game","when":[{"stat":"yahtzees","min":3}]},{"id":"y-ones","game":"yahtzee","name":"Lamest Yahtzee Ever","desc":"A Yahtzee of 1s","when":[{"stat":"yahtzeesOf:1","min":1}]},{"id":"y-sixes","game":"yahtzee","name":"The Big One","desc":"A Yahtzee of 6s","when":[{"stat":"yahtzeesOf:6","min":1}]},{"id":"y-chance-low","game":"yahtzee","name":"Scraping the Bottom of the Barrel, Eh?","desc":"Chance of less than 10","when":[{"stat":"box:chance","max":9}]},{"id":"y-chance-30","game":"yahtzee","name":"Chance of a Lifetime","desc":"Chance of 29 or more","when":[{"stat":"box:chance","min":29}]},{"id":"y-so-close","game":"yahtzee","name":"So Close","desc":"Finish the upper section 1 to 3 short of the bonus","when":[{"stat":"filled","min":13},{"stat":"upperTotal","min":60,"max":62}]},{"id":"y-top-heavy","game":"yahtzee","name":"Top Heavy","desc":"Upper section of 80 or more","when":[{"stat":"upperTotal","min":80}]},{"id":"y-slam","game":"yahtzee","name":"Grand Slam","desc":"Full house, both straights and a Yahtzee in one game","when":[{"stat":"box:fullHouse","min":1},{"stat":"box:smStraight","min":1},{"stat":"box:lgStraight","min":1},{"stat":"box:yahtzee","min":1}]},{"id":"y-clean","game":"yahtzee","name":"Clean Sheet","desc":"All 13 boxes filled without a single 0","when":[{"stat":"filled","min":13},{"stat":"scratches","eq":0}]},{"id":"y-scratch","game":"yahtzee","name":"Demolition Derby","desc":"5 or more scratched boxes in one game","when":[{"stat":"scratches","min":5}]},{"id":"y-300","game":"yahtzee","name":"300 Club","desc":"Finish with 300 or more","final":true,"when":[{"stat":"total","min":300}]},{"id":"y-400","game":"yahtzee","name":"400 Club","desc":"Finish with 400 or more","final":true,"when":[{"stat":"total","min":400}]},{"id":"y-participation","game":"yahtzee","name":"Participation Trophy","desc":"Fill the whole sheet and finish under 150","when":[{"stat":"filled","min":13},{"stat":"total","max":149}]},{"id":"y-photo","game":"yahtzee","name":"Photo Finish","desc":"Win by 5 points or fewer","when":[{"stat":"margin","max":5}]},{"id":"r-175","game":"rummy","name":"Monster Hand","desc":"A hand of more than 175 points","when":[{"stat":"bestRow","min":176}]},{"id":"r-250","game":"rummy","name":"Legendary Hand","desc":"A hand of more than 250 points","when":[{"stat":"bestRow","min":251}]},{"id":"r-goose","game":"rummy","name":"Goose Egg","desc":"A hand of exactly 0","when":[{"stat":"zeroRun","min":1}]},{"id":"r-ouch","game":"rummy","name":"Caught Holding the Bag","desc":"A hand below zero","when":[{"stat":"worstRow","max":-1}]},{"id":"r-hot","game":"rummy","name":"On Fire","desc":"Top score 3 hands in a row","when":[{"stat":"topRun","min":3}]},{"id":"r-hole","game":"rummy","name":"In the Hole","desc":"Finish the game below zero","final":true,"when":[{"stat":"total","max":-1}]},{"id":"r-wire","game":"rummy","name":"Wire to Wire","desc":"Lead after every hand and win","when":[{"stat":"ledAll"}]},{"id":"r-comeback","game":"rummy","name":"Never Count Me Out","desc":"Win after trailing by 150 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":150}]},{"id":"r-photo","game":"rummy","name":"Photo Finish","desc":"Win by 10 points or fewer","when":[{"stat":"margin","max":10}]},{"id":"f-2000","game":"farkle","name":"Big Turn","desc":"Bank 2,000 or more in one turn","when":[{"stat":"bestRow","min":2000}]},{"id":"f-4000","game":"farkle","name":"Let It Ride","desc":"Bank 4,000 or more in one turn","when":[{"stat":"bestRow","min":4000}]},{"id":"f-cold","game":"farkle","name":"Cold Dice","desc":"Farkle 3 turns in a row","when":[{"stat":"zeroRun","min":3}]},{"id":"f-ice","game":"farkle","name":"Ice Cold","desc":"Farkle 5 turns in a row","when":[{"stat":"zeroRun","min":5}]},{"id":"f-parking","game":"farkle","name":"Still in the Parking Lot","desc":"Never get on the board","when":[{"stat":"notOnBoard"}]},{"id":"f-steal","game":"farkle","name":"Snatched It","desc":"Win after someone else started the final round","when":[{"stat":"stole"}]},{"id":"f-wire","game":"farkle","name":"Wire to Wire","desc":"Lead after every round and win","when":[{"stat":"ledAll"}]},{"id":"f-comeback","game":"farkle","name":"Never Count Me Out","desc":"Win after trailing by 3,000 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":3000}]},{"id":"f-photo","game":"farkle","name":"Photo Finish","desc":"Win by 250 points or fewer","when":[{"stat":"margin","max":250}]},{"id":"c-win1","game":"all","name":"First Win","desc":"Win a game","when":[{"stat":"wins","min":1}]},{"id":"c-win10","game":"all","name":"Double Digits","desc":"Win 10 games","when":[{"stat":"wins","min":10}]},{"id":"c-win50","game":"all","name":"Fifty Wins","desc":"Win 50 games","when":[{"stat":"wins","min":50}]},{"id":"c-games10","game":"all","name":"Regular","desc":"Finish 10 games","when":[{"stat":"games","min":10}]},{"id":"c-games100","game":"all","name":"Centurion","desc":"Finish 100 games","when":[{"stat":"games","min":100}]},{"id":"c-streak3","game":"all","name":"Hat Trick","desc":"Win 3 games in a row","when":[{"stat":"winStreak","min":3}]},{"id":"c-streak5","game":"all","name":"Unstoppable","desc":"Win 5 games in a row","when":[{"stat":"winStreak","min":5}]},{"id":"c-slump","game":"all","name":"Character Building","desc":"Lose 5 games in a row","when":[{"stat":"lossStreak","min":5}]},{"id":"c-night","game":"all","name":"Big Night","desc":"Win 3 games on the same day","when":[{"stat":"winsInADay","min":3}]},{"id":"c-marathon","game":"all","name":"Marathon","desc":"Finish 6 games on the same day","when":[{"stat":"gamesInADay","min":6}]},{"id":"c-triple","game":"all","name":"Triple Threat","desc":"Win at least one Yahtzee, Rummy and Farkle game","when":[{"stat":"gameTypesWon","min":3}]},{"id":"c-yahtzee-hunter","game":"all","name":"Yahtzee Hunter","desc":"Roll a Yahtzee in 10 different games","when":[{"stat":"earned:y-yahtzee","min":10}]}]};
 // ---- src/engine.js ----
 // Scoring engine: pure functions, no DOM, no storage, no clock.
 // Design principle: like a paper sheet, the engine does not enforce game rules. Any
@@ -1029,7 +1029,8 @@ function newGame(def, players) {
 //   {t:'score', p, cat, v}   set (or correct) a category; optional face: 1-6 (the dice
 //                            a Yahtzee was made of; display and achievements only)
 //   {t:'clear', p, cat}      empty a category (correction)
-//   {t:'count', p, id, d}    change a counter by d (+1/-1)
+//   {t:'count', p, id, d}    change a counter by d (+1/-1); a +1 may carry face (1-6),
+//                            like a score (the dice of a bonus Yahtzee)
 //   {t:'end'}                players call the game over (any game type; Undo reopens it).
 //                            Scores can still be corrected after it.
 // apply() validates and returns a new game, or throws. Games are never mutated.
@@ -1056,6 +1057,7 @@ function apply(def, game, event) {
     if (!ctr) throw new RangeError(`Unknown counter ${event.id}`);
     const next = state.counters[p][ctr.id] + event.d;
     if (next < 0 || next > ctr.max) throw new RangeError(`${ctr.label} count must stay between 0 and ${ctr.max}`);
+    if (event.face !== undefined && !(event.d === 1 && Number.isInteger(event.face) && event.face >= 1 && event.face <= 6)) throw new RangeError('Bad face');
   } else throw new RangeError(`Unknown event ${event.t}`);
   return {...game, events: [...game.events, {...event}]};
 }
@@ -1111,6 +1113,8 @@ function deriveState(def, game) {
   const scores = Array.from({length: n}, () => ({}));
   const faces = Array.from({length: n}, () => ({}));
   const counters = Array.from({length: n}, () => Object.fromEntries(def.counters.map((c) => [c.id, 0])));
+  // counterFaces[p][id]: the face noted with each +1 still counted (undefined = not noted)
+  const counterFaces = Array.from({length: n}, () => Object.fromEntries(def.counters.map((c) => [c.id, []])));
   const lastFilled = Array(n).fill(-1);
   game.events.forEach((e, i) => {
     if (e.t === 'score') {
@@ -1121,7 +1125,12 @@ function deriveState(def, game) {
       delete scores[e.p][e.cat];
       delete faces[e.p][e.cat];
     }
-    else if (e.t === 'count') counters[e.p][e.id] += e.d;
+    else if (e.t === 'count') {
+      counters[e.p][e.id] += e.d;
+      const f = counterFaces[e.p][e.id];
+      if (e.d > 0) f.push(e.face);
+      else f.splice(f.length + e.d, -e.d); // unchecking takes off the latest
+    }
   });
   const derived = scores.map((s, p) => computeDerived(def, s, counters[p]));
   const filled = scores.map((s) => def.categories.filter((c) => s[c.id] !== undefined).length);
@@ -1135,6 +1144,7 @@ function deriveState(def, game) {
     scores,
     faces, // faces[p][cat]: the face recorded with that score, if any
     counters,
+    counterFaces,
     derived,
     filled,
     totals,
@@ -1393,7 +1403,7 @@ function describeEvent(e, g) {
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
   if (e.t === 'score') return `${who}, ${label(e.cat)}: ${e.v}${e.face ? ` (${e.face}s)` : ''}`;
   if (e.t === 'clear') return `${who}, cleared ${label(e.cat)}`;
-  return `${who}, ${label(e.id)} ${e.d > 0 ? '+1' : '−1'}`;
+  return `${who}, ${label(e.id)} ${e.d > 0 ? '+1' : '−1'}${e.face ? ` (${e.face}s)` : ''}`;
 }
 
 // ---- History export / import (shared file format for every Score Keeper UI) ----
@@ -1493,7 +1503,6 @@ const GAME_STATS = {
   players: (c) => c.n,
   // Yahtzee (sheet games): 'box:<category>' is the number in that box
   yahtzees: (c) => (c.sheet ? (c.st.scores[c.p].yahtzee > 0 ? 1 : 0) + (c.st.counters[c.p].yahtzeeBonus ?? 0) : undefined),
-  yahtzeeFace: (c) => (c.sheet && c.st.scores[c.p].yahtzee > 0 ? c.st.faces[c.p].yahtzee : undefined), // if the entry recorded one
   upperTotal: (c) => c.st.derived?.[c.p].upperTotal,
   scratches: (c) => (c.sheet ? c.def.categories.filter((k) => c.st.scores[c.p][k.id] === 0).length : undefined),
   filled: (c) => (c.sheet ? c.st.filled[c.p] : undefined),
@@ -1518,7 +1527,14 @@ const GAME_STATS = {
   stole: (c) => (c.st.final && c.st.complete ? +(soleWinner(c.st) === c.p && c.st.final.p !== c.p) : undefined), // Farkle final round
   notOnBoard: (c) => (c.st.onBoard && c.st.complete ? +!c.st.onBoard[c.p] : undefined),
 };
-const gameStat = (name, c) => (name.startsWith('box:') ? (c.sheet ? c.st.scores[c.p][name.slice(4)] : undefined) : GAME_STATS[name]?.(c));
+// Faces noted for a player's Yahtzees: the Yahtzee box (if 50) and each bonus check.
+const yahtzeeFaces = (c) => [...(c.st.scores[c.p].yahtzee > 0 ? [c.st.faces[c.p].yahtzee] : []), ...(c.st.counterFaces[c.p].yahtzeeBonus ?? [])];
+function gameStat(name, c) {
+  if (name.startsWith('box:')) return c.sheet ? c.st.scores[c.p][name.slice(4)] : undefined;
+  // 'yahtzeesOf:<face>': Yahtzees of that face in the game (box and bonus), where the face was noted
+  if (name.startsWith('yahtzeesOf:')) return c.sheet ? yahtzeeFaces(c).filter((f) => f === Number(name.slice(11))).length : undefined;
+  return GAME_STATS[name]?.(c);
+}
 
 // ---- Career stats: one player's finished games, oldest first ----------------------
 // games: [{gameId, at, won, lost, multi, earned: Set(game achievement ids)}]
@@ -1555,7 +1571,7 @@ const holds = (cond, v) =>
 
 const knownStat = (name, career) => {
   if (career) return name in CAREER_STATS || /^(games|wins|earned):[\w-]+$/.test(name);
-  return name in GAME_STATS || /^box:\w+$/.test(name);
+  return name in GAME_STATS || /^box:\w+$/.test(name) || /^yahtzeesOf:[1-6]$/.test(name);
 };
 const optNumber = (x) => x === undefined || Number.isFinite(x);
 // Clean a list from a file: keep the well-formed achievements, drop the rest (with the
@@ -1919,7 +1935,7 @@ navigator.storage?.persist?.().catch(() => {});
 const ui = {
   screen: 'home', // 'home' | 'setup' | 'game' | 'view' (a history game, read only) | 'awards'
   view: null, // the history row being viewed (has .game)
-  panel: null, // entry panel: {kind:'cat', p, id} | {kind:'hand', p, r, seq} | {kind:'target'}
+  panel: null, // entry panel: {kind:'cat', p, id} | {kind:'hand', p, r, seq} | {kind:'target'} | {kind:'bonus', p, id}
   entry: '', // digits typed on the keypad
   dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'sync'}
   setup: null, // {id, last, count, names}
@@ -2296,6 +2312,11 @@ function renderPanel() {
       .map((q) => (q.append ? `<button class="chip" data-act="key" data-k="${q.append}">+${q.append}</button>` : `<button class="chip ${v === q.value ? 'on' : ''}" data-act="choose" data-v="${q.value}">${esc(q.text)}</button>`))
       .join('');
     html = `${head}${steps}${quick ? `<div class="presets quick">${quick}</div>` : ''}<div class="pgrid"><div>${display(ph)}</div>${keypad(true)}</div><div class="acts">${acts}</div>`;
+  } else if (pk.kind === 'bonus') {
+    const ctr = def.counters.find((c) => c.id === pk.id);
+    const faces = [1, 2, 3, 4, 5, 6].map((k) => `<button data-act="choose" data-v="1" data-face="${k}">+${ctr.per}<small>five ${k}s</small></button>`).join('');
+    html = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(ctr.label)} ${st.counters[pk.p][pk.id] + 1} · which Yahtzee?</div></div>${close}</div>
+      <div class="picks faces">${faces}</div><div class="acts"><button class="btn" data-act="close">Cancel</button></div>`;
   } else if (pk.kind === 'target') {
     const presets = def.targetPresets.map((t) => `<button class="chip ${st.target === t ? 'on' : ''}" data-act="choose" data-v="${t}">${t}</button>`).join('');
     html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full ${esc(def.roundLabel.toLowerCase())} leaves someone at or past it.</div></div>${close}</div>
@@ -2403,6 +2424,10 @@ function choose(v, face) {
     commit({t: 'target', v});
     return closePanel();
   }
+  if (pk.kind === 'bonus') {
+    commit({t: 'count', p: pk.p, id: pk.id, d: 1, face});
+    return closePanel();
+  }
   if (pk.kind === 'cat') {
     commit(face ? {t: 'score', p: pk.p, cat: pk.id, v, face} : {t: 'score', p: pk.p, cat: pk.id, v});
     return closePanel();
@@ -2414,7 +2439,7 @@ function choose(v, face) {
 }
 function key(k) {
   const pk = ui.panel;
-  if (!pk || (pk.kind === 'cat' && defOf(game).categories.find((c) => c.id === pk.id).keypad === false)) return;
+  if (!pk || pk.kind === 'bonus' || (pk.kind === 'cat' && defOf(game).categories.find((c) => c.id === pk.id).keypad === false)) return;
   const neg = ui.entry.startsWith('-');
   let digits = ui.entry.replace('-', '');
   if (k === 'back') {
@@ -2590,8 +2615,10 @@ function act(a) {
       const ctr = def.counters.find((c) => c.id === a.id);
       const p = Number(a.p);
       const count = st().counters[p][a.id];
-      commit({t: 'count', p, id: a.id, d: Number(a.i) < count ? -1 : 1});
       if (ctr && count >= ctr.max && Number(a.i) >= count) toast(`All ${ctr.max} boxes are checked.`);
+      // Checking a Yahtzee bonus asks the face it was made of (as the Yahtzee box does).
+      else if (a.id === 'yahtzeeBonus' && Number(a.i) >= count) openPanel({kind: 'bonus', p, id: a.id});
+      else commit({t: 'count', p, id: a.id, d: Number(a.i) < count ? -1 : 1});
       break;
     }
     case 'hand': {

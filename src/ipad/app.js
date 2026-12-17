@@ -38,7 +38,7 @@ navigator.storage?.persist?.().catch(() => {});
 const ui = {
   screen: 'home', // 'home' | 'setup' | 'game' | 'view' (a history game, read only) | 'awards'
   view: null, // the history row being viewed (has .game)
-  panel: null, // entry panel: {kind:'cat', p, id} | {kind:'hand', p, r, seq} | {kind:'target'}
+  panel: null, // entry panel: {kind:'cat', p, id} | {kind:'hand', p, r, seq} | {kind:'target'} | {kind:'bonus', p, id}
   entry: '', // digits typed on the keypad
   dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'sync'}
   setup: null, // {id, last, count, names}
@@ -415,6 +415,11 @@ function renderPanel() {
       .map((q) => (q.append ? `<button class="chip" data-act="key" data-k="${q.append}">+${q.append}</button>` : `<button class="chip ${v === q.value ? 'on' : ''}" data-act="choose" data-v="${q.value}">${esc(q.text)}</button>`))
       .join('');
     html = `${head}${steps}${quick ? `<div class="presets quick">${quick}</div>` : ''}<div class="pgrid"><div>${display(ph)}</div>${keypad(true)}</div><div class="acts">${acts}</div>`;
+  } else if (pk.kind === 'bonus') {
+    const ctr = def.counters.find((c) => c.id === pk.id);
+    const faces = [1, 2, 3, 4, 5, 6].map((k) => `<button data-act="choose" data-v="1" data-face="${k}">+${ctr.per}<small>five ${k}s</small></button>`).join('');
+    html = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(ctr.label)} ${st.counters[pk.p][pk.id] + 1} · which Yahtzee?</div></div>${close}</div>
+      <div class="picks faces">${faces}</div><div class="acts"><button class="btn" data-act="close">Cancel</button></div>`;
   } else if (pk.kind === 'target') {
     const presets = def.targetPresets.map((t) => `<button class="chip ${st.target === t ? 'on' : ''}" data-act="choose" data-v="${t}">${t}</button>`).join('');
     html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full ${esc(def.roundLabel.toLowerCase())} leaves someone at or past it.</div></div>${close}</div>
@@ -522,6 +527,10 @@ function choose(v, face) {
     commit({t: 'target', v});
     return closePanel();
   }
+  if (pk.kind === 'bonus') {
+    commit({t: 'count', p: pk.p, id: pk.id, d: 1, face});
+    return closePanel();
+  }
   if (pk.kind === 'cat') {
     commit(face ? {t: 'score', p: pk.p, cat: pk.id, v, face} : {t: 'score', p: pk.p, cat: pk.id, v});
     return closePanel();
@@ -533,7 +542,7 @@ function choose(v, face) {
 }
 function key(k) {
   const pk = ui.panel;
-  if (!pk || (pk.kind === 'cat' && defOf(game).categories.find((c) => c.id === pk.id).keypad === false)) return;
+  if (!pk || pk.kind === 'bonus' || (pk.kind === 'cat' && defOf(game).categories.find((c) => c.id === pk.id).keypad === false)) return;
   const neg = ui.entry.startsWith('-');
   let digits = ui.entry.replace('-', '');
   if (k === 'back') {
@@ -709,8 +718,10 @@ function act(a) {
       const ctr = def.counters.find((c) => c.id === a.id);
       const p = Number(a.p);
       const count = st().counters[p][a.id];
-      commit({t: 'count', p, id: a.id, d: Number(a.i) < count ? -1 : 1});
       if (ctr && count >= ctr.max && Number(a.i) >= count) toast(`All ${ctr.max} boxes are checked.`);
+      // Checking a Yahtzee bonus asks the face it was made of (as the Yahtzee box does).
+      else if (a.id === 'yahtzeeBonus' && Number(a.i) >= count) openPanel({kind: 'bonus', p, id: a.id});
+      else commit({t: 'count', p, id: a.id, d: Number(a.i) < count ? -1 : 1});
       break;
     }
     case 'hand': {

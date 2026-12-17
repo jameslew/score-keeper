@@ -47,7 +47,6 @@ export const GAME_STATS = {
   players: (c) => c.n,
   // Yahtzee (sheet games): 'box:<category>' is the number in that box
   yahtzees: (c) => (c.sheet ? (c.st.scores[c.p].yahtzee > 0 ? 1 : 0) + (c.st.counters[c.p].yahtzeeBonus ?? 0) : undefined),
-  yahtzeeFace: (c) => (c.sheet && c.st.scores[c.p].yahtzee > 0 ? c.st.faces[c.p].yahtzee : undefined), // if the entry recorded one
   upperTotal: (c) => c.st.derived?.[c.p].upperTotal,
   scratches: (c) => (c.sheet ? c.def.categories.filter((k) => c.st.scores[c.p][k.id] === 0).length : undefined),
   filled: (c) => (c.sheet ? c.st.filled[c.p] : undefined),
@@ -72,7 +71,14 @@ export const GAME_STATS = {
   stole: (c) => (c.st.final && c.st.complete ? +(soleWinner(c.st) === c.p && c.st.final.p !== c.p) : undefined), // Farkle final round
   notOnBoard: (c) => (c.st.onBoard && c.st.complete ? +!c.st.onBoard[c.p] : undefined),
 };
-const gameStat = (name, c) => (name.startsWith('box:') ? (c.sheet ? c.st.scores[c.p][name.slice(4)] : undefined) : GAME_STATS[name]?.(c));
+// Faces noted for a player's Yahtzees: the Yahtzee box (if 50) and each bonus check.
+const yahtzeeFaces = (c) => [...(c.st.scores[c.p].yahtzee > 0 ? [c.st.faces[c.p].yahtzee] : []), ...(c.st.counterFaces[c.p].yahtzeeBonus ?? [])];
+function gameStat(name, c) {
+  if (name.startsWith('box:')) return c.sheet ? c.st.scores[c.p][name.slice(4)] : undefined;
+  // 'yahtzeesOf:<face>': Yahtzees of that face in the game (box and bonus), where the face was noted
+  if (name.startsWith('yahtzeesOf:')) return c.sheet ? yahtzeeFaces(c).filter((f) => f === Number(name.slice(11))).length : undefined;
+  return GAME_STATS[name]?.(c);
+}
 
 // ---- Career stats: one player's finished games, oldest first ----------------------
 // games: [{gameId, at, won, lost, multi, earned: Set(game achievement ids)}]
@@ -109,7 +115,7 @@ const holds = (cond, v) =>
 
 const knownStat = (name, career) => {
   if (career) return name in CAREER_STATS || /^(games|wins|earned):[\w-]+$/.test(name);
-  return name in GAME_STATS || /^box:\w+$/.test(name);
+  return name in GAME_STATS || /^box:\w+$/.test(name) || /^yahtzeesOf:[1-6]$/.test(name);
 };
 const optNumber = (x) => x === undefined || Number.isFinite(x);
 // Clean a list from a file: keep the well-formed achievements, drop the rest (with the

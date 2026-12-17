@@ -201,7 +201,7 @@ from the menu with who has each one.
 Nothing about them is stored. They're worked out from the finished games in the history
 every time, so changing the list counts for past games too, and every synced device agrees.
 Players are matched by name, ignoring case and spaces. A Yahtzee's face (1s to 6s) is noted
-when the Yahtzee box is filled, for "Lamest Yahtzee Ever" and "The Big One".
+when the Yahtzee box is filled or a bonus box is checked, for "Lamest Yahtzee Ever" and "The Big One".
 
 The built-in list is [`src/achievements.json`](src/achievements.json). To keep a house
 list instead, copy it as `achievements.json` into the sync server's data folder (beside
@@ -220,7 +220,7 @@ achievements show as they happen unless a condition needs the game over or `fina
 | `won`, `margin`, `lastPlace` | won outright (vs at least one player); winning margin; alone in last |
 | `total`, `players` | the player's total; number of players |
 | `box:<category>` | a Yahtzee box, e.g. `box:chance` (ids in `src/engine.js`) |
-| `yahtzees`, `yahtzeeFace`, `upperTotal`, `scratches`, `filled` | Yahtzee: Yahtzees rolled (box + bonus checks), face of the Yahtzee, upper section, 0 boxes, boxes filled |
+| `yahtzees`, `yahtzeesOf:<1-6>`, `upperTotal`, `scratches`, `filled` | Yahtzee: Yahtzees rolled (box + bonus checks), Yahtzees of one face, upper section, 0 boxes, boxes filled |
 | `bestRow`, `worstRow`, `rows` | Rummy/Farkle: best and worst single hand or turn, rows played |
 | `zeroRun`, `negativeRun`, `topRun` | most 0s in a row (Farkle: farkles), most negatives in a row, most outright-top rows in a row |
 | `ledAll`, `maxDeficit` | won after leading after every row (3+); most points behind the leader after a row |

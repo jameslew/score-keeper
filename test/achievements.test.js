@@ -118,3 +118,15 @@ test('Yahtzee face: re-picking 50 with another face is a change, not a no-op', (
   assert.equal(apply(YAHTZEE, g2, {t: 'score', p: 0, cat: 'yahtzee', v: 50, face: 6}), g2);
   assert.throws(() => apply(YAHTZEE, g, {t: 'score', p: 0, cat: 'yahtzee', v: 50, face: 7}));
 });
+
+test('Yahtzee face on a bonus check counts too; unchecking takes the latest off', () => {
+  const g = play(YAHTZEE, ['A'], [
+    {t: 'score', p: 0, cat: 'yahtzee', v: 50, face: 3},
+    {t: 'count', p: 0, id: 'yahtzeeBonus', d: 1, face: 6},
+    {t: 'count', p: 0, id: 'yahtzeeBonus', d: 1, face: 1},
+  ]);
+  assert.ok(earned(g).includes('y-ones/0') && earned(g).includes('y-sixes/0'));
+  const g2 = apply(YAHTZEE, g, {t: 'count', p: 0, id: 'yahtzeeBonus', d: -1});
+  assert.ok(!earned(g2).includes('y-ones/0') && earned(g2).includes('y-sixes/0'));
+  assert.throws(() => apply(YAHTZEE, g, {t: 'count', p: 0, id: 'yahtzeeBonus', d: -1, face: 2}));
+});
