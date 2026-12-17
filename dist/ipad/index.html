@@ -387,17 +387,14 @@ canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-inde
 .ach { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px; border-radius: 999px;
   background: var(--paper); border: 1px solid var(--line); font-size: 15px; }
 .ach .i { width: 17px; height: 17px; color: var(--pc, var(--accent)); }
-.achlog, .achlist { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-.achlog li, .achlist li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.achlog li:last-child, .achlist li:last-child { border-bottom: 0; }
-.achlog li { cursor: pointer; }
-.achlog li:active { background: var(--accent-soft); }
-.achlog .i, .achlist .i { width: 24px; height: 24px; color: var(--accent); }
+.achlist { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.achlist li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.achlist li:last-child { border-bottom: 0; }
+.achlist .i { width: 24px; height: 24px; color: var(--accent); }
 .achlist li:not(.got) .i { color: var(--faint); }
 .achlist li:not(.got) .what b { color: var(--muted); }
-.achlog .what b, .achlist .what b { display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; }
-.achlog small, .achlist small { display: block; color: var(--muted); font-size: 14px; }
-.achlog .who { text-align: right; font-weight: 600; }
+.achlist .what b { display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.achlist small { display: block; color: var(--muted); font-size: 14px; }
 .achlist .who { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 420px; }
 .achlist .who small { white-space: nowrap; }
 .achlist .holder { display: inline-block; line-height: 1.5; padding: 2px 10px; border-radius: 999px; background: var(--win); font-weight: 600; font-size: 15px; white-space: nowrap; }
@@ -408,6 +405,10 @@ canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-inde
 .achplayers span { color: var(--muted); font-size: 14px; }
 .achsource { color: var(--muted); font-size: 14px; margin: 0; }
 .picks.faces { grid-template-columns: repeat(3, 1fr); }
+.achrow { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-top: -4px; }
+.achrow::-webkit-scrollbar { display: none; }
+.achrow .ach { flex: none; min-height: 40px; white-space: nowrap; cursor: pointer; }
+.achrow .ach small { color: var(--muted); font-size: 13px; margin-left: 4px; }
 
 /* theme: birthday-astronomy */
 [data-theme="birthday-astronomy"] {
@@ -3238,20 +3239,16 @@ function earnedChips(g) {
   if (!got.length) return '';
   return `<div class="earned">${got.map(({id, p}) => `<span class="ach" style="--pc:${pc(p)}">${I.trophy}<b>${esc(achById(id).name)}</b> ${esc(g.players[p])}</span>`).join('')}</div>`;
 }
+// Menu: hidden until someone has earned one; then one compact row of the latest (it
+// scrolls sideways) so the history below stays on screen.
 function awardsSection() {
-  const {players, log} = earnedAll();
-  const recent = log.slice(0, 5)
-    .map((x) => {
-      const a = achById(x.id);
-      const pr = players.find((p) => p.key === x.key);
-      const count = pr?.awards.find((w) => w.id === x.id)?.count ?? 1;
-      const again = x.first ? (count > 1 ? 'first time' : 'new') : 'again';
-      return `<li data-act="awards">${I.trophy}<span class="what"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>
-        <span class="who">${esc(x.name)}<small>${esc(gameLabel(a))} · ${esc(describeDate(x.at, true))} · ${again}</small></span></li>`;
-    })
+  const {log} = earnedAll();
+  if (!log.length) return '';
+  const recent = log.slice(0, 8)
+    .map((x) => `<button class="ach" data-act="awards">${I.trophy}<b>${esc(achById(x.id).name)}</b> ${esc(x.name)}<small>${esc(describeDate(x.at, true))}</small></button>`)
     .join('');
-  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all ${ach.list.length}</button></div>
-    ${recent ? `<ul class="achlog">${recent}</ul>` : '<div class="empty">Finish a game to start earning them. Tap See all for the list.</div>'}</section>`;
+  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all</button></div>
+    <div class="achrow">${recent}</div></section>`;
 }
 function awardsView() {
   const {players} = earnedAll();

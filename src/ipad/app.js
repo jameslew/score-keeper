@@ -1332,20 +1332,16 @@ function earnedChips(g) {
   if (!got.length) return '';
   return `<div class="earned">${got.map(({id, p}) => `<span class="ach" style="--pc:${pc(p)}">${I.trophy}<b>${esc(achById(id).name)}</b> ${esc(g.players[p])}</span>`).join('')}</div>`;
 }
+// Menu: hidden until someone has earned one; then one compact row of the latest (it
+// scrolls sideways) so the history below stays on screen.
 function awardsSection() {
-  const {players, log} = earnedAll();
-  const recent = log.slice(0, 5)
-    .map((x) => {
-      const a = achById(x.id);
-      const pr = players.find((p) => p.key === x.key);
-      const count = pr?.awards.find((w) => w.id === x.id)?.count ?? 1;
-      const again = x.first ? (count > 1 ? 'first time' : 'new') : 'again';
-      return `<li data-act="awards">${I.trophy}<span class="what"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>
-        <span class="who">${esc(x.name)}<small>${esc(gameLabel(a))} · ${esc(describeDate(x.at, true))} · ${again}</small></span></li>`;
-    })
+  const {log} = earnedAll();
+  if (!log.length) return '';
+  const recent = log.slice(0, 8)
+    .map((x) => `<button class="ach" data-act="awards">${I.trophy}<b>${esc(achById(x.id).name)}</b> ${esc(x.name)}<small>${esc(describeDate(x.at, true))}</small></button>`)
     .join('');
-  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all ${ach.list.length}</button></div>
-    ${recent ? `<ul class="achlog">${recent}</ul>` : '<div class="empty">Finish a game to start earning them. Tap See all for the list.</div>'}</section>`;
+  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all</button></div>
+    <div class="achrow">${recent}</div></section>`;
 }
 function awardsView() {
   const {players} = earnedAll();
