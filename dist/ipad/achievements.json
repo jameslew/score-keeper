@@ -8,7 +8,7 @@
     {"id": "y-ones", "game": "yahtzee", "name": "Lamest Yahtzee Ever", "desc": "A Yahtzee of 1s", "when": [{"stat": "yahtzeeFace", "eq": 1}]},
     {"id": "y-sixes", "game": "yahtzee", "name": "The Big One", "desc": "A Yahtzee of 6s", "when": [{"stat": "yahtzeeFace", "eq": 6}]},
     {"id": "y-chance-low", "game": "yahtzee", "name": "Scraping the Bottom of the Barrel, Eh?", "desc": "Chance of less than 10", "when": [{"stat": "box:chance", "max": 9}]},
-    {"id": "y-chance-30", "game": "yahtzee", "name": "Chance of a Lifetime", "desc": "Chance of 30", "when": [{"stat": "box:chance", "min": 30}]},
+    {"id": "y-chance-30", "game": "yahtzee", "name": "Chance of a Lifetime", "desc": "Chance of 29 or more", "when": [{"stat": "box:chance", "min": 29}]},
     {"id": "y-so-close", "game": "yahtzee", "name": "So Close", "desc": "Finish the upper section 1 to 3 short of the bonus", "when": [{"stat": "filled", "min": 13}, {"stat": "upperTotal", "min": 60, "max": 62}]},
     {"id": "y-top-heavy", "game": "yahtzee", "name": "Top Heavy", "desc": "Upper section of 80 or more", "when": [{"stat": "upperTotal", "min": 80}]},
     {"id": "y-slam", "game": "yahtzee", "name": "Grand Slam", "desc": "Full house, both straights and a Yahtzee in one game", "when": [{"stat": "box:fullHouse", "min": 1}, {"stat": "box:smStraight", "min": 1}, {"stat": "box:lgStraight", "min": 1}, {"stat": "box:yahtzee", "min": 1}]},
