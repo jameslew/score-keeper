@@ -143,9 +143,9 @@ export function describeEvent(e, g) {
   if (def.type === 'rounds')
     return e.t === 'score' ? `${who}, ${def.roundLabel.toLowerCase()} ${e.r + 1}: ${e.v}` : `${who}, cleared ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
-  if (e.t === 'score') return `${who}, ${label(e.cat)}: ${e.v}`;
+  if (e.t === 'score') return `${who}, ${label(e.cat)}: ${e.v}${e.face ? ` (${e.face}s)` : ''}`;
   if (e.t === 'clear') return `${who}, cleared ${label(e.cat)}`;
-  return `${who}, ${label(e.id)} ${e.d > 0 ? '+1' : '−1'}`;
+  return `${who}, ${label(e.id)} ${e.d > 0 ? '+1' : '−1'}${e.face ? ` (${e.face}s)` : ''}`;
 }
 
 // ---- History export / import (shared file format for every Score Keeper UI) ----

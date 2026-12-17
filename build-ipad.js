@@ -12,7 +12,7 @@ const read = (p) => readFileSync(new URL(p, root), 'utf8');
 const out = (p) => new URL(`dist/ipad/${p}`, root);
 
 // Same approach as build.js: dependencies first, one shared block scope.
-const modules = ['src/engine.js', 'src/session.js', 'src/sync.js', 'src/themes.js', 'src/birthdays.js', 'src/ipad/app.js'];
+const modules = ['src/engine.js', 'src/session.js', 'src/achievements.js', 'src/sync.js', 'src/themes.js', 'src/birthdays.js', 'src/ipad/app.js'];
 const strip = (src) =>
   src
     .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
@@ -36,7 +36,12 @@ const themes = readdirSync(new URL(themeDir, root), {withFileTypes: true})
 if (themes.filter((t) => t.meta.isDefault).length > 1) throw new Error('only one theme can be the default');
 const themeCss = themes.map((t) => `/* theme: ${t.meta.id} */\n${t.css}`).join('\n');
 
-const bundle = [`// ---- themes (generated from ${themeDir}) ----\nconst THEMES = ${JSON.stringify(themes.map((t) => t.meta))};`]
+// Achievements: the built-in list (the sync server's achievements.json can replace it).
+const achievements = JSON.parse(read('src/achievements.json'));
+const bundle = [
+  `// ---- themes (generated from ${themeDir}) ----\nconst THEMES = ${JSON.stringify(themes.map((t) => t.meta))};`,
+  `// ---- built-in achievements (src/achievements.json) ----\nconst BUILTIN_ACHIEVEMENTS = ${JSON.stringify(achievements)};`,
+]
   .concat(modules.map((m) => `// ---- ${m} ----\n${strip(read(m))}`))
   .join('\n');
 
@@ -75,6 +80,8 @@ const manifest = {
 
 mkdirSync(out('icons/'), {recursive: true});
 writeFileSync(out('index.html'), html);
+// A copy of the built-in list to start a house list from (see README).
+writeFileSync(out('achievements.json'), read('src/achievements.json'));
 writeFileSync(out('manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
 writeFileSync(out('sw.js'), read('src/ipad/sw.js').replace('/*VERSION*/', version));
 for (const f of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) copyFileSync(new URL(`src/ipad/icons/${f}`, root), out(`icons/${f}`));

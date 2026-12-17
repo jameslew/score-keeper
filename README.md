@@ -19,7 +19,7 @@ Requires Node.js 20 or newer. There are no npm dependencies.
 
 ```sh
 node build.js                  # rebuild dist/index.html after editing src/
-node --test test/engine.test.js
+node --test test/*.test.js
 ```
 
 ## Layout
@@ -190,6 +190,54 @@ case-file, hollywood, and party for anyone else). They never show in the picker 
 Automatic. To try one once, open the app with `?birthday=<name or pack>`, for example
 `https://scores.example.org/ipad/?birthday=astronomy`: nothing is saved, and reloading
 without it goes back to normal.
+
+## Achievements (iPad app)
+
+Fun milestones like "Monster Hand" (a Rummy hand over 175), "Somebody Check Those Dice"
+(3 Yahtzees in one game) or "Scraping the Bottom of the Barrel, Eh?" (Chance under 10).
+They pop up as they're earned, show on a finished game's banner, and have their own screen
+from the menu with who has each one.
+
+Nothing about them is stored. They're worked out from the finished games in the history
+every time, so changing the list counts for past games too, and every synced device agrees.
+Players are matched by name, ignoring case and spaces. A Yahtzee's face (1s to 6s) is noted
+when the Yahtzee box is filled or a bonus box is checked, for "Lamest Yahtzee Ever" and "The Big One".
+
+The built-in list is [`src/achievements.json`](src/achievements.json). To keep a house
+list instead, copy it as `achievements.json` into the sync server's data folder (beside
+`score-keeper.db`) and edit it there; `GET /api/achievements` serves it, the app picks it
+up within the hour (or when reopened) and keeps a copy for offline. A file that doesn't
+parse is reported on the Achievements screen and the last good list stays in use; entries
+the app doesn't understand are skipped and named there.
+
+Only games finished on or after the file's `"since"` date (`YYYY-MM-DD`, local time) count;
+leave it out to count the whole history. The built-in list starts on 2026-12-17, the day
+achievements arrived. Each entry is `{id, game, name, desc, when: [conditions], final?}`. `game` is `yahtzee`,
+`rummy`, `farkle`, or `all` for career ones (earned once). Every condition must hold; a
+condition is `{stat, min?, max?, eq?}` (no bounds = the stat is 1 or more). Game
+achievements show as they happen unless a condition needs the game over or `final` is true.
+
+| Game stats (per player, per game) | |
+| --- | --- |
+| `won`, `margin`, `lastPlace` | won outright (vs at least one player); winning margin; alone in last |
+| `total`, `players` | the player's total; number of players |
+| `box:<category>` | a Yahtzee box, e.g. `box:chance` (ids in `src/engine.js`) |
+| `yahtzees`, `yahtzeesOf:<1-6>`, `upperTotal`, `scratches`, `filled` | Yahtzee: Yahtzees rolled (box + bonus checks), Yahtzees of one face, upper section, 0 boxes, boxes filled |
+| `bestRow`, `worstRow`, `rows` | Rummy/Farkle: best and worst single hand or turn, rows played |
+| `zeroRun`, `negativeRun`, `topRun` | most 0s in a row (Farkle: farkles), most negatives in a row, most outright-top rows in a row |
+| `ledAll`, `maxDeficit` | won after leading after every row (3+); most points behind the leader after a row |
+| `stole`, `notOnBoard` | Farkle: won after someone else started the final round; never got on the board |
+
+| Career stats (game `all`) | |
+| --- | --- |
+| `games`, `wins`, `games:<game>`, `wins:<game>` | finished games and outright wins, overall or for one game |
+| `winStreak`, `lossStreak` | longest run of wins or losses (games with 2+ players) |
+| `winsInADay`, `gamesInADay`, `days` | most wins or games on one day; days played |
+| `gameTypesWon` | how many different games they've won |
+| `earned:<id>` | games in which they earned that game achievement |
+
+A new kind of stat needs code in `src/achievements.js`; new achievements from these stats
+only need the file.
 
 ## Shared history on a home server (optional)
 

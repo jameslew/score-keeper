@@ -143,9 +143,11 @@ export function newGame(def, players) {
 }
 
 // Events:
-//   {t:'score', p, cat, v}   set (or correct) a category
+//   {t:'score', p, cat, v}   set (or correct) a category; optional face: 1-6 (the dice
+//                            a Yahtzee was made of; display and achievements only)
 //   {t:'clear', p, cat}      empty a category (correction)
-//   {t:'count', p, id, d}    change a counter by d (+1/-1)
+//   {t:'count', p, id, d}    change a counter by d (+1/-1); a +1 may carry face (1-6),
+//                            like a score (the dice of a bonus Yahtzee)
 //   {t:'end'}                players call the game over (any game type; Undo reopens it).
 //                            Scores can still be corrected after it.
 // apply() validates and returns a new game, or throws. Games are never mutated.
@@ -161,7 +163,10 @@ export function apply(def, game, event) {
     const cat = def.categories.find((c) => c.id === event.cat);
     if (!cat) throw new RangeError(`Unknown category ${event.cat}`);
     if (!isValidScore(event.v)) throw new RangeError(`Scores are whole numbers from 0 to ${MAX_SCORE}`);
-    if (state.scores[p][cat.id] === event.v) return game; // no-op
+    // Optional face (1-6) of the dice behind a score, e.g. a Yahtzee of 1s. Only for
+    // achievements; it never changes the math.
+    if (event.face !== undefined && !(Number.isInteger(event.face) && event.face >= 1 && event.face <= 6)) throw new RangeError('Bad face');
+    if (state.scores[p][cat.id] === event.v && state.faces[p][cat.id] === event.face) return game; // no-op
   } else if (event.t === 'clear') {
     if (state.scores[p][event.cat] === undefined) return game;
   } else if (event.t === 'count') {
@@ -169,6 +174,7 @@ export function apply(def, game, event) {
     if (!ctr) throw new RangeError(`Unknown counter ${event.id}`);
     const next = state.counters[p][ctr.id] + event.d;
     if (next < 0 || next > ctr.max) throw new RangeError(`${ctr.label} count must stay between 0 and ${ctr.max}`);
+    if (event.face !== undefined && !(event.d === 1 && Number.isInteger(event.face) && event.face >= 1 && event.face <= 6)) throw new RangeError('Bad face');
   } else throw new RangeError(`Unknown event ${event.t}`);
   return {...game, events: [...game.events, {...event}]};
 }
@@ -222,14 +228,26 @@ export function deriveState(def, game) {
   if (def.type === 'rounds') return deriveRounds(def, game);
   const n = game.players.length;
   const scores = Array.from({length: n}, () => ({}));
+  const faces = Array.from({length: n}, () => ({}));
   const counters = Array.from({length: n}, () => Object.fromEntries(def.counters.map((c) => [c.id, 0])));
+  // counterFaces[p][id]: the face noted with each +1 still counted (undefined = not noted)
+  const counterFaces = Array.from({length: n}, () => Object.fromEntries(def.counters.map((c) => [c.id, []])));
   const lastFilled = Array(n).fill(-1);
   game.events.forEach((e, i) => {
     if (e.t === 'score') {
       scores[e.p][e.cat] = e.v;
+      faces[e.p][e.cat] = e.face;
       lastFilled[e.p] = i;
-    } else if (e.t === 'clear') delete scores[e.p][e.cat];
-    else if (e.t === 'count') counters[e.p][e.id] += e.d;
+    } else if (e.t === 'clear') {
+      delete scores[e.p][e.cat];
+      delete faces[e.p][e.cat];
+    }
+    else if (e.t === 'count') {
+      counters[e.p][e.id] += e.d;
+      const f = counterFaces[e.p][e.id];
+      if (e.d > 0) f.push(e.face);
+      else f.splice(f.length + e.d, -e.d); // unchecking takes off the latest
+    }
   });
   const derived = scores.map((s, p) => computeDerived(def, s, counters[p]));
   const filled = scores.map((s) => def.categories.filter((c) => s[c.id] !== undefined).length);
@@ -241,7 +259,9 @@ export function deriveState(def, game) {
   const totals = derived.map((d) => d[def.totalId]);
   return {
     scores,
+    faces, // faces[p][cat]: the face recorded with that score, if any
     counters,
+    counterFaces,
     derived,
     filled,
     totals,

@@ -101,3 +101,22 @@ def test_birthdays():
         ]
     finally:
         srv.BIRTHDAYS_PATH = old
+
+
+def test_achievements():
+    import server.app as srv
+    path = Path(tempfile.mkdtemp()) / "achievements.json"
+    old = srv.ACHIEVEMENTS_PATH
+    srv.ACHIEVEMENTS_PATH = path
+    try:
+        r = client.get("/api/achievements")
+        assert r.headers["cache-control"] == "no-store"
+        assert r.json()["achievements"] is None  # no file: the apps use their own list
+        path.write_text('{"since": "2026-12-17", "achievements": [{"id": "x", "game": "rummy", "name": "X", "when": [{"stat": "bestRow", "min": 1}]}]}', encoding="utf-8")
+        body = client.get("/api/achievements").json()
+        assert body["achievements"][0]["id"] == "x" and body["since"] == "2026-12-17"
+        path.write_text('{"achievements": [,]}', encoding="utf-8")
+        body = client.get("/api/achievements").json()
+        assert body["achievements"] is None and "line 1" in body["error"]
+    finally:
+        srv.ACHIEVEMENTS_PATH = old
