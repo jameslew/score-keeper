@@ -6,6 +6,8 @@
 #
 # theme is one of the birthday packs: astronomy, western, blocks, case-file, hollywood,
 # party (balloons and cake). Anything else gets party.
+# Optional background pictures: Media/<person>_001.jpg (png, webp) beside this file. A
+# fifth column gives a different file-name prefix.
 # Quotes are optional; use them only around a message with a comma in it.
 1/15, Sam, astronomy, Happy birthday Sam!
 6/2, Robin, western, "Happy trails, Robin!"

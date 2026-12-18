@@ -22,7 +22,7 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -32,6 +32,13 @@ DIST = Path(os.getenv("STATIC_DIR", str(ROOT / "dist")))
 # Web pages on other addresses that may sync here (the GitHub Pages copy by default).
 # Family birthdays (see birthdays.example.csv). Kept in the data folder, never in the repo.
 BIRTHDAYS_PATH = Path(os.getenv("BIRTHDAYS_PATH", str(DB_PATH.parent / "birthdays.csv"))).expanduser()
+# Birthday background pictures (private photos/art), also only in the data folder:
+# Media/<person>_001.jpg, <person>_002.png, ... The app shows one, faded, behind the sheet.
+MEDIA_DIR = Path(os.getenv("MEDIA_DIR", str(DB_PATH.parent / "Media"))).expanduser()
+MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+MEDIA_NAME = re.compile(r"^[\w][\w .-]{0,80}$")
+
+
 # Achievements list (see src/achievements.json for the built-in one and its format). A copy
 # in the data folder replaces the built-in list on every device that syncs here.
 ACHIEVEMENTS_PATH = Path(os.getenv("ACHIEVEMENTS_PATH", str(DB_PATH.parent / "achievements.json"))).expanduser()
@@ -192,7 +199,8 @@ DATE = re.compile(r"^\s*(\d{1,2})\s*[/-]\s*(\d{1,2})\s*$")
 
 
 def read_birthdays(path: Path) -> list[dict]:
-    """birthdays.csv: one line per person, `month/day, person, theme, message`.
+    """birthdays.csv: one line per person, `month/day, person, theme, message[, pictures]`.
+    pictures (optional) is the file-name prefix in Media/ when it isn't the person's name.
     Blank lines and lines starting with # are skipped; quotes are optional unless a
     field has a comma in it. Lines that don't parse are skipped, not fatal."""
     try:
@@ -214,8 +222,25 @@ def read_birthdays(path: Path) -> list[dict]:
             continue
         theme = (fields[2] if len(fields) > 2 else "").lower()[:30]
         message = (fields[3] if len(fields) > 3 else "")[:80] or f"Happy birthday {person}!"
-        out.append({"month": month, "day": day, "person": person, "theme": theme, "message": message})
+        entry = {"month": month, "day": day, "person": person, "theme": theme, "message": message}
+        pictures = media_for(fields[4] if len(fields) > 4 and fields[4] else person)
+        if pictures:
+            entry["backgrounds"] = pictures
+        out.append(entry)
     return out
+
+
+def media_files() -> list[Path]:
+    try:
+        return sorted(p for p in MEDIA_DIR.iterdir() if p.is_file() and p.suffix.lower() in MEDIA_TYPES and MEDIA_NAME.match(p.name))
+    except (FileNotFoundError, NotADirectoryError, PermissionError):
+        return []
+
+
+def media_for(person: str) -> list[str]:
+    """Pictures named after the person: `Mic_001.jpg` (any case, any number)."""
+    key = re.sub(r"\W", "", person).lower()
+    return [p.name for p in media_files() if re.sub(r"\W", "", p.stem.rsplit("_", 1)[0]).lower() == key and "_" in p.stem]
 
 
 @app.get("/api/birthdays")
@@ -224,6 +249,15 @@ def birthdays(response: Response):
     the file show up without a restart). Empty when there's no file."""
     response.headers["Cache-Control"] = "no-store"
     return {"format": "score-keeper-birthdays", "v": 1, "birthdays": read_birthdays(BIRTHDAYS_PATH)}
+
+
+@app.get("/api/media/{name}")
+def media(name: str):
+    """One birthday background picture from the data folder's Media/ (by exact file name)."""
+    match = next((p for p in media_files() if p.name == name), None)
+    if match is None:
+        raise HTTPException(404, "No such picture.")
+    return FileResponse(match, media_type=MEDIA_TYPES[match.suffix.lower()], headers={"Cache-Control": "max-age=3600"})
 
 
 @app.get("/api/achievements")

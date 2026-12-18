@@ -25,7 +25,11 @@ export function cleanBirthdays(list) {
     if (!person) continue;
     const theme = String(b.theme ?? '').trim().toLowerCase().slice(0, 30);
     const message = String(b.message ?? '').trim().slice(0, 80) || `Happy birthday ${person}!`;
-    out.push({month, day, person, theme, message});
+    const entry = {month, day, person, theme, message};
+    // Background pictures the server found for this person (file names in its Media folder).
+    const pics = Array.isArray(b.backgrounds) ? b.backgrounds.filter((n) => typeof n === 'string' && /^[\w][\w .-]{0,80}$/.test(n)).slice(0, 50) : [];
+    if (pics.length) entry.backgrounds = pics;
+    out.push(entry);
   }
   return out;
 }
@@ -57,4 +61,11 @@ export function previewBirthday(query, list, themes) {
   const pack = q.startsWith(BIRTHDAY_PREFIX) ? q.slice(BIRTHDAY_PREFIX.length) : q;
   if (themes.some((t) => t.id === BIRTHDAY_PREFIX + pack && t.birthday)) return {month: 0, day: 0, person: 'Preview', theme: pack, message: 'Happy birthday!'};
   return null;
+}
+
+// Which of a person's background pictures to show on `date`: the same one all day, the
+// next one next year, so a set of pictures takes turns.
+export function backgroundFor(entry, date) {
+  const list = entry?.backgrounds ?? [];
+  return list.length ? list[date.getFullYear() % list.length] : null;
 }
