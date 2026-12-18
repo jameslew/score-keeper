@@ -185,6 +185,12 @@ folder (beside `score-keeper.db`), one line per person; see
 `GET /api/birthdays` when it syncs (at most every 3 hours) and keeps a copy, so the day
 still works offline. Edit the file; nothing to restart.
 
+A person can also have background pictures: put them in a `Media` folder beside
+`birthdays.csv`, named after them (`Sam_001.jpg`, `Sam_002.png`; jpg, png or webp). On the
+day the app shows one, heavily faded, behind the score sheet (a different one each year
+when there are several). They stay on the server too, served at `/api/media/<file>`. A
+fifth column in `birthdays.csv` sets a different file-name prefix.
+
 Birthday packs are theme folders named `birthday-<pack>` (astronomy, western, blocks,
 case-file, hollywood, and party for anyone else). They never show in the picker or in
 Automatic. To try one once, open the app with `?birthday=<name or pack>`, for example

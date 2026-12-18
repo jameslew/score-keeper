@@ -101,3 +101,25 @@ def test_birthdays():
         ]
     finally:
         srv.BIRTHDAYS_PATH = old
+
+
+def test_birthday_backgrounds():
+    import server.app as srv
+    d = Path(tempfile.mkdtemp())
+    (d / "Media").mkdir()
+    for n in ["Mic_001.jpg", "mic_002.PNG", "Michael_001.jpg", "Star_001.webp", "notes.txt", "Mic.jpg"]:
+        (d / "Media" / n).write_bytes(b"x")
+    (d / "b.csv").write_text("2/4, Mic, hollywood, Hi\n3/1, Kit, party, Yo, Star\n4/1, Robin, western, Hey\n")
+    old = srv.BIRTHDAYS_PATH, srv.MEDIA_DIR
+    srv.BIRTHDAYS_PATH, srv.MEDIA_DIR = d / "b.csv", d / "Media"
+    try:
+        b = client.get("/api/birthdays").json()["birthdays"]
+        assert b[0]["backgrounds"] == ["Mic_001.jpg", "mic_002.PNG"]
+        assert b[1]["backgrounds"] == ["Star_001.webp"]
+        assert "backgrounds" not in b[2]
+        r = client.get("/api/media/Mic_001.jpg")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+        assert client.get("/api/media/notes.txt").status_code == 404
+        assert client.get("/api/media/..%2Fb.csv").status_code == 404
+    finally:
+        srv.BIRTHDAYS_PATH, srv.MEDIA_DIR = old

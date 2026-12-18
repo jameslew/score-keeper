@@ -372,6 +372,15 @@ main.readonly button { pointer-events: none; }
 .bday:active { transform: scale(.995); }
 canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 50; pointer-events: none; }
 
+/* Birthday picture (from the server's Media folder): faded right down so scores stay the
+   thing you read. --photo-fade is how much of the picture shows through. */
+:root { --photo-fade: .14; }
+@media (prefers-color-scheme: dark) { :root { --photo-fade: .12; } }
+html.has-photo[data-theme] body { background-image: none; }
+html.has-photo body::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: var(--bday-photo) center / cover no-repeat; opacity: var(--photo-fade); filter: saturate(.55); }
+html.has-photo #app { position: relative; z-index: 1; }
+
 /* theme: birthday-astronomy */
 [data-theme="birthday-astronomy"] {
   --bg: light-dark(#f5f6fb, #0a0d1f);
@@ -1581,7 +1590,11 @@ function cleanBirthdays(list) {
     if (!person) continue;
     const theme = String(b.theme ?? '').trim().toLowerCase().slice(0, 30);
     const message = String(b.message ?? '').trim().slice(0, 80) || `Happy birthday ${person}!`;
-    out.push({month, day, person, theme, message});
+    const entry = {month, day, person, theme, message};
+    // Background pictures the server found for this person (file names in its Media folder).
+    const pics = Array.isArray(b.backgrounds) ? b.backgrounds.filter((n) => typeof n === 'string' && /^[\w][\w .-]{0,80}$/.test(n)).slice(0, 50) : [];
+    if (pics.length) entry.backgrounds = pics;
+    out.push(entry);
   }
   return out;
 }
@@ -1613,6 +1626,13 @@ function previewBirthday(query, list, themes) {
   const pack = q.startsWith(BIRTHDAY_PREFIX) ? q.slice(BIRTHDAY_PREFIX.length) : q;
   if (themes.some((t) => t.id === BIRTHDAY_PREFIX + pack && t.birthday)) return {month: 0, day: 0, person: 'Preview', theme: pack, message: 'Happy birthday!'};
   return null;
+}
+
+// Which of a person's background pictures to show on `date`: the same one all day, the
+// next one next year, so a set of pictures takes turns.
+function backgroundFor(entry, date) {
+  const list = entry?.backgrounds ?? [];
+  return list.length ? list[date.getFullYear() % list.length] : null;
 }
 
 // ---- src/ipad/app.js ----
@@ -2702,6 +2722,7 @@ function applyTheme() {
   const bar = THEMES.find((t) => t.id === id)?.bar ?? {light: '#fbfaf7', dark: '#11151c'};
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = /dark/.test(m.media) ? bar.dark : bar.light;
   // A birthday that starts (or ends) while the app is open: show or drop the banner.
+  showBackground(bday);
   const key = bday ? `${bday.person}|${id}` : '';
   if (key !== shownBirthday) {
     shownBirthday = key;
@@ -2751,6 +2772,57 @@ async function loadBirthdays(force = false) {
     saveBirthdays();
     applyTheme();
   } catch {} // offline: the saved copy carries on
+}
+// A birthday picture from the server's Media folder, shown faded behind everything (CSS
+// .has-photo). Fetched once, shrunk to screen size and kept in the Cache API so it still
+// shows offline on the day.
+const MEDIA_CACHE = 'score-keeper-media';
+let photoName = null;
+let photoUrl = null;
+async function showBackground(bday) {
+  const name = bday && sync.server ? backgroundFor(bday, new Date()) : null;
+  if (name === photoName) return;
+  photoName = name;
+  const root = document.documentElement;
+  if (!name) {
+    root.classList.remove('has-photo');
+    return;
+  }
+  try {
+    const url = `${sync.server}/api/media/${encodeURIComponent(name)}`;
+    const cache = 'caches' in window ? await caches.open(MEDIA_CACHE) : null;
+    let res = await cache?.match(url);
+    if (!res) {
+      const net = await fetch(url, {cache: 'no-store'});
+      if (!net.ok) throw new Error(`picture ${net.status}`);
+      const small = await shrink(await net.blob(), 1800);
+      res = new Response(small, {headers: {'Content-Type': small.type}});
+      await cache?.put(url, res.clone());
+    }
+    const blob = await res.blob();
+    if (photoName !== name) return; // changed while loading
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = URL.createObjectURL(blob);
+    root.style.setProperty('--bday-photo', `url("${photoUrl}")`);
+    root.classList.add('has-photo');
+  } catch {
+    photoName = null; // try again next time (offline and never cached, or a bad file)
+    root.classList.remove('has-photo');
+  }
+}
+async function shrink(blob, max) {
+  try {
+    const img = await createImageBitmap(blob);
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    if (k === 1 && blob.size < 1.5e6) return blob;
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * k);
+    c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((ok) => c.toBlob((b) => ok(b ?? blob), 'image/jpeg', 0.82));
+  } catch {
+    return blob;
+  }
 }
 function birthdayBanner() {
   const b = birthdayToday();
