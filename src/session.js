@@ -98,6 +98,30 @@ export function nameSuggestions({history = [], games = [], lineup = [], typed = 
   return [...out.values()];
 }
 
+// This week's leaderboard: outright wins in finished games with 2+ players, in the
+// calendar week (Monday to Sunday, local time) holding `now`. Players matched by name
+// like the suggestions. Returns {start, end (ms, Sunday 00:00), leaders: [{name, wins}]}
+// with the top `top` players by wins (ties: most recent win first).
+export function weekLeaders(history, now, top = 3) {
+  const d = new Date(now);
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
+  const end = new Date(new Date(start).getFullYear(), new Date(start).getMonth(), new Date(start).getDate() + 6).getTime();
+  const next = new Date(new Date(start).getFullYear(), new Date(start).getMonth(), new Date(start).getDate() + 7).getTime();
+  const by = new Map();
+  for (const h of history) {
+    if (!h.finished || h.players.length < 2 || h.winners.length !== 1 || h.endedAt < start || h.endedAt >= next) continue;
+    const name = h.players[h.winners[0]];
+    const k = nameKey(name);
+    if (!k || /^player \d$/.test(k)) continue;
+    const e = by.get(k) ?? {name: name.trim().replace(/\s+/g, ' '), wins: 0, last: 0};
+    e.wins++;
+    if (h.endedAt >= e.last) Object.assign(e, {last: h.endedAt, name: name.trim().replace(/\s+/g, ' ')});
+    by.set(k, e);
+  }
+  const leaders = [...by.values()].sort((a, b) => b.wins - a.wins || b.last - a.last).slice(0, top).map(({name, wins}) => ({name, wins}));
+  return {start, end, leaders};
+}
+
 // Finish a partly tapped deal/turn order for n players. Players not tapped keep their
 // seats: they follow on, in column order, after the last one tapped, so one tap just
 // rotates the columns to start with that player.
@@ -143,9 +167,9 @@ export function describeEvent(e, g) {
   if (def.type === 'rounds')
     return e.t === 'score' ? `${who}, ${def.roundLabel.toLowerCase()} ${e.r + 1}: ${e.v}` : `${who}, cleared ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
-  if (e.t === 'score') return `${who}, ${label(e.cat)}: ${e.v}`;
+  if (e.t === 'score') return `${who}, ${label(e.cat)}: ${e.v}${e.face ? ` (${e.face}s)` : ''}`;
   if (e.t === 'clear') return `${who}, cleared ${label(e.cat)}`;
-  return `${who}, ${label(e.id)} ${e.d > 0 ? '+1' : '−1'}`;
+  return `${who}, ${label(e.id)} ${e.d > 0 ? '+1' : '−1'}${e.face ? ` (${e.face}s)` : ''}`;
 }
 
 // ---- History export / import (shared file format for every Score Keeper UI) ----

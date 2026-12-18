@@ -37,6 +37,11 @@ BIRTHDAYS_PATH = Path(os.getenv("BIRTHDAYS_PATH", str(DB_PATH.parent / "birthday
 MEDIA_DIR = Path(os.getenv("MEDIA_DIR", str(DB_PATH.parent / "Media"))).expanduser()
 MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 MEDIA_NAME = re.compile(r"^[\w][\w .-]{0,80}$")
+
+
+# Achievements list (see src/achievements.json for the built-in one and its format). A copy
+# in the data folder replaces the built-in list on every device that syncs here.
+ACHIEVEMENTS_PATH = Path(os.getenv("ACHIEVEMENTS_PATH", str(DB_PATH.parent / "achievements.json"))).expanduser()
 ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "https://jameslew.github.io").split(",") if o.strip()]
 # Any game id the apps define (yahtzee, rummy, farkle, ...): short lowercase names.
 GAME_ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
@@ -253,6 +258,32 @@ def media(name: str):
     if match is None:
         raise HTTPException(404, "No such picture.")
     return FileResponse(match, media_type=MEDIA_TYPES[match.suffix.lower()], headers={"Cache-Control": "max-age=3600"})
+
+
+@app.get("/api/achievements")
+def achievements(response: Response):
+    """The house achievements list, read fresh from the data folder each time, so an edit
+    shows up on the next app refresh. `achievements` is null when there's no file (the
+    apps then use their built-in list). The apps check each entry; here the file only has
+    to be a JSON list in the right wrapper. A file that doesn't parse is reported back so
+    the app can say so, and the apps keep using what they had."""
+    response.headers["Cache-Control"] = "no-store"
+    out = {"format": "score-keeper-achievements", "v": 1, "achievements": None}
+    try:
+        text = ACHIEVEMENTS_PATH.read_text(encoding="utf-8-sig")
+    except (FileNotFoundError, IsADirectoryError, PermissionError, UnicodeDecodeError):
+        return out
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        return {**out, "error": f"achievements.json line {e.lineno}: {e.msg}"}
+    items = data.get("achievements") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return {**out, "error": 'achievements.json needs an "achievements" list'}
+    out = {**out, "achievements": items[:500]}
+    if isinstance(data, dict) and isinstance(data.get("since"), str):
+        out["since"] = data["since"][:10]
+    return out
 
 
 @app.get("/")

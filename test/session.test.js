@@ -74,3 +74,24 @@ test('completeOrder: one tap rotates, untapped players keep their seats', () => 
   assert.deepEqual(completeOrder([1, 3], 4), [1, 3, 0, 2]);
   assert.deepEqual(completeOrder([2, 0, 1], 4), [2, 0, 1, 3]);
 });
+
+test('weekLeaders: calendar week Monday to Sunday, outright wins only, top 3', async () => {
+  const {weekLeaders} = await import('../src/session.js');
+  const thu = new Date(2026, 11, 17, 20).getTime(); // Thu Dec 17 2026
+  const at = (day, h = 20) => new Date(2026, 11, day, h).getTime();
+  const row = (players, winners, endedAt, finished = true) => ({players, winners, endedAt, finished, totals: players.map(() => 0)});
+  const history = [
+    row(['Jim', 'Ann'], [0], at(14, 1)), // Monday just after midnight: counts
+    row(['jim', 'Ann'], [0], at(17)),
+    row(['Ann', 'Kit'], [0], at(16)),
+    row(['Kit', 'Sam'], [0], at(15)),
+    row(['Sam', 'Jim'], [0], at(13)), // last Sunday: no
+    row(['Sam', 'Jim'], [0, 1], at(16)), // tie: no
+    row(['Sam'], [0], at(16)), // solo: no
+    row(['Zed', 'Jim'], [0], at(16), false), // not finished: no
+  ];
+  const w = weekLeaders(history, thu);
+  assert.equal(w.start, new Date(2026, 11, 14).getTime());
+  assert.equal(w.end, new Date(2026, 11, 20).getTime());
+  assert.deepEqual(w.leaders, [{name: 'jim', wins: 2}, {name: 'Ann', wins: 1}, {name: 'Kit', wins: 1}]);
+});
