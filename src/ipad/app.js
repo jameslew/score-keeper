@@ -1364,8 +1364,8 @@ function earnedAll() {
 }
 // Celebration for achievements just earned for the first time in the game being played: a card with
 // confetti, one achievement at a time (‹ 1 of 3 › when several land at once; more that
-// arrive while it's open join the queue). It sits over everything, panel included, and
-// stays until Done or a tap outside it.
+// arrive while it's open join the queue). Modal: it sits over everything, panel
+// included, and only Continue (on the last one) closes it.
 let cel = null; // {items: [{id, player, pc}], i}
 function announce(list, g) {
   // Only a player's first time: anything they already earned in an earlier game is
@@ -1411,15 +1411,14 @@ function showCelebration() {
       <h3>${esc(a.name)}</h3>
       <div class="celwho" style="color:${color}">${esc(player)}</div>
       <p>${esc(a.desc)}</p>
-      <div class="acts">${nav}<button class="btn primary" data-cel="${cel.i + 1 < n ? 'next' : 'done'}">${cel.i + 1 < n ? 'Next' : 'Done'}</button></div>
+      <div class="acts">${nav}<button class="btn primary big" data-cel="${cel.i + 1 < n ? 'next' : 'done'}">${cel.i + 1 < n ? 'Next' : 'Continue'}</button></div>
     </div>`;
   el.hidden = false;
 }
 function celebrationTap(ev) {
   const b = ev.target.closest('[data-cel]');
-  if (!b) {
-    if (!ev.target.closest('.celcard')) cel = null; // tap outside the card: close
-  } else if (b.dataset.cel === 'prev') cel.i = Math.max(0, cel.i - 1);
+  if (!b) return; // modal: taps outside the card do nothing
+  if (b.dataset.cel === 'prev') cel.i = Math.max(0, cel.i - 1);
   else if (b.dataset.cel === 'next') cel.i = Math.min(cel.items.length - 1, cel.i + 1);
   else cel = null;
   showCelebration();
