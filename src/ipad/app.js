@@ -1241,7 +1241,7 @@ function birthdayBanner() {
   const b = birthdayToday();
   if (!b) return '';
   const all = previewQuery ? [b] : birthdaysOn(birthdays.list, new Date());
-  const who = previewQuery ? `Preview of the ${b.theme} birthday theme. Reload without ?birthday to end it.` : `${joinNames(all.map((x) => `${x.person}’s`))} birthday today`;
+  const who = previewQuery ? `Preview of ${b.person === 'Preview' ? `the ${b.theme} birthday theme` : `${b.person}’s birthday`}. Reload without ?birthday to end it.` : `${joinNames(all.map((x) => `${x.person}’s`))} birthday today`;
   return `<button class="bday" data-act="celebrate"><span class="badge" aria-hidden="true"></span>
     <span class="msg"><b>${all.map((x) => esc(x.message)).join('<br>')}</b><small>${esc(who)}</small></span></button>`;
 }
