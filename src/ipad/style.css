@@ -394,7 +394,9 @@ html.has-photo #app { position: relative; z-index: 1; }
 .achlist .holder { display: inline-block; line-height: 1.5; padding: 2px 10px; border-radius: 999px; background: var(--win); font-weight: 600; font-size: 15px; white-space: nowrap; }
 .achlist .holder i { font-style: normal; color: var(--muted); font-weight: 500; }
 .achplayers { display: flex; flex-wrap: wrap; gap: 12px; }
-.achplayers div { padding: 12px 18px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); display: grid; }
+.achplayers button { text-align: left; cursor: pointer; }
+.achplayers button:active { background: var(--accent-soft); }
+.achplayers div, .achplayers button { padding: 12px 18px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); display: grid; }
 .achplayers b { font-family: var(--serif); font-size: 21px; font-weight: 600; }
 .achplayers span { color: var(--muted); font-size: 14px; }
 .achsource { color: var(--muted); font-size: 14px; margin: 0; }
@@ -418,3 +420,14 @@ html.has-photo #app { position: relative; z-index: 1; }
 .pair .leaders { flex-wrap: nowrap; }
 @media (max-width: 900px) { .pair { grid-template-columns: 1fr; } }
 .pair .sechead { min-height: 40px; }
+.celcard.win h3 { font-size: clamp(40px, 7vw, 64px); }
+.celscore { font-size: clamp(26px, 4vw, 34px); font-weight: 700; }
+.celrest { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; color: var(--muted); font-size: 20px; }
+.celrest b { font-family: var(--serif); font-weight: 600; }
+.home h2 .sub { color: var(--muted); font: 500 16px var(--sans); margin-left: 8px; }
+.record { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.record th, .record td { padding: 12px 16px; text-align: right; border-bottom: 1px solid var(--line); font-size: 17px; font-variant-numeric: tabular-nums; }
+.record thead th { font-size: 13px; color: var(--muted); font-weight: 600; background: var(--bg); }
+.record tbody th { text-align: left; font-family: var(--serif); font-weight: 600; font-size: 19px; }
+.record tr:last-child th, .record tr:last-child td { border-bottom: 0; }
+.record tbody tr:first-child { background: var(--win); }

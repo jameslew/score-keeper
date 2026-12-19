@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
-import {weekLeaders, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {weekLeaders, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {localChanges, applyRemote, normalizeServer} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
 import {cleanBirthdays, birthdaysOn, birthdayThemeId, previewBirthday, backgroundFor} from '../birthdays.js';
@@ -36,7 +36,7 @@ navigator.storage?.persist?.().catch(() => {});
 
 // ---- UI state ----
 const ui = {
-  screen: 'home', // 'home' | 'setup' | 'game' | 'view' (a history game, read only) | 'awards'
+  screen: 'home', // 'home' | 'setup' | 'game' | 'view' (a history game, read only) | 'awards' | 'player' (ui.player = name key)
   view: null, // the history row being viewed (has .game)
   panel: null, // entry panel: {kind:'cat', p, id} | {kind:'hand', p, r, seq} | {kind:'target'} | {kind:'bonus', p, id}
   entry: '', // digits typed on the keypad
@@ -110,7 +110,9 @@ function commit(event) {
     game = apply(defOf(game), game, event);
     if (game !== before) {
       game = {...game, updatedAt: Date.now()};
-      announce([...newAchievements(ach.list, before, game), ...careerAwards(before, game)], game);
+      const def = defOf(game);
+      const finished = !deriveState(def, before).complete && deriveState(def, game).complete;
+      announce([...newAchievements(ach.list, before, game), ...careerAwards(before, game)], game, finished);
     }
     return game !== before;
   } catch (err) {
@@ -128,7 +130,7 @@ function render() {
   if (ui.screen === 'view' && !ui.view) ui.screen = 'home';
   const main = document.querySelector('main');
   const keep = main && main.dataset.screen === ui.screen ? main.scrollTop : null;
-  $('app').innerHTML = ui.screen === 'game' || ui.screen === 'view' ? gameView() : ui.screen === 'setup' ? setupView() : ui.screen === 'awards' ? awardsView() : homeView();
+  $('app').innerHTML = ui.screen === 'game' || ui.screen === 'view' ? gameView() : ui.screen === 'setup' ? setupView() : ui.screen === 'awards' ? awardsView() : ui.screen === 'player' ? playerView() : homeView();
   const m = document.querySelector('main');
   if (keep !== null) m.scrollTop = keep;
   if (ui.screen === 'home' && ui.homeScroll != null) {
@@ -623,7 +625,8 @@ function act(a) {
   const st = () => deriveState(defOf(game), game);
   // Viewing a history game: nothing on the sheet can change it.
   if (ui.screen === 'view' && !['viewBack', 'home', 'syncOpen', 'dclose', 'deleteAsk', 'confirmDelete'].includes(a.act)) return;
-  if (ui.screen === 'awards' && !['awardsBack', 'viewGame', 'dclose'].includes(a.act)) return;
+  if (ui.screen === 'awards' && !['awardsBack', 'player', 'dclose'].includes(a.act)) return;
+  if (ui.screen === 'player' && !['playerBack', 'awardsBack', 'dclose'].includes(a.act)) return;
   switch (a.act) {
     case 'viewGame': {
       const row = history.find((h) => h.key === a.key);
@@ -682,6 +685,13 @@ function act(a) {
       break;
     case 'awardsBack':
       go('home');
+      break;
+    case 'player':
+      ui.player = a.key;
+      go('player');
+      break;
+    case 'playerBack':
+      go('awards');
       break;
     case 'home':
       go('home');
@@ -1367,15 +1377,17 @@ function earnedAll() {
 // arrive while it's open join the queue). Modal: it sits over everything, panel
 // included, and only Continue (on the last one) closes it.
 let cel = null; // {items: [{id, player, pc}], i}
-function announce(list, g) {
+function announce(list, g, finished = false) {
   // Only a player's first time: anything they already earned in an earlier game is
   // skipped (it still shows on the finished game's banner and in the counts).
   const had = new Map(earnedAll().players.map((pr) => [pr.key, new Set(pr.awards.map((a) => a.id))]));
   const key = historyKey(g);
   if (history.some((h) => h.key === key)) return; // this game is already counted (shouldn't happen mid-game)
   list = list.filter(({id, p}) => !had.get(nameKey(g.players[p]))?.has(id));
-  if (!list.length) return;
+  if (!list.length && !finished) return;
   const items = list.map(({id, p}) => ({id, player: g.players[p], pc: pc(p)}));
+  // The game just ended: the winner's card comes first, then that game's achievements.
+  if (finished) items.unshift({win: winCard(g)});
   if (cel) cel.items.push(...items);
   else cel = {items, i: 0};
   showCelebration();
@@ -1401,19 +1413,46 @@ function showCelebration() {
     return;
   }
   const n = cel.items.length;
-  const {id, player, pc: color} = cel.items[cel.i];
+  const {id, player, pc: color, win} = cel.items[cel.i];
   const a = achById(id) ?? {name: id, desc: '', game: 'all'};
   const nav = n > 1
     ? `<div class="celnav"><button class="btn" data-cel="prev" ${cel.i ? '' : 'disabled'} aria-label="Previous">${I.back}</button><span>${cel.i + 1} of ${n}</span><button class="btn" data-cel="next" ${cel.i + 1 < n ? '' : 'disabled'} aria-label="Next">${I.next}</button></div>`
     : '';
+  const button = `<button class="btn primary big" data-cel="${cel.i + 1 < n ? 'next' : 'done'}">${cel.i + 1 < n ? (win ? `${n - 1} achievement${n > 2 ? 's' : ''}` : 'Next') : 'Continue'}</button>`;
+  if (win) {
+    el.innerHTML = `<div class="celcard win" role="dialog" aria-label="Game over">
+      <div class="celtop">${I.flag}<span>Game over · ${esc(win.game)}</span></div>
+      <h3 style="color:${win.pc}">${esc(win.title)}</h3>
+      <div class="celscore">${esc(win.score)}</div>
+      <div class="celrest">${win.rest.map((r) => `<span><b style="color:${r.pc}">${esc(r.name)}</b> ${esc(r.score)}</span>`).join('')}</div>
+      <div class="acts">${nav}${button}</div>
+    </div>`;
+    el.hidden = false;
+    return;
+  }
   el.innerHTML = `<div class="celcard" role="dialog" aria-label="Achievement unlocked">
       <div class="celtop">${I.trophy}<span>Achievement unlocked · ${esc(gameLabel(a))}</span></div>
       <h3>${esc(a.name)}</h3>
       <div class="celwho" style="color:${color}">${esc(player)}</div>
       <p>${esc(a.desc)}</p>
-      <div class="acts">${nav}<button class="btn primary big" data-cel="${cel.i + 1 < n ? 'next' : 'done'}">${cel.i + 1 < n ? 'Next' : 'Continue'}</button></div>
+      <div class="acts">${nav}${button}</div>
     </div>`;
   el.hidden = false;
+}
+// The end-of-game card: winner (or tie), their score, everyone else's.
+function winCard(g) {
+  const def = defOf(g);
+  const st = deriveState(def, g);
+  const w = st.winners;
+  const order = g.players.map((_, p) => p).sort((a, b) => st.totals[b] - st.totals[a]);
+  const title = g.players.length < 2 ? 'Game over' : w.length === 1 ? `${g.players[w[0]]} wins!` : `${joinNames(w.map((p) => g.players[p]))} tie!`;
+  return {
+    game: def.name,
+    title,
+    pc: w.length === 1 ? pc(w[0]) : 'var(--ink)',
+    score: `${num(st.totals[w[0]] ?? st.totals[0])} points`,
+    rest: order.filter((p) => !w.includes(p)).map((p) => ({name: g.players[p], score: num(st.totals[p]), pc: pc(p)})),
+  };
 }
 function celebrationTap(ev) {
   const b = ev.target.closest('[data-cel]');
@@ -1452,11 +1491,40 @@ function awardsSection() {
   return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all</button></div>
     <div class="achrow">${recent}</div></section>`;
 }
+// One player: their win/loss record and every achievement they've earned, newest first.
+function playerView() {
+  const {players, log} = earnedAll();
+  const pr = players.find((p) => p.key === ui.player);
+  const name = pr?.name ?? ui.player;
+  const rec = playerRecord(history, ui.player);
+  const pct = (r) => (r.games ? `${Math.round((100 * r.wins) / r.games)}%` : '–');
+  const line = (label, r) =>
+    `<tr><th>${esc(label)}</th><td>${r.games}</td><td><b>${r.wins}</b></td><td>${r.losses}</td><td>${r.ties}</td><td>${pct(r)}</td></tr>`;
+  const games = ['yahtzee', 'rummy', 'farkle'].filter((id) => rec.byGame[id]).map((id) => line(GAMES[id].name, rec.byGame[id])).join('');
+  const record = rec.games
+    ? `<table class="record"><thead><tr><th></th><th>Played</th><th>Won</th><th>Lost</th><th>Tied</th><th>Win rate</th></tr></thead>
+        <tbody>${line('All games', rec)}${games}</tbody></table>`
+    : '<div class="empty">No finished games against other players yet.</div>';
+  const mine = log.filter((x) => x.key === ui.player);
+  const rows = mine
+    .map((x) => {
+      const a = achById(x.id);
+      return `<li class="got">${I.trophy}<span class="what"><b>${esc(a?.name ?? x.id)}</b><small>${esc(a?.desc ?? '')}</small></span>
+        <span class="who"><small>${esc(describeDate(x.at, true))} · ${esc(a ? gameLabel(a) : '')}${x.first ? '' : ' · again'}</small></span></li>`;
+    })
+    .join('');
+  return `<header class="top"><button class="btn quiet" data-act="playerBack">${I.back} Achievements</button><h1>${esc(name)}</h1></header>
+    <main data-screen="player"><div class="home">
+      <section><h2>Record</h2>${record}<p class="achsource">Finished games with 2 or more players. A shared top score counts as a tie.</p></section>
+      <section><h2>Achievements${pr ? ` <span class="sub">${pr.awards.length} of ${ach.list.length}</span>` : ''}</h2>
+        ${rows ? `<ul class="achlist">${rows}</ul>` : '<div class="empty">None yet.</div>'}</section>
+    </div></main>`;
+}
 function awardsView() {
   const {players} = earnedAll();
   const total = ach.list.length;
   const strip = players.length
-    ? `<div class="achplayers">${players.map((p) => `<div><b>${esc(p.name)}</b><span>${p.awards.length} of ${total}</span></div>`).join('')}</div>`
+    ? `<div class="achplayers">${players.map((p) => `<button data-act="player" data-key="${esc(p.key)}"><b>${esc(p.name)}</b><span>${p.awards.length} of ${total}</span></button>`).join('')}</div>`
     : '';
   const groups = ['yahtzee', 'rummy', 'farkle', 'all']
     .map((gid) => {

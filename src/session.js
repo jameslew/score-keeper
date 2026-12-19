@@ -122,6 +122,26 @@ export function weekLeaders(history, now, top = 3) {
   return {start, end, leaders};
 }
 
+// One player's record (matched by name like the suggestions) over finished games with
+// 2+ players: wins (outright), ties (shared top) and losses, overall and per game type.
+export function playerRecord(history, key) {
+  const blank = () => ({games: 0, wins: 0, ties: 0, losses: 0});
+  const all = blank();
+  const byGame = {};
+  for (const h of history) {
+    if (!h.finished || h.players.length < 2) continue;
+    const p = h.players.findIndex((n) => nameKey(n) === key);
+    if (p < 0) continue;
+    const g = (byGame[h.gameId] ??= blank());
+    const res = !h.winners.includes(p) ? 'losses' : h.winners.length === 1 ? 'wins' : 'ties';
+    for (const r of [all, g]) {
+      r.games++;
+      r[res]++;
+    }
+  }
+  return {...all, byGame};
+}
+
 // Finish a partly tapped deal/turn order for n players. Players not tapped keep their
 // seats: they follow on, in column order, after the last one tapped, so one tap just
 // rotates the columns to start with that player.
