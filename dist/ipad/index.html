@@ -3332,12 +3332,18 @@ function earnedAll() {
     achMemo = {history, list: ach.list, since: ach.since, value: achievementsFrom(ach.list, history, ach.since)};
   return achMemo.value;
 }
-// Celebration for achievements just earned in the game being played: a card with
+// Celebration for achievements just earned for the first time in the game being played: a card with
 // confetti, one achievement at a time (‹ 1 of 3 › when several land at once; more that
 // arrive while it's open join the queue). It sits over everything, panel included, and
 // stays until Done or a tap outside it.
 let cel = null; // {items: [{id, player, pc}], i}
 function announce(list, g) {
+  // Only a player's first time: anything they already earned in an earlier game is
+  // skipped (it still shows on the finished game's banner and in the counts).
+  const had = new Map(earnedAll().players.map((pr) => [pr.key, new Set(pr.awards.map((a) => a.id))]));
+  const key = historyKey(g);
+  if (history.some((h) => h.key === key)) return; // this game is already counted (shouldn't happen mid-game)
+  list = list.filter(({id, p}) => !had.get(nameKey(g.players[p]))?.has(id));
   if (!list.length) return;
   const items = list.map(({id, p}) => ({id, player: g.players[p], pc: pc(p)}));
   if (cel) cel.items.push(...items);
