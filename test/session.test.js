@@ -95,3 +95,19 @@ test('weekLeaders: calendar week Monday to Sunday, outright wins only, top 3', a
   assert.equal(w.end, new Date(2026, 11, 20).getTime());
   assert.deepEqual(w.leaders, [{name: 'jim', wins: 2}, {name: 'Ann', wins: 1}, {name: 'Kit', wins: 1}]);
 });
+
+test('playerRecord: wins, ties and losses by name, 2+ player finished games only', async () => {
+  const {playerRecord} = await import('../src/session.js');
+  const row = (gameId, players, winners, finished = true) => ({gameId, players, winners, finished, endedAt: 1, totals: players.map(() => 0)});
+  const history = [
+    row('rummy', ['Jim', 'Ann'], [0]),
+    row('rummy', ['jim ', 'Ann'], [1]),
+    row('yahtzee', ['Ann', 'JIM'], [0, 1]),
+    row('farkle', ['Jim'], [0]), // solo
+    row('farkle', ['Jim', 'Ann'], [0], false), // unfinished
+  ];
+  const r = playerRecord(history, 'jim');
+  assert.deepEqual({games: r.games, wins: r.wins, ties: r.ties, losses: r.losses}, {games: 3, wins: 1, ties: 1, losses: 1});
+  assert.deepEqual(r.byGame.rummy, {games: 2, wins: 1, ties: 0, losses: 1});
+  assert.equal(r.byGame.farkle, undefined);
+});
