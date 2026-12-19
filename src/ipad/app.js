@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
-import {weekLeaders, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {weekLeaders, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {localChanges, applyRemote, normalizeServer} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
 import {cleanBirthdays, birthdaysOn, birthdayThemeId, previewBirthday, backgroundFor} from '../birthdays.js';
@@ -110,7 +110,7 @@ function commit(event) {
     game = apply(defOf(game), game, event);
     if (game !== before) {
       game = {...game, updatedAt: Date.now()};
-      announce(newAchievements(ach.list, before, game), game);
+      announce([...newAchievements(ach.list, before, game), ...careerAwards(before, game)], game);
     }
     return game !== before;
   } catch (err) {
@@ -588,7 +588,6 @@ function doUndo() {
   }
 }
 function go(screen) {
-  $('award')?.classList.remove('show');
   ui.screen = screen;
   ui.panel = null;
   ui.dialog = null;
@@ -851,6 +850,8 @@ function finishOrder(d) {
 // ---- Input wiring ----
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
+  // The achievement celebration sits over everything and handles its own taps.
+  if (cel && ev.target.closest('#award')) return celebrationTap(ev);
   // A tap on the dimmed backdrop closes a dialog (except the first "who deals" question).
   if (ev.target.id === 'dialog' && ui.dialog?.mode !== 'new') return act({act: 'dclose'});
   // A tap outside the entry panel stops entry and keeps what was saved; a tap on another
@@ -1361,21 +1362,67 @@ function earnedAll() {
     achMemo = {history, list: ach.list, since: ach.since, value: achievementsFrom(ach.list, history, ach.since)};
   return achMemo.value;
 }
-// Pop-up for achievements just earned in the game being played.
-let awardTimer = 0;
+// Celebration for achievements just earned for the first time in the game being played: a card with
+// confetti, one achievement at a time (‹ 1 of 3 › when several land at once; more that
+// arrive while it's open join the queue). It sits over everything, panel included, and
+// stays until Done or a tap outside it.
+let cel = null; // {items: [{id, player, pc}], i}
 function announce(list, g) {
+  // Only a player's first time: anything they already earned in an earlier game is
+  // skipped (it still shows on the finished game's banner and in the counts).
+  const had = new Map(earnedAll().players.map((pr) => [pr.key, new Set(pr.awards.map((a) => a.id))]));
+  const key = historyKey(g);
+  if (history.some((h) => h.key === key)) return; // this game is already counted (shouldn't happen mid-game)
+  list = list.filter(({id, p}) => !had.get(nameKey(g.players[p]))?.has(id));
   if (!list.length) return;
+  const items = list.map(({id, p}) => ({id, player: g.players[p], pc: pc(p)}));
+  if (cel) cel.items.push(...items);
+  else cel = {items, i: 0};
+  showCelebration();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    confetti(THEMES.find((t) => t.id === document.documentElement.dataset.theme)?.confetti ?? 'paper');
+}
+// All-games achievements (First Win, Hat Trick...) earned by finishing this game.
+function careerAwards(before, g) {
+  const def = defOf(g);
+  if (deriveState(def, before).complete || !deriveState(def, g).complete) return [];
+  const key = historyKey(g);
+  return achievementsFrom(ach.list, syncHistory(history, g), ach.since)
+    .log.filter((x) => x.gameKey === key && achById(x.id)?.game === 'all')
+    .map((x) => ({id: x.id, p: g.players.findIndex((n) => nameKey(n) === x.key)}))
+    .filter((x) => x.p >= 0)
+    .reverse();
+}
+function showCelebration() {
   const el = $('award');
-  el.innerHTML = list
-    .slice(0, 3)
-    .map(({id, p}) => {
-      const a = achById(id);
-      return `<div>${I.trophy}<span><b>${esc(a.name)}</b><small>${esc(g.players[p])} · ${esc(a.desc)}</small></span></div>`;
-    })
-    .join('') + (list.length > 3 ? `<div class="more">and ${list.length - 3} more</div>` : '');
-  el.classList.add('show');
-  clearTimeout(awardTimer);
-  awardTimer = setTimeout(() => el.classList.remove('show'), 5000);
+  if (!cel) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  const n = cel.items.length;
+  const {id, player, pc: color} = cel.items[cel.i];
+  const a = achById(id) ?? {name: id, desc: '', game: 'all'};
+  const nav = n > 1
+    ? `<div class="celnav"><button class="btn" data-cel="prev" ${cel.i ? '' : 'disabled'} aria-label="Previous">${I.back}</button><span>${cel.i + 1} of ${n}</span><button class="btn" data-cel="next" ${cel.i + 1 < n ? '' : 'disabled'} aria-label="Next">${I.next}</button></div>`
+    : '';
+  el.innerHTML = `<div class="celcard" role="dialog" aria-label="Achievement unlocked">
+      <div class="celtop">${I.trophy}<span>Achievement unlocked · ${esc(gameLabel(a))}</span></div>
+      <h3>${esc(a.name)}</h3>
+      <div class="celwho" style="color:${color}">${esc(player)}</div>
+      <p>${esc(a.desc)}</p>
+      <div class="acts">${nav}<button class="btn primary" data-cel="${cel.i + 1 < n ? 'next' : 'done'}">${cel.i + 1 < n ? 'Next' : 'Done'}</button></div>
+    </div>`;
+  el.hidden = false;
+}
+function celebrationTap(ev) {
+  const b = ev.target.closest('[data-cel]');
+  if (!b) {
+    if (!ev.target.closest('.celcard')) cel = null; // tap outside the card: close
+  } else if (b.dataset.cel === 'prev') cel.i = Math.max(0, cel.i - 1);
+  else if (b.dataset.cel === 'next') cel.i = Math.min(cel.items.length - 1, cel.i + 1);
+  else cel = null;
+  showCelebration();
 }
 // Chips on a finished game's banner: what each player earned in it.
 function earnedChips(g) {

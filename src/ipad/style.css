@@ -362,16 +362,20 @@ html.has-photo body::before { content: ''; position: fixed; inset: 0; z-index: 0
 html.has-photo #app { position: relative; z-index: 1; }
 
 /* ---- Achievements ---- */
-#award { position: fixed; z-index: 41; left: 50%; top: calc(var(--safe-t) + 14px); transform: translate(-50%, -20px);
-  background: var(--paper); color: var(--ink); border: 2px solid var(--accent); border-radius: 16px; box-shadow: var(--shadow);
-  padding: 12px 18px; display: grid; gap: 10px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: min(560px, 90vw); }
-#award.show { opacity: 1; transform: translate(-50%, 0); }
-#award div { display: flex; align-items: center; gap: 12px; }
-#award .i { width: 30px; height: 30px; color: var(--accent); }
-#award b { display: block; font-family: var(--serif); font-size: 21px; font-weight: 650; line-height: 1.15; }
-#award small { color: var(--muted); font-size: 15px; }
-#award .more { color: var(--muted); font-size: 14px; padding-left: 42px; }
-@media (prefers-reduced-motion: reduce) { #award { transition: none; } }
+#award { position: fixed; z-index: 45; inset: 0; display: grid; place-items: center; padding: 24px; background: rgb(10 14 24 / .30); }
+#award[hidden] { display: none; }
+.celcard { width: min(460px, 100%); background: var(--paper); border-radius: 24px; border: 3px solid var(--accent); box-shadow: var(--shadow);
+  padding: 26px 28px 22px; display: grid; gap: 10px; text-align: center; animation: celpop .35s cubic-bezier(.2, 1.4, .4, 1); }
+.celtop { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.celtop .i { width: 22px; height: 22px; color: var(--accent); }
+.celcard h3 { font-size: 32px; line-height: 1.1; margin-top: 4px; }
+.celwho { font-family: var(--serif); font-size: 24px; font-weight: 600; }
+.celcard p { margin: 0; color: var(--muted); font-size: 17px; }
+.celcard .acts { margin-top: 10px; align-items: center; }
+.celnav { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; white-space: nowrap; }
+.celnav .btn { min-width: 44px; padding: 0; justify-content: center; flex: none; }
+@keyframes celpop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .celcard { animation: none; } }
 .over .earned { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
 .ach { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px; border-radius: 999px;
   background: var(--paper); border: 1px solid var(--line); font-size: 15px; }

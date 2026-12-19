@@ -382,16 +382,20 @@ html.has-photo body::before { content: ''; position: fixed; inset: 0; z-index: 0
 html.has-photo #app { position: relative; z-index: 1; }
 
 /* ---- Achievements ---- */
-#award { position: fixed; z-index: 41; left: 50%; top: calc(var(--safe-t) + 14px); transform: translate(-50%, -20px);
-  background: var(--paper); color: var(--ink); border: 2px solid var(--accent); border-radius: 16px; box-shadow: var(--shadow);
-  padding: 12px 18px; display: grid; gap: 10px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: min(560px, 90vw); }
-#award.show { opacity: 1; transform: translate(-50%, 0); }
-#award div { display: flex; align-items: center; gap: 12px; }
-#award .i { width: 30px; height: 30px; color: var(--accent); }
-#award b { display: block; font-family: var(--serif); font-size: 21px; font-weight: 650; line-height: 1.15; }
-#award small { color: var(--muted); font-size: 15px; }
-#award .more { color: var(--muted); font-size: 14px; padding-left: 42px; }
-@media (prefers-reduced-motion: reduce) { #award { transition: none; } }
+#award { position: fixed; z-index: 45; inset: 0; display: grid; place-items: center; padding: 24px; background: rgb(10 14 24 / .30); }
+#award[hidden] { display: none; }
+.celcard { width: min(460px, 100%); background: var(--paper); border-radius: 24px; border: 3px solid var(--accent); box-shadow: var(--shadow);
+  padding: 26px 28px 22px; display: grid; gap: 10px; text-align: center; animation: celpop .35s cubic-bezier(.2, 1.4, .4, 1); }
+.celtop { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.celtop .i { width: 22px; height: 22px; color: var(--accent); }
+.celcard h3 { font-size: 32px; line-height: 1.1; margin-top: 4px; }
+.celwho { font-family: var(--serif); font-size: 24px; font-weight: 600; }
+.celcard p { margin: 0; color: var(--muted); font-size: 17px; }
+.celcard .acts { margin-top: 10px; align-items: center; }
+.celnav { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; white-space: nowrap; }
+.celnav .btn { min-width: 44px; padding: 0; justify-content: center; flex: none; }
+@keyframes celpop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .celcard { animation: none; } }
 .over .earned { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
 .ach { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px; border-radius: 999px;
   background: var(--paper); border: 1px solid var(--line); font-size: 15px; }
@@ -898,7 +902,7 @@ html[data-theme="valentines"] .top h1.brand::after { content: ''; display: inlin
 <div id="panel" hidden></div>
 <div id="dialog" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="award" role="status" aria-live="polite"></div>
+<div id="award" hidden></div>
 <script>
 {
 // ---- themes (generated from src/ipad/themes/) ----
@@ -2076,7 +2080,7 @@ function commit(event) {
     game = apply(defOf(game), game, event);
     if (game !== before) {
       game = {...game, updatedAt: Date.now()};
-      announce(newAchievements(ach.list, before, game), game);
+      announce([...newAchievements(ach.list, before, game), ...careerAwards(before, game)], game);
     }
     return game !== before;
   } catch (err) {
@@ -2554,7 +2558,6 @@ function doUndo() {
   }
 }
 function go(screen) {
-  $('award')?.classList.remove('show');
   ui.screen = screen;
   ui.panel = null;
   ui.dialog = null;
@@ -2817,6 +2820,8 @@ function finishOrder(d) {
 // ---- Input wiring ----
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
+  // The achievement celebration sits over everything and handles its own taps.
+  if (cel && ev.target.closest('#award')) return celebrationTap(ev);
   // A tap on the dimmed backdrop closes a dialog (except the first "who deals" question).
   if (ev.target.id === 'dialog' && ui.dialog?.mode !== 'new') return act({act: 'dclose'});
   // A tap outside the entry panel stops entry and keeps what was saved; a tap on another
@@ -3327,21 +3332,67 @@ function earnedAll() {
     achMemo = {history, list: ach.list, since: ach.since, value: achievementsFrom(ach.list, history, ach.since)};
   return achMemo.value;
 }
-// Pop-up for achievements just earned in the game being played.
-let awardTimer = 0;
+// Celebration for achievements just earned for the first time in the game being played: a card with
+// confetti, one achievement at a time (‹ 1 of 3 › when several land at once; more that
+// arrive while it's open join the queue). It sits over everything, panel included, and
+// stays until Done or a tap outside it.
+let cel = null; // {items: [{id, player, pc}], i}
 function announce(list, g) {
+  // Only a player's first time: anything they already earned in an earlier game is
+  // skipped (it still shows on the finished game's banner and in the counts).
+  const had = new Map(earnedAll().players.map((pr) => [pr.key, new Set(pr.awards.map((a) => a.id))]));
+  const key = historyKey(g);
+  if (history.some((h) => h.key === key)) return; // this game is already counted (shouldn't happen mid-game)
+  list = list.filter(({id, p}) => !had.get(nameKey(g.players[p]))?.has(id));
   if (!list.length) return;
+  const items = list.map(({id, p}) => ({id, player: g.players[p], pc: pc(p)}));
+  if (cel) cel.items.push(...items);
+  else cel = {items, i: 0};
+  showCelebration();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    confetti(THEMES.find((t) => t.id === document.documentElement.dataset.theme)?.confetti ?? 'paper');
+}
+// All-games achievements (First Win, Hat Trick...) earned by finishing this game.
+function careerAwards(before, g) {
+  const def = defOf(g);
+  if (deriveState(def, before).complete || !deriveState(def, g).complete) return [];
+  const key = historyKey(g);
+  return achievementsFrom(ach.list, syncHistory(history, g), ach.since)
+    .log.filter((x) => x.gameKey === key && achById(x.id)?.game === 'all')
+    .map((x) => ({id: x.id, p: g.players.findIndex((n) => nameKey(n) === x.key)}))
+    .filter((x) => x.p >= 0)
+    .reverse();
+}
+function showCelebration() {
   const el = $('award');
-  el.innerHTML = list
-    .slice(0, 3)
-    .map(({id, p}) => {
-      const a = achById(id);
-      return `<div>${I.trophy}<span><b>${esc(a.name)}</b><small>${esc(g.players[p])} · ${esc(a.desc)}</small></span></div>`;
-    })
-    .join('') + (list.length > 3 ? `<div class="more">and ${list.length - 3} more</div>` : '');
-  el.classList.add('show');
-  clearTimeout(awardTimer);
-  awardTimer = setTimeout(() => el.classList.remove('show'), 5000);
+  if (!cel) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  const n = cel.items.length;
+  const {id, player, pc: color} = cel.items[cel.i];
+  const a = achById(id) ?? {name: id, desc: '', game: 'all'};
+  const nav = n > 1
+    ? `<div class="celnav"><button class="btn" data-cel="prev" ${cel.i ? '' : 'disabled'} aria-label="Previous">${I.back}</button><span>${cel.i + 1} of ${n}</span><button class="btn" data-cel="next" ${cel.i + 1 < n ? '' : 'disabled'} aria-label="Next">${I.next}</button></div>`
+    : '';
+  el.innerHTML = `<div class="celcard" role="dialog" aria-label="Achievement unlocked">
+      <div class="celtop">${I.trophy}<span>Achievement unlocked · ${esc(gameLabel(a))}</span></div>
+      <h3>${esc(a.name)}</h3>
+      <div class="celwho" style="color:${color}">${esc(player)}</div>
+      <p>${esc(a.desc)}</p>
+      <div class="acts">${nav}<button class="btn primary" data-cel="${cel.i + 1 < n ? 'next' : 'done'}">${cel.i + 1 < n ? 'Next' : 'Done'}</button></div>
+    </div>`;
+  el.hidden = false;
+}
+function celebrationTap(ev) {
+  const b = ev.target.closest('[data-cel]');
+  if (!b) {
+    if (!ev.target.closest('.celcard')) cel = null; // tap outside the card: close
+  } else if (b.dataset.cel === 'prev') cel.i = Math.max(0, cel.i - 1);
+  else if (b.dataset.cel === 'next') cel.i = Math.min(cel.items.length - 1, cel.i + 1);
+  else cel = null;
+  showCelebration();
 }
 // Chips on a finished game's banner: what each player earned in it.
 function earnedChips(g) {
