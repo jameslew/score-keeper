@@ -1,7 +1,7 @@
 // Service worker: keeps Score Keeper working offline. The app is one HTML file plus a
 // manifest and icons; serve them from the cache, then refresh the cache in the
 // background so the next launch gets any update. VERSION is set by build-ipad.js.
-const VERSION = 'de10be7e9a';
+const VERSION = '18adbfe2b7';
 const CACHE = `score-keeper-${VERSION}`;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 

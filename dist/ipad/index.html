@@ -2049,6 +2049,7 @@ const ui = {
   setup: null, // {id, last, count, names}
   scrollOpen: false, // scroll the open Rummy hand into view after the next render
 };
+let updateReady = false; // a new version is installed; reload at the next quiet moment on the menu
 
 // ---- Icons ----
 const I = {
@@ -2145,6 +2146,7 @@ function render() {
   if (ui.screen === 'setup') fillSuggestions();
   renderPanel();
   renderDialog();
+  if (updateReady) setTimeout(reloadIfIdle);
   document.body.classList.toggle('docked', !!ui.panel);
   if (ui.scrollOpen || ui.panel?.kind === 'hand' || ui.panel?.kind === 'cat') {
     const el = ui.panel ? m.querySelector('.editing') : m.querySelector('tr.open') ?? m.querySelector('tbody tr:last-child');
@@ -3566,14 +3568,50 @@ function awardsView() {
 }
 
 // ---- Offline: cache the app with a service worker when served over https ----
+// A home-screen app on iPad is mostly resumed, not relaunched, so the browser rarely checks
+// for a new version by itself. Check each time the app comes to the front (and hourly while
+// it sits open). sw.js takes over as soon as it has the new files; then reload, but only
+// from the menu with nothing open, so a game in progress is never interrupted. Every move is
+// already saved, so the reload loses nothing.
+function reloadIfIdle() {
+  if (!updateReady || ui.screen !== 'home' || ui.panel || ui.dialog || !$('award').hidden) return;
+  updateReady = false;
+  try {
+    sessionStorage.setItem('scoreKeeper.updated', '1');
+  } catch {}
+  location.reload();
+}
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   try {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const hadWorker = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadWorker) return; // first install: this page is already the current version
+      updateReady = true;
+      reloadIfIdle();
+    });
+    navigator.serviceWorker
+      .register('sw.js')
+      .then((reg) => {
+        const check = () => reg.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState !== 'visible') return;
+          check();
+          reloadIfIdle();
+        });
+        setInterval(check, 60 * 60000);
+      })
+      .catch(() => {});
   } catch {}
 }
 
 applyTheme();
 render();
+try {
+  if (sessionStorage.getItem('scoreKeeper.updated')) {
+    sessionStorage.removeItem('scoreKeeper.updated');
+    setTimeout(() => toast('Updated to the latest version.'), 400);
+  }
+} catch {}
 keepAwake();
 loadBirthdays(true);
 loadAchievements(true);
