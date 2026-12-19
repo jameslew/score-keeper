@@ -421,20 +421,18 @@ html.has-photo #app { position: relative; z-index: 1; }
 .achplayers span { color: var(--muted); font-size: 14px; }
 .achsource { color: var(--muted); font-size: 14px; margin: 0; }
 .picks.faces { grid-template-columns: repeat(3, 1fr); }
-.achrow { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-top: -4px; }
+.achrow { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin-top: -4px; }
 .achrow::-webkit-scrollbar { display: none; }
-.achrow .ach { flex: none; min-height: 40px; white-space: nowrap; cursor: pointer; }
-.achrow .ach small { color: var(--muted); font-size: 13px; margin-left: 4px; }
 .sechead .sub { color: var(--muted); font-size: 15px; }
 .sechead h2 + .sub { flex: 1; margin-left: -2px; }
 .leaders { display: flex; gap: 12px; flex-wrap: wrap; margin-top: -4px; }
-.leaders div { display: flex; align-items: center; gap: 10px; padding: 10px 18px 10px 10px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); }
-.leaders i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 15px var(--sans); font-style: normal; background: var(--bg); border: 1px solid var(--line); }
+.leaders div, .achcard { display: flex; align-items: center; gap: 10px; padding: 10px 18px 10px 10px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); }
+.leaders i, .achcard i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 15px var(--sans); font-style: normal; background: var(--bg); border: 1px solid var(--line); }
 .leaders .gold i { background: #e9b949; border-color: #e9b949; color: #3a2a00; }
 .leaders .silver i { background: #c7ccd3; border-color: #c7ccd3; color: #23272d; }
 .leaders .bronze i { background: #c98a55; border-color: #c98a55; color: #2e1800; }
-.leaders b { font-family: var(--serif); font-size: 20px; font-weight: 600; }
-.leaders span { color: var(--muted); font-size: 15px; }
+.leaders b, .achcard b { font-family: var(--serif); font-size: 20px; font-weight: 600; }
+.leaders span, .achcard span { color: var(--muted); font-size: 15px; }
 .sechead h2:has(+ .sub) { flex: none; }
 .pair { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: start; }
 .pair .leaders { flex-wrap: nowrap; }
@@ -451,6 +449,9 @@ html.has-photo #app { position: relative; z-index: 1; }
 .record tbody th { text-align: left; font-family: var(--serif); font-weight: 600; font-size: 19px; }
 .record tr:last-child th, .record tr:last-child td { border-bottom: 0; }
 .record tbody tr:first-child { background: var(--win); }
+.achcard { flex: none; white-space: nowrap; cursor: pointer; font: inherit; color: inherit; }
+.achcard:active { background: var(--accent-soft); }
+.achcard i .i { width: 17px; height: 17px; color: var(--accent); }
 
 /* theme: birthday-astronomy */
 [data-theme="birthday-astronomy"] {
@@ -3487,17 +3488,21 @@ function leaderboard() {
 // Menu: hidden until someone has earned one; then one compact row of the latest (it
 // scrolls sideways) so the history below stays on screen.
 function awardsSection() {
-  const {log} = earnedAll();
+  const {log, players} = earnedAll();
   if (!log.length) return '';
-  const recent = log.slice(0, 8)
-    .map((x) => `<button class="ach" data-act="awards">${I.trophy}<b>${esc(achById(x.id).name)}</b> ${esc(x.name)}<small>${esc(describeDate(x.at, true))}</small></button>`)
+  // Each player's achievement once: the first time, with how many times since.
+  const count = (x) => players.find((p) => p.key === x.key)?.awards.find((w) => w.id === x.id)?.count ?? 1;
+  const recent = log.filter((x) => x.first).slice(0, 8)
+    .map((x) => `<button class="achcard" data-act="awards"><i>${I.trophy}</i><b>${esc(achById(x.id).name)}</b><span>${esc(x.name)} · ${esc(describeDate(x.at, true))}${sinceNote(count(x))}</span></button>`)
     .join('');
-  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all</button></div>
+  return `<section><div class="sechead"><h2>Recent achievements</h2><button class="btn" data-act="awards">See all</button></div>
     <div class="achrow">${recent}</div></section>`;
 }
+// "(2 since)": earned this many more times after the first.
+const sinceNote = (count) => (count > 1 ? ` (${count - 1} since)` : '');
 // One player: their win/loss record and every achievement they've earned, newest first.
 function playerView() {
-  const {players, log} = earnedAll();
+  const {players} = earnedAll();
   const pr = players.find((p) => p.key === ui.player);
   const name = pr?.name ?? ui.player;
   const rec = playerRecord(history, ui.player);
@@ -3509,12 +3514,14 @@ function playerView() {
     ? `<table class="record"><thead><tr><th></th><th>Played</th><th>Won</th><th>Lost</th><th>Tied</th><th>Win rate</th></tr></thead>
         <tbody>${line('All games', rec)}${games}</tbody></table>`
     : '<div class="empty">No finished games against other players yet.</div>';
-  const mine = log.filter((x) => x.key === ui.player);
-  const rows = mine
-    .map((x) => {
-      const a = achById(x.id);
-      return `<li class="got">${I.trophy}<span class="what"><b>${esc(a?.name ?? x.id)}</b><small>${esc(a?.desc ?? '')}</small></span>
-        <span class="who"><small>${esc(describeDate(x.at, true))} · ${esc(a ? gameLabel(a) : '')}${x.first ? '' : ' · again'}</small></span></li>`;
+  // Once each, newest first by when first earned, with how many times since.
+  const rows = (pr?.awards ?? [])
+    .slice()
+    .sort((x, y) => y.first - x.first)
+    .map((w) => {
+      const a = achById(w.id);
+      return `<li class="got">${I.trophy}<span class="what"><b>${esc(a?.name ?? w.id)}</b><small>${esc(a?.desc ?? '')}</small></span>
+        <span class="who"><small>${esc(describeDate(w.first, true))} · ${esc(a ? gameLabel(a) : '')}${sinceNote(w.count)}</small></span></li>`;
     })
     .join('');
   return `<header class="top"><button class="btn quiet" data-act="playerBack">${I.back} Achievements</button><h1>${esc(name)}</h1></header>

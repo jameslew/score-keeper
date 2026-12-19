@@ -1483,17 +1483,21 @@ function leaderboard() {
 // Menu: hidden until someone has earned one; then one compact row of the latest (it
 // scrolls sideways) so the history below stays on screen.
 function awardsSection() {
-  const {log} = earnedAll();
+  const {log, players} = earnedAll();
   if (!log.length) return '';
-  const recent = log.slice(0, 8)
-    .map((x) => `<button class="ach" data-act="awards">${I.trophy}<b>${esc(achById(x.id).name)}</b> ${esc(x.name)}<small>${esc(describeDate(x.at, true))}</small></button>`)
+  // Each player's achievement once: the first time, with how many times since.
+  const count = (x) => players.find((p) => p.key === x.key)?.awards.find((w) => w.id === x.id)?.count ?? 1;
+  const recent = log.filter((x) => x.first).slice(0, 8)
+    .map((x) => `<button class="achcard" data-act="awards"><i>${I.trophy}</i><b>${esc(achById(x.id).name)}</b><span>${esc(x.name)} · ${esc(describeDate(x.at, true))}${sinceNote(count(x))}</span></button>`)
     .join('');
-  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all</button></div>
+  return `<section><div class="sechead"><h2>Recent achievements</h2><button class="btn" data-act="awards">See all</button></div>
     <div class="achrow">${recent}</div></section>`;
 }
+// "(2 since)": earned this many more times after the first.
+const sinceNote = (count) => (count > 1 ? ` (${count - 1} since)` : '');
 // One player: their win/loss record and every achievement they've earned, newest first.
 function playerView() {
-  const {players, log} = earnedAll();
+  const {players} = earnedAll();
   const pr = players.find((p) => p.key === ui.player);
   const name = pr?.name ?? ui.player;
   const rec = playerRecord(history, ui.player);
@@ -1505,12 +1509,14 @@ function playerView() {
     ? `<table class="record"><thead><tr><th></th><th>Played</th><th>Won</th><th>Lost</th><th>Tied</th><th>Win rate</th></tr></thead>
         <tbody>${line('All games', rec)}${games}</tbody></table>`
     : '<div class="empty">No finished games against other players yet.</div>';
-  const mine = log.filter((x) => x.key === ui.player);
-  const rows = mine
-    .map((x) => {
-      const a = achById(x.id);
-      return `<li class="got">${I.trophy}<span class="what"><b>${esc(a?.name ?? x.id)}</b><small>${esc(a?.desc ?? '')}</small></span>
-        <span class="who"><small>${esc(describeDate(x.at, true))} · ${esc(a ? gameLabel(a) : '')}${x.first ? '' : ' · again'}</small></span></li>`;
+  // Once each, newest first by when first earned, with how many times since.
+  const rows = (pr?.awards ?? [])
+    .slice()
+    .sort((x, y) => y.first - x.first)
+    .map((w) => {
+      const a = achById(w.id);
+      return `<li class="got">${I.trophy}<span class="what"><b>${esc(a?.name ?? w.id)}</b><small>${esc(a?.desc ?? '')}</small></span>
+        <span class="who"><small>${esc(describeDate(w.first, true))} · ${esc(a ? gameLabel(a) : '')}${sinceNote(w.count)}</small></span></li>`;
     })
     .join('');
   return `<header class="top"><button class="btn quiet" data-act="playerBack">${I.back} Achievements</button><h1>${esc(name)}</h1></header>
