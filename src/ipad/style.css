@@ -354,11 +354,11 @@ canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-inde
 
 /* Birthday picture (from the server's Media folder): faded right down so scores stay the
    thing you read. --photo-fade is how much of the picture shows through. */
-:root { --photo-fade: .14; }
-@media (prefers-color-scheme: dark) { :root { --photo-fade: .12; } }
+:root { --photo-fade: .24; }
+@media (prefers-color-scheme: dark) { :root { --photo-fade: .22; } }
 html.has-photo[data-theme] body { background-image: none; }
-html.has-photo body::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background: var(--bday-photo) center / cover no-repeat; opacity: var(--photo-fade); filter: saturate(.55); }
+html.has-photo body::before { content: ''; position: fixed; inset: calc(var(--safe-t) + 66px) 0 calc(var(--safe-b) + 62px); z-index: 0; pointer-events: none;
+  background: var(--bday-photo) center / contain no-repeat; opacity: var(--photo-fade); filter: saturate(.55); }
 html.has-photo #app { position: relative; z-index: 1; }
 
 /* ---- Achievements ---- */
