@@ -1488,9 +1488,9 @@ function awardsSection() {
   // Each player's achievement once: the first time, with how many times since.
   const count = (x) => players.find((p) => p.key === x.key)?.awards.find((w) => w.id === x.id)?.count ?? 1;
   const recent = log.filter((x) => x.first).slice(0, 8)
-    .map((x) => `<button class="ach" data-act="awards">${I.trophy}<b>${esc(achById(x.id).name)}</b> ${esc(x.name)}<small>${esc(describeDate(x.at, true))}${sinceNote(count(x))}</small></button>`)
+    .map((x) => `<button class="achcard" data-act="awards"><i>${I.trophy}</i><b>${esc(achById(x.id).name)}</b><span>${esc(x.name)} · ${esc(describeDate(x.at, true))}${sinceNote(count(x))}</span></button>`)
     .join('');
-  return `<section><div class="sechead"><h2>Achievements</h2><button class="btn" data-act="awards">See all</button></div>
+  return `<section><div class="sechead"><h2>Recent achievements</h2><button class="btn" data-act="awards">See all</button></div>
     <div class="achrow">${recent}</div></section>`;
 }
 // "(2 since)": earned this many more times after the first.
