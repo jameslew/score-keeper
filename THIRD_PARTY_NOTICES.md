@@ -2,14 +2,6 @@
 
 This project's own code is under the license in `LICENSE`. It includes:
 
-## qrcode-generator
-
-- Source: https://github.com/kazuhikoarase/qrcode-generator (npm `qrcode-generator` 2.0.4)
-- Copyright (c) 2009 Kazuhiko Arase, MIT License (`vendor/qrcode-generator/LICENSE`)
-- Use: draws the sync setup QR code in the iPad app. Vendored unmodified as
-  `vendor/qrcode-generator/qrcode.js` and bundled into `dist/ipad/index.html` by `build-ipad.js`.
-- "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
-
 ## epaper-playground
 
 - Source: https://github.com/balazsbajorics/epaper-playground

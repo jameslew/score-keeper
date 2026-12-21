@@ -1541,22 +1541,6 @@ function syncErrorMessage(status) {
   return `The server answered ${status}.`;
 }
 
-// Setup link: the server's own copy of the app with the access key in the address
-// fragment (#key=...). A fragment never leaves the device, so the key isn't sent to the
-// server or written to proxy logs. Opening the link saves the key on that device.
-function setupLink(server, key, path = '/ipad/') {
-  return `${server}${path}#key=${encodeURIComponent(String(key).trim())}`;
-}
-function keyFromHash(hash) {
-  const m = /^#key=([^&]+)/.exec(String(hash || ''));
-  if (!m) return '';
-  try {
-    return decodeURIComponent(m[1]).trim();
-  } catch {
-    return '';
-  }
-}
-
 // ---- src/profiles.js ----
 // Device profiles: the panel the sheets are drawn for. Layouts use logical pixels
 // (W x H); `scale` maps them to panel pixels. The 10.3" panel draws at 2x, with
@@ -3729,12 +3713,6 @@ $('syncOff').addEventListener('click', () => {
   flashNote('Sync turned off. History stays on this device.');
   redraw();
 });
-// Opened from a setup link (index.html#key=…): keep the access key, then clear it from the address.
-if (keyFromHash(location.hash)) {
-  setSync({key: keyFromHash(location.hash), off: false, lastError: ''});
-  window.history.replaceState(null, '', location.pathname + location.search);
-  flashNote('Access key saved.');
-}
 // Served by the Score Keeper server itself? Then sync with it without being asked.
 (async () => {
   if (sync.server || sync.off || !/^https?:$/.test(location.protocol)) return showSyncPanel();

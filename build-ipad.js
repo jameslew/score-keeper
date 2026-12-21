@@ -12,7 +12,7 @@ const read = (p) => readFileSync(new URL(p, root), 'utf8');
 const out = (p) => new URL(`dist/ipad/${p}`, root);
 
 // Same approach as build.js: dependencies first, one shared block scope.
-const modules = ['vendor/qrcode-generator/qrcode.js', 'src/engine.js', 'src/session.js', 'src/achievements.js', 'src/sync.js', 'src/themes.js', 'src/birthdays.js', 'src/ipad/app.js'];
+const modules = ['src/engine.js', 'src/session.js', 'src/achievements.js', 'src/sync.js', 'src/themes.js', 'src/birthdays.js', 'src/ipad/app.js'];
 const strip = (src) =>
   src
     .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
