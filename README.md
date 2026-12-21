@@ -298,13 +298,20 @@ uvicorn server.app:app --port 8000               # local server; open http://loc
 3. Apps > Discover Apps > Custom App > Install via YAML, paste `truenas/compose.yaml`,
    replace the dataset path and set `SYNC_TOKEN` to a long random access key. The app
    listens on port 8010.
-4. In the reverse proxy (for example Nginx Proxy Manager), add a proxy host such as
-   `scores.<your domain>` pointing at the NAS on port 8010, with the Let's Encrypt
-   certificate, and an access list that allows only the home network. The access key is
-   the only login, so keep it off the internet too: no router port forward.
+4. In Nginx Proxy Manager, add a proxy host such as `scores.<your domain>` with the
+   Let's Encrypt certificate and an access list that allows only the home network.
+   To spare the family devices from entering the key, let the proxy add it: on the
+   host's Custom locations tab add location `/`, scheme `http`, the NAS address and port
+   8010, and in that location's gear (advanced) box put
+   `proxy_set_header Authorization "Bearer <SYNC_TOKEN>";`. A custom `/` location
+   replaces NPM's default one and keeps the host's access list. (A `proxy_set_header`
+   in the host's Advanced tab doesn't work: NPM's default location sets its own
+   headers, so nginx ignores server-level ones.) Then only calls straight to port 8010,
+   which skip the proxy and its access list, need the key. Keep the NAS off the
+   internet: no router port forward.
 5. On each iPad, open `https://scores.<your domain>/ipad/` in Safari and Add to Home
-   Screen. A copy served by the server turns sync on by itself; open History > Sync
-   once to type the access key. A copy installed from
+   Screen. A copy served by the server turns sync on by itself (if the proxy doesn't
+   add the key, open History > Sync once to type it). A copy installed from
    GitHub Pages can sync too: History > Sync off > type the server address and key. Its
    existing history is uploaded on the first sync.
 6. The e-ink prototype syncs the same way: `https://scores.<your domain>/index.html`
