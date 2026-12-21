@@ -10,6 +10,9 @@ services:
       - "8010:8000"
     environment:
       DATABASE_PATH: /data/score-keeper.db
+      # Access key every app must send (History > Sync on each device). Use a long random
+      # string, for example the output of `openssl rand -hex 16`. Empty = no key needed.
+      SYNC_TOKEN: "REPLACE_WITH_A_LONG_RANDOM_KEY"
       # Other web addresses whose copy of the app may sync here (comma-separated).
       ALLOWED_ORIGINS: "https://jameslew.github.io"
     volumes:

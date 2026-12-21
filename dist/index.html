@@ -117,6 +117,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
   <section>
     <h2>History sync (optional)</h2>
     <label>Score Keeper server<input type="text" id="syncServer" placeholder="scores.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label>
+    <label>Access key<input type="text" id="syncKey" placeholder="if the server has one" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <div class="btns"><button class="ctl primary" type="button" id="syncSave">Turn on</button><button class="ctl" type="button" id="syncOff">Turn off</button></div>
     <p class="small" id="syncStatus"></p>
     <p class="small">Optional. Games are always saved here first; with a server set, the history also syncs with it whenever it can be reached (same server and rules as the iPad app). An https page needs an https server. The claude.ai preview can't reach a home server; use GitHub Pages or the server itself (/index.html). Finished sample games sync like any other; Clear history clears this device only.</p>
@@ -1526,6 +1527,20 @@ function normalizeServer(input, pageProtocol = 'https:') {
   return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
 }
 
+// Request headers that carry the server's access key (see server/app.py, SYNC_TOKEN), if
+// one was entered. A server without a key ignores them.
+function authHeaders(key) {
+  const k = String(key ?? '').trim();
+  return k ? {Authorization: `Bearer ${k}`} : {};
+}
+
+// What to tell the person when the server refuses a sync.
+function syncErrorMessage(status) {
+  if (status === 401) return 'The server needs its access key. Open Sync and enter it.';
+  if (status === 413) return 'The server refused the upload as too large.';
+  return `The server answered ${status}.`;
+}
+
 // ---- src/profiles.js ----
 // Device profiles: the panel the sheets are drawn for. Layouts use logical pixels
 // (W x H); `scale` maps them to panel pixels. The 10.3" panel draws at 2x, with
@@ -2613,7 +2628,7 @@ let prevGame = valid(saved?.prevGame) ? saved.prevGame : null;
 let history = Array.isArray(saved?.history) ? saved.history : [];
 // Optional history sync state (the sync code is at the end of this file).
 const SYNC_STORE = 'einkScorer.sync';
-let sync = {server: '', off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''};
+let sync = {server: '', key: '', off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''};
 try {
   sync = {...sync, ...JSON.parse(localStorage.getItem(SYNC_STORE))};
 } catch {}
@@ -3606,6 +3621,7 @@ function showSyncPanel() {
   $('syncSave').textContent = sync.server ? 'Sync now' : 'Turn on';
   $('syncOff').disabled = !sync.server;
   if (document.activeElement !== $('syncServer')) $('syncServer').value = sync.server;
+  if (document.activeElement !== $('syncKey')) $('syncKey').value = sync.key;
 }
 function scheduleSync(ms = 1500) {
   if (!sync.server) return;
@@ -3628,11 +3644,11 @@ async function runSync(manual = false) {
   try {
     const res = await fetch(`${sync.server}/api/history/sync`, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: {'Content-Type': 'application/json', ...authHeaders(sync.key)},
       body: JSON.stringify({since: sync.cursor, changes: localChanges(sent, sync.known, Date.now())}),
       signal: ctl.signal,
     });
-    if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+    if (!res.ok) throw new Error(syncErrorMessage(res.status));
     const data = await res.json();
     if (data?.format !== 'score-keeper-sync' || !Array.isArray(data.changes)) throw new Error("That address doesn't look like a Score Keeper server.");
     // Merge into whatever the history is now (it may have changed while we waited).
@@ -3677,18 +3693,23 @@ function saveSyncServer() {
     return flashNote(err.message.startsWith('This page') ? err.message : "That doesn't look like a web address.");
   }
   if (!server) return flashNote('Type the server address first, for example scores.example.org.');
+  const key = $('syncKey').value.trim();
   // A different server starts over: send everything, get everything.
-  if (server !== sync.server) setSync({server, off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+  if (server !== sync.server) setSync({server, key, off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+  else if (key !== sync.key) setSync({key, lastError: ''});
   $('syncServer').blur();
+  $('syncKey').blur();
   runSync(true);
 }
 $('syncSave').addEventListener('click', saveSyncServer);
-$('syncServer').addEventListener('keydown', (ev) => {
-  ev.stopPropagation(); // typing here is not the device's keys
-  if (ev.key === 'Enter') saveSyncServer();
-});
+for (const id of ['syncServer', 'syncKey']) {
+  $(id).addEventListener('keydown', (ev) => {
+    ev.stopPropagation(); // typing here is not the device's keys
+    if (ev.key === 'Enter') saveSyncServer();
+  });
+}
 $('syncOff').addEventListener('click', () => {
-  setSync({server: '', off: true, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+  setSync({server: '', key: '', off: true, cursor: 0, known: {}, lastOk: 0, lastError: ''});
   flashNote('Sync turned off. History stays on this device.');
   redraw();
 });

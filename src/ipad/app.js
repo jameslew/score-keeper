@@ -4,7 +4,7 @@
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
 import {weekLeaders, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
-import {localChanges, applyRemote, normalizeServer} from '../sync.js';
+import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
 import {cleanBirthdays, birthdaysOn, birthdayThemeId, previewBirthday, backgroundFor} from '../birthdays.js';
 import {cleanAchievements, gameAchievements, newAchievements, achievementsFrom} from '../achievements.js';
@@ -484,7 +484,8 @@ function renderDialog() {
     const status = syncStatus();
     html = `<div class="dlg"><h3>Sync history</h3>
       <p>Share the game history with every Score Keeper in the house through your own server (for example the Score Keeper container on a home NAS). Games are always saved on this device first, so play goes on when the server can't be reached.</p>
-      <input class="field" id="syncServer" value="${esc(sync.server)}" placeholder="scores.example.org" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="done">
+      <input class="field" id="syncServer" value="${esc(sync.server)}" placeholder="scores.example.org" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="done" aria-label="Server address">
+      <input class="field" id="syncKey" value="${esc(sync.key)}" placeholder="Access key, if the server has one" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Access key">
       <p class="status">${esc(status)}</p>
       <div class="acts"><button class="btn" data-act="syncOff" ${sync.server ? '' : 'disabled'}>Turn off</button><button class="btn" data-act="dclose">Close</button><button class="btn primary" data-act="syncSave">${sync.server ? 'Sync now' : 'Turn on'}</button></div></div>`;
   } else if (d.kind === 'theme') {
@@ -785,9 +786,9 @@ function act(a) {
       ui.dialog = {kind: 'sync'};
       break;
     case 'syncSave':
-      return saveSyncServer($('syncServer').value);
+      return saveSyncServer($('syncServer').value, $('syncKey').value);
     case 'syncOff':
-      setSync({server: '', off: true, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+      setSync({server: '', key: '', off: true, cursor: 0, known: {}, lastOk: 0, lastError: ''});
       birthdays = {list: [], fetchedAt: 0, celebrated: ''}; // the list came from that server
       saveBirthdays();
       useBuiltinAchievements();
@@ -929,7 +930,7 @@ async function importFile(f) {
 // History is always saved here first; sync runs in the background when something
 // changed, when the app comes back to the screen, and every few minutes.
 const SYNC_STORE = 'scoreKeeper.sync';
-let sync = {server: '', off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''};
+let sync = {server: '', key: '', off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''};
 try {
   sync = {...sync, ...JSON.parse(localStorage.getItem(SYNC_STORE))};
 } catch {}
@@ -943,6 +944,10 @@ function setSync(patch) {
     const {busy, ...keep} = sync;
     localStorage.setItem(SYNC_STORE, JSON.stringify(keep));
   } catch {}
+}
+// A call to the sync server, with its access key.
+function api(path, opts = {}) {
+  return fetch(`${sync.server}${path}`, {...opts, headers: {...opts.headers, ...authHeaders(sync.key)}});
 }
 function syncHost() {
   try {
@@ -985,13 +990,13 @@ async function runSync(manual = false) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 10000);
   try {
-    const res = await fetch(`${sync.server}/api/history/sync`, {
+    const res = await api('/api/history/sync', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({since: sync.cursor, changes: localChanges(sent, sync.known, Date.now())}),
       signal: ctl.signal,
     });
-    if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+    if (!res.ok) throw new Error(syncErrorMessage(res.status));
     const data = await res.json();
     if (data?.format !== 'score-keeper-sync' || !Array.isArray(data.changes)) throw new Error("That address doesn't look like a Score Keeper server.");
     // Merge into whatever the history is now (it may have changed while we waited).
@@ -1023,7 +1028,7 @@ async function runSync(manual = false) {
     }
   }
 }
-function saveSyncServer(input) {
+function saveSyncServer(input, key) {
   let server;
   try {
     server = normalizeServer(input, location.protocol);
@@ -1033,8 +1038,13 @@ function saveSyncServer(input) {
   }
   if (!server) return toast('Type the server address first, for example scores.example.org.');
   // A different server starts over: send everything, get everything.
+  key = String(key ?? '').trim();
   if (server !== sync.server) {
-    setSync({server, off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+    setSync({server, key, off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+    loadBirthdays(true);
+    loadAchievements(true);
+  } else if (key !== sync.key) {
+    setSync({key, lastError: ''});
     loadBirthdays(true);
     loadAchievements(true);
   }
@@ -1079,9 +1089,9 @@ document.addEventListener('pointerdown', (ev) => {
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.target.tagName === 'INPUT') {
-    if (ev.key === 'Enter' && ev.target.id === 'syncServer') {
+    if (ev.key === 'Enter' && (ev.target.id === 'syncServer' || ev.target.id === 'syncKey')) {
       ev.preventDefault();
-      return saveSyncServer(ev.target.value);
+      return saveSyncServer($('syncServer').value, $('syncKey').value);
     }
     if (ev.key === 'Enter' && ui.screen === 'setup') {
       const i = Number(ev.target.dataset.i);
@@ -1178,7 +1188,7 @@ function birthdayToday() {
 async function loadBirthdays(force = false) {
   if (!sync.server || (!force && Date.now() - birthdays.fetchedAt < 3 * 3600000)) return;
   try {
-    const res = await fetch(`${sync.server}/api/birthdays`, {cache: 'no-store'});
+    const res = await api('/api/birthdays', {cache: 'no-store'});
     if (!res.ok) return; // an older server without birthdays: keep what we have
     const data = await res.json();
     if (data?.format !== 'score-keeper-birthdays') return;
@@ -1204,11 +1214,12 @@ async function showBackground(bday) {
     return;
   }
   try {
-    const url = `${sync.server}/api/media/${encodeURIComponent(name)}`;
+    const path = `/api/media/${encodeURIComponent(name)}`;
+    const url = `${sync.server}${path}`; // the cache key
     const cache = 'caches' in window ? await caches.open(MEDIA_CACHE) : null;
     let res = await cache?.match(url);
     if (!res) {
-      const net = await fetch(url, {cache: 'no-store'});
+      const net = await api(path, {cache: 'no-store'});
       if (!net.ok) throw new Error(`picture ${net.status}`);
       const small = await shrink(await net.blob(), 1800);
       res = new Response(small, {headers: {'Content-Type': small.type}});
@@ -1349,7 +1360,7 @@ function useBuiltinAchievements(error = '') {
 async function loadAchievements(force = false) {
   if (!sync.server || (!force && Date.now() - ach.fetchedAt < 3600000)) return;
   try {
-    const res = await fetch(`${sync.server}/api/achievements`, {cache: 'no-store'});
+    const res = await api('/api/achievements', {cache: 'no-store'});
     if (!res.ok) return; // an older server: keep what we have
     const data = await res.json();
     if (data?.format !== 'score-keeper-achievements') return;

@@ -261,6 +261,14 @@ planned next.
 | `Dockerfile`, `truenas/compose.yaml` | Container (runs as UID/GID 568, data in `/data`) and the TrueNAS Custom App YAML. |
 | `.github/workflows/publish-container.yml` | Builds `ghcr.io/jameslew/score-keeper` on pushes to `main` that touch the server or `dist/`. |
 
+Access key: set `SYNC_TOKEN` on the server (any long random string, for example from
+`openssl rand -hex 16`) and every `/api/` call except `/api/health` needs
+`Authorization: Bearer <key>`. Each app asks for it once, in its Sync dialog, and keeps
+it on the device. Without `SYNC_TOKEN` the server is open to anyone who can reach it.
+The server also refuses request bodies over 4 MB (`MAX_BODY_BYTES`), keeps at most
+20,000 games and deletes (`MAX_ROWS`), and ignores revisions more than a day in the
+future, so a bad client can't pin a game above every real one.
+
 How it syncs: each history row is keyed by game and start time, and its revision is
 its `endedAt`. For each key the newest revision wins. When Undo reopens a finished game
 its row leaves the history, and a tombstone (`row: null`) removes it on other devices
@@ -282,18 +290,27 @@ uvicorn server.app:app --port 8000               # local server; open http://loc
 2. Create a dataset for the data (for example `score-keeper`) and give UID/GID
    `568:568` write access.
 3. Apps > Discover Apps > Custom App > Install via YAML, paste `truenas/compose.yaml`,
-   and replace the dataset path. The app listens on port 8010.
-4. In the reverse proxy (for example Nginx Proxy Manager), add a proxy host such as
-   `scores.<your domain>` pointing at the NAS on port 8010, with the Let's Encrypt
-   certificate, and an access list that allows only the home network. The server has
-   no login, so keep it off the internet: no router port forward, LAN-only access.
+   replace the dataset path and set `SYNC_TOKEN` to a long random access key. The app
+   listens on port 8010.
+4. In Nginx Proxy Manager, add a proxy host such as `scores.<your domain>` with the
+   Let's Encrypt certificate and an access list that allows only the home network.
+   To spare the family devices from entering the key, let the proxy add it: on the
+   host's Custom locations tab add location `/`, scheme `http`, the NAS address and port
+   8010, and in that location's gear (advanced) box put
+   `proxy_set_header Authorization "Bearer <SYNC_TOKEN>";`. A custom `/` location
+   replaces NPM's default one and keeps the host's access list. (A `proxy_set_header`
+   in the host's Advanced tab doesn't work: NPM's default location sets its own
+   headers, so nginx ignores server-level ones.) Then only calls straight to port 8010,
+   which skip the proxy and its access list, need the key. Keep the NAS off the
+   internet: no router port forward.
 5. On each iPad, open `https://scores.<your domain>/ipad/` in Safari and Add to Home
-   Screen. A copy served by the server turns sync on by itself. A copy installed from
-   GitHub Pages can sync too: History > Sync off > type the server address. Its
+   Screen. A copy served by the server turns sync on by itself (if the proxy doesn't
+   add the key, open History > Sync once to type it). A copy installed from
+   GitHub Pages can sync too: History > Sync off > type the server address and key. Its
    existing history is uploaded on the first sync.
 6. The e-ink prototype syncs the same way: `https://scores.<your domain>/index.html`
    turns sync on by itself; the GitHub Pages copy has a "History sync" section in the
-   side panel for the server address. Its history merges with the iPads' (one shared
+   side panel for the server address and key. Its history merges with the iPads' (one shared
    history). The claude.ai preview can't reach a home server.
 
 To update: merge to `main`, wait for the workflow, then redeploy the app in TrueNAS
