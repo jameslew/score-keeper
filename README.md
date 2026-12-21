@@ -265,12 +265,6 @@ Access key: set `SYNC_TOKEN` on the server (any long random string, for example 
 `openssl rand -hex 16`) and every `/api/` call except `/api/health` needs
 `Authorization: Bearer <key>`. Each app asks for it once, in its Sync dialog, and keeps
 it on the device. Without `SYNC_TOKEN` the server is open to anyone who can reach it.
-Once one iPad has the key, History > Sync > Setup code shows a QR code: another device's
-camera opens `https://<server>/ipad/#key=<key>`, which saves the key there (the key rides
-in the `#` fragment, so it never reaches the server or proxy logs). On iOS, an app added
-to the Home Screen keeps its own storage, separate from Safari: there, use Copy key and
-paste it into the app's Sync dialog. A few random words (`maple-otter-dice-lantern`) are
-a fine key and easy to type.
 The server also refuses request bodies over 4 MB (`MAX_BODY_BYTES`), keeps at most
 20,000 games and deletes (`MAX_ROWS`), and ignores revisions more than a day in the
 future, so a bad client can't pin a game above every real one.

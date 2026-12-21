@@ -8,7 +8,7 @@ import {render, renderHome, renderSetup, roundsWindow, historyWindow, historyBox
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
 import {sampleYahtzee, sampleRummy, sampleFarkle} from './sample.js';
 import {defOf, historyRow, putHistory, syncHistory, rowGame, deleteGame, forgetGames, nameSuggestions, reorderPlayers, completeOrder} from './session.js';
-import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage, keyFromHash} from './sync.js';
+import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from './sync.js';
 
 const STORE = 'einkScorer.v2';
 const OLD_STORE = 'einkScorer.yahtzee.v1';
@@ -1148,12 +1148,6 @@ $('syncOff').addEventListener('click', () => {
   flashNote('Sync turned off. History stays on this device.');
   redraw();
 });
-// Opened from a setup link (index.html#key=…): keep the access key, then clear it from the address.
-if (keyFromHash(location.hash)) {
-  setSync({key: keyFromHash(location.hash), off: false, lastError: ''});
-  window.history.replaceState(null, '', location.pathname + location.search);
-  flashNote('Access key saved.');
-}
 // Served by the Score Keeper server itself? Then sync with it without being asked.
 (async () => {
   if (sync.server || sync.off || !/^https?:$/.test(location.protocol)) return showSyncPanel();

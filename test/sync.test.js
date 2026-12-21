@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {HISTORY_MAX} from '../src/session.js';
-import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage, setupLink, keyFromHash} from '../src/sync.js';
+import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../src/sync.js';
 
 // A stand-in for server/app.py: newest revision per key wins, every accepted change gets
 // the next sequence number, the answer has changes after `since` plus each key sent.
@@ -148,13 +148,4 @@ test('access key header only when a key was entered', () => {
   assert.deepEqual(authHeaders('  abc123 '), {Authorization: 'Bearer abc123'});
   assert.match(syncErrorMessage(401), /access key/);
   assert.equal(syncErrorMessage(500), 'The server answered 500.');
-});
-
-test('setup link carries the key in the fragment and reads back', () => {
-  const link = setupLink('https://scores.example.org', ' a b&c ');
-  assert.equal(link, 'https://scores.example.org/ipad/#key=a%20b%26c');
-  assert.equal(keyFromHash(new URL(link).hash), 'a b&c');
-  assert.equal(keyFromHash(''), '');
-  assert.equal(keyFromHash('#other=1'), '');
-  assert.equal(keyFromHash('#key=%E0%A4%A'), '');
 });
