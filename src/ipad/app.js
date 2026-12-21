@@ -4,7 +4,7 @@
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
 import {weekLeaders, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
-import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../sync.js';
+import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage, setupLink, keyFromHash} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
 import {cleanBirthdays, birthdaysOn, birthdayThemeId, previewBirthday, backgroundFor} from '../birthdays.js';
 import {cleanAchievements, gameAchievements, newAchievements, achievementsFrom} from '../achievements.js';
@@ -487,7 +487,19 @@ function renderDialog() {
       <input class="field" id="syncServer" value="${esc(sync.server)}" placeholder="scores.example.org" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="url" enterkeyhint="done" aria-label="Server address">
       <input class="field" id="syncKey" value="${esc(sync.key)}" placeholder="Access key, if the server has one" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Access key">
       <p class="status">${esc(status)}</p>
+      ${d.fromLink && navigator.standalone === false ? '<p class="note">The key is saved for Safari. If you use Score Keeper from the Home Screen, it keeps its own settings: tap Copy key, open the Home Screen app, go to History, Sync, and paste the key into the Access key box.</p>' : ''}
+      ${sync.server && sync.key ? '<div class="acts"><button class="btn" data-act="syncCopyKey">Copy key</button><button class="btn" data-act="syncQr">Setup code</button></div>' : ''}
       <div class="acts"><button class="btn" data-act="syncOff" ${sync.server ? '' : 'disabled'}>Turn off</button><button class="btn" data-act="dclose">Close</button><button class="btn primary" data-act="syncSave">${sync.server ? 'Sync now' : 'Turn on'}</button></div></div>`;
+  } else if (d.kind === 'syncQr') {
+    // Another device scans this with its camera; the link opens Score Keeper there and saves the key.
+    const qr = qrcode(0, 'M');
+    qr.addData(setupLink(sync.server, sync.key));
+    qr.make();
+    html = `<div class="dlg"><h3>Set up another device</h3>
+      <p>Point the other iPad's or phone's camera at this code and open the link. It opens Score Keeper from ${esc(syncHost())} with sync and the access key set up.</p>
+      <div class="qr">${qr.createSvgTag({cellSize: 6, margin: 4, scalable: true})}</div>
+      <p class="note">Anyone who scans this code can read and change the history, so show it only to family devices.</p>
+      <div class="acts"><span class="grow"></span><button class="btn primary" data-act="syncOpen">Done</button></div></div>`;
   } else if (d.kind === 'theme') {
     const now = resolveTheme('auto', THEMES, new Date());
     const nowName = THEMES.find((t) => t.id === now)?.name ?? 'Classic';
@@ -785,6 +797,12 @@ function act(a) {
     case 'syncOpen':
       ui.dialog = {kind: 'sync'};
       break;
+    case 'syncQr':
+      ui.dialog = {kind: 'syncQr'};
+      break;
+    case 'syncCopyKey':
+      navigator.clipboard?.writeText(sync.key).then(() => toast('Access key copied.'), () => toast("Couldn't copy. Select the key and copy it instead."));
+      return;
     case 'syncSave':
       return saveSyncServer($('syncServer').value, $('syncKey').value);
     case 'syncOff':
@@ -1619,6 +1637,15 @@ try {
   }
 } catch {}
 keepAwake();
+// Opened from a setup link or code (…/ipad/#key=…): keep the key, then clear it from the address.
+const linkKey = keyFromHash(location.hash);
+if (linkKey) {
+  window.history.replaceState(null, '', location.pathname + location.search); // `history` here is the game history
+  setSync({key: linkKey, off: false, lastError: ''});
+  ui.dialog = {kind: 'sync', fromLink: true};
+  render();
+  toast('Access key saved.');
+}
 loadBirthdays(true);
 loadAchievements(true);
 if (sync.server) runSync();

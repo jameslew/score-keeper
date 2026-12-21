@@ -79,3 +79,19 @@ export function syncErrorMessage(status) {
   if (status === 413) return 'The server refused the upload as too large.';
   return `The server answered ${status}.`;
 }
+
+// Setup link: the server's own copy of the app with the access key in the address
+// fragment (#key=...). A fragment never leaves the device, so the key isn't sent to the
+// server or written to proxy logs. Opening the link saves the key on that device.
+export function setupLink(server, key, path = '/ipad/') {
+  return `${server}${path}#key=${encodeURIComponent(String(key).trim())}`;
+}
+export function keyFromHash(hash) {
+  const m = /^#key=([^&]+)/.exec(String(hash || ''));
+  if (!m) return '';
+  try {
+    return decodeURIComponent(m[1]).trim();
+  } catch {
+    return '';
+  }
+}
