@@ -10,7 +10,9 @@ The container also serves the built web apps from dist/ (the iPad app at /ipad/)
 the app and its API share one https address behind the NAS reverse proxy.
 """
 import csv
+import hmac
 import json
+import logging
 import re
 import os
 import sqlite3
@@ -20,9 +22,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -47,10 +49,91 @@ ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "https://jameslew.git
 GAME_ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 MAX_CHANGES = 1000
 MAX_GAME_BYTES = 64_000  # a long game is a few KB
+# A first sync sends a device's whole history (200 games of a few KB each), so a request
+# is well under a megabyte in practice; anything far bigger is refused before it's read.
+MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", str(4_000_000)))
+# Games and deletes the server keeps at most. Years of family games are a few thousand.
+MAX_ROWS = int(os.getenv("MAX_ROWS", "20000"))
+# A revision is the time a game ended (ms). One from far in the future would win against
+# every later edit and sort above every real game, so it is refused.
+MAX_CLOCK_SKEW_MS = 24 * 3600 * 1000
 
-app = FastAPI(title="Score Keeper sync", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type"], max_age=86400)
+# Access key. When SYNC_TOKEN is set, every /api/ call except /api/health must carry
+# `Authorization: Bearer <SYNC_TOKEN>` (each app asks for it once, in its Sync dialog).
+# Unset, the server is open to anyone who can reach it, as before.
+SYNC_TOKEN = os.getenv("SYNC_TOKEN", "").strip()
+if "REPLACE_WITH" in SYNC_TOKEN:
+    raise SystemExit("SYNC_TOKEN is still the placeholder from compose.yaml: set it to a long random key.")
+OPEN_PATHS = {"/api/health"}
+
+log = logging.getLogger("score-keeper")
+if not SYNC_TOKEN:
+    log.warning("SYNC_TOKEN is not set: anyone who can reach this server can read and change the history.")
+
+app = FastAPI(title="Score Keeper sync", version="0.2.0", docs_url=None, redoc_url=None, openapi_url=None)
 lock = threading.Lock()
+
+
+def authorized(request: Request) -> bool:
+    if not SYNC_TOKEN:
+        return True
+    scheme, _, given = request.headers.get("authorization", "").partition(" ")
+    return scheme.lower() == "bearer" and hmac.compare_digest(given.strip().encode(), SYNC_TOKEN.encode())
+
+
+@app.middleware("http")
+async def require_key(request: Request, call_next):
+    """The access key, for every /api/ call but the health check. (CORS runs outside
+    this, so a browser's preflight is answered without a key.)"""
+    path = request.url.path
+    if path.startswith("/api/") and path not in OPEN_PATHS and not authorized(request):
+        return JSONResponse({"detail": "This server needs an access key."}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+    return await call_next(request)
+
+
+class BodyLimit:
+    """Refuses a request body over MAX_BODY_BYTES: up front when it says its length;
+    otherwise (chunked) it is read here, never past the limit, and handed on whole."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        too_large = JSONResponse({"detail": "Request too large."}, status_code=413)
+        length = dict(scope["headers"]).get(b"content-length")
+        if length is not None:
+            if not length.isdigit() or int(length) > MAX_BODY_BYTES:
+                return await too_large(scope, receive, send)
+            return await self.app(scope, receive, send)
+        if scope["method"] in ("GET", "HEAD", "OPTIONS", "DELETE"):
+            return await self.app(scope, receive, send)
+        body = b""
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                return  # the client went away
+            body += message.get("body", b"")
+            if len(body) > MAX_BODY_BYTES:
+                return await too_large(scope, receive, send)
+            if not message.get("more_body"):
+                break
+        replayed = False
+
+        async def replay():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
+app.add_middleware(BodyLimit)
+# Added last, so it is outermost: preflights and error answers get CORS headers too.
+app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "Authorization"], max_age=86400)
 
 
 @contextmanager
@@ -134,7 +217,8 @@ def as_change(rec) -> dict:
 
 @app.get("/api/health")
 def health():
-    return {"app": "score-keeper-sync", "version": app.version}
+    # `key`: whether the other calls need the access key (so an app can ask for it).
+    return {"app": "score-keeper-sync", "version": app.version, "key": bool(SYNC_TOKEN)}
 
 
 @app.post("/api/history/sync")
@@ -143,10 +227,12 @@ def sync(req: SyncRequest):
     of every key sent). For each key the higher revision wins; ties keep the stored copy."""
     if len(req.changes) > MAX_CHANGES:
         raise HTTPException(413, f"At most {MAX_CHANGES} changes per request.")
+    latest = int(time.time() * 1000) + MAX_CLOCK_SKEW_MS
     with lock, db() as conn:
         seq = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM history").fetchone()[0]
+        rows = conn.execute("SELECT COUNT(*) FROM history").fetchone()[0]
         for c in req.changes:
-            if not c.key or len(c.key) > 80:
+            if not c.key or len(c.key) > 80 or not 0 <= c.rev <= latest:
                 continue
             row = None
             if c.row is not None:
@@ -156,6 +242,12 @@ def sync(req: SyncRequest):
             old = conn.execute("SELECT rev FROM history WHERE key = ?", (c.key,)).fetchone()
             if old and old["rev"] >= c.rev:
                 continue
+            if not old:
+                # A delete of a game the server never had changes nothing; a new game
+                # needs room.
+                if row is None or rows >= MAX_ROWS:
+                    continue
+                rows += 1
             seq += 1
             conn.execute(
                 "INSERT INTO history(key, rev, row, seq) VALUES (?, ?, ?, ?) "

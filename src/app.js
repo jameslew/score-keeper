@@ -8,7 +8,7 @@ import {render, renderHome, renderSetup, roundsWindow, historyWindow, historyBox
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
 import {sampleYahtzee, sampleRummy, sampleFarkle} from './sample.js';
 import {defOf, historyRow, putHistory, syncHistory, rowGame, deleteGame, forgetGames, nameSuggestions, reorderPlayers, completeOrder} from './session.js';
-import {localChanges, applyRemote, normalizeServer} from './sync.js';
+import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from './sync.js';
 
 const STORE = 'einkScorer.v2';
 const OLD_STORE = 'einkScorer.yahtzee.v1';
@@ -63,7 +63,7 @@ let prevGame = valid(saved?.prevGame) ? saved.prevGame : null;
 let history = Array.isArray(saved?.history) ? saved.history : [];
 // Optional history sync state (the sync code is at the end of this file).
 const SYNC_STORE = 'einkScorer.sync';
-let sync = {server: '', off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''};
+let sync = {server: '', key: '', off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''};
 try {
   sync = {...sync, ...JSON.parse(localStorage.getItem(SYNC_STORE))};
 } catch {}
@@ -1056,6 +1056,7 @@ function showSyncPanel() {
   $('syncSave').textContent = sync.server ? 'Sync now' : 'Turn on';
   $('syncOff').disabled = !sync.server;
   if (document.activeElement !== $('syncServer')) $('syncServer').value = sync.server;
+  if (document.activeElement !== $('syncKey')) $('syncKey').value = sync.key;
 }
 function scheduleSync(ms = 1500) {
   if (!sync.server) return;
@@ -1078,11 +1079,11 @@ async function runSync(manual = false) {
   try {
     const res = await fetch(`${sync.server}/api/history/sync`, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: {'Content-Type': 'application/json', ...authHeaders(sync.key)},
       body: JSON.stringify({since: sync.cursor, changes: localChanges(sent, sync.known, Date.now())}),
       signal: ctl.signal,
     });
-    if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+    if (!res.ok) throw new Error(syncErrorMessage(res.status));
     const data = await res.json();
     if (data?.format !== 'score-keeper-sync' || !Array.isArray(data.changes)) throw new Error("That address doesn't look like a Score Keeper server.");
     // Merge into whatever the history is now (it may have changed while we waited).
@@ -1127,18 +1128,23 @@ function saveSyncServer() {
     return flashNote(err.message.startsWith('This page') ? err.message : "That doesn't look like a web address.");
   }
   if (!server) return flashNote('Type the server address first, for example scores.example.org.');
+  const key = $('syncKey').value.trim();
   // A different server starts over: send everything, get everything.
-  if (server !== sync.server) setSync({server, off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+  if (server !== sync.server) setSync({server, key, off: false, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+  else if (key !== sync.key) setSync({key, lastError: ''});
   $('syncServer').blur();
+  $('syncKey').blur();
   runSync(true);
 }
 $('syncSave').addEventListener('click', saveSyncServer);
-$('syncServer').addEventListener('keydown', (ev) => {
-  ev.stopPropagation(); // typing here is not the device's keys
-  if (ev.key === 'Enter') saveSyncServer();
-});
+for (const id of ['syncServer', 'syncKey']) {
+  $(id).addEventListener('keydown', (ev) => {
+    ev.stopPropagation(); // typing here is not the device's keys
+    if (ev.key === 'Enter') saveSyncServer();
+  });
+}
 $('syncOff').addEventListener('click', () => {
-  setSync({server: '', off: true, cursor: 0, known: {}, lastOk: 0, lastError: ''});
+  setSync({server: '', key: '', off: true, cursor: 0, known: {}, lastOk: 0, lastError: ''});
   flashNote('Sync turned off. History stays on this device.');
   redraw();
 });

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {HISTORY_MAX} from '../src/session.js';
-import {localChanges, applyRemote, normalizeServer} from '../src/sync.js';
+import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../src/sync.js';
 
 // A stand-in for server/app.py: newest revision per key wins, every accepted change gets
 // the next sequence number, the answer has changes after `since` plus each key sent.
@@ -140,4 +140,12 @@ test('a deleted game is gone everywhere, including the copy kept as the current 
   assert.equal(forgetGames({history: [], game: newer, prevGame: null}, before).game, newer);
   // Deleting the current game locally drops it as well.
   assert.equal(deleteGame({history: syncHistory([], g), game: g, prevGame: null}, historyRow(g, true).key).game, null);
+});
+
+test('access key header only when a key was entered', () => {
+  assert.deepEqual(authHeaders(''), {});
+  assert.deepEqual(authHeaders(undefined), {});
+  assert.deepEqual(authHeaders('  abc123 '), {Authorization: 'Bearer abc123'});
+  assert.match(syncErrorMessage(401), /access key/);
+  assert.equal(syncErrorMessage(500), 'The server answered 500.');
 });

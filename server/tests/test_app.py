@@ -5,12 +5,14 @@ import tempfile
 from pathlib import Path
 
 os.environ["DATABASE_PATH"] = str(Path(tempfile.mkdtemp()) / "test.db")
+os.environ["SYNC_TOKEN"] = "test-key"
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from fastapi.testclient import TestClient  # noqa: E402
 from server.app import app  # noqa: E402
 
-client = TestClient(app)
+client = TestClient(app, headers={"Authorization": "Bearer test-key"})
+stranger = TestClient(app)  # no access key
 
 
 def row(key, ended, totals=(10, 5)):
@@ -70,12 +72,6 @@ def test_cors_for_pages_copy():
     r = client.options("/api/history/sync", headers={"Origin": "https://jameslew.github.io", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
     assert r.headers.get("access-control-allow-origin") == "https://jameslew.github.io"
 
-
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print("ok", name)
 
 
 def test_birthdays():
@@ -142,3 +138,74 @@ def test_achievements():
         assert body["achievements"] is None and "line 1" in body["error"]
     finally:
         srv.ACHIEVEMENTS_PATH = old
+
+
+def test_access_key():
+    assert stranger.get("/api/health").json()["key"] is True  # open, says a key is needed
+    for method, url in [("get", "/api/history"), ("get", "/api/birthdays"), ("get", "/api/achievements"), ("get", "/api/media/x.jpg"), ("delete", "/api/history/rummy:1")]:
+        assert getattr(stranger, method)(url).status_code == 401, url
+    r = stranger.post("/api/history/sync", json={"since": 0, "changes": [{"key": "rummy:9", "rev": 9, "row": None}]})
+    assert r.status_code == 401
+    wrong = stranger.get("/api/history", headers={"Authorization": "Bearer nope"})
+    assert wrong.status_code == 401
+    assert client.get("/api/history").status_code == 200
+    # A browser's preflight carries no key; it must still be answered (and allow the header).
+    pre = stranger.options("/api/history/sync", headers={"Origin": "https://jameslew.github.io", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type"})
+    assert pre.status_code == 200 and "authorization" in pre.headers["access-control-allow-headers"].lower()
+    # The API description pages are off.
+    assert stranger.get("/docs").status_code == 404 and stranger.get("/openapi.json").status_code == 404
+
+
+def test_revision_bounds():
+    import time
+    far = int(time.time() * 1000) + 3 * 24 * 3600 * 1000
+    r = sync(0, [
+        {"key": "rummy:600", "rev": far, "row": row("rummy:600", far)},
+        {"key": "rummy:601", "rev": 2**70, "row": None},
+        {"key": "rummy:602", "rev": -5, "row": row("rummy:602", -5)},
+    ])
+    assert not [c for c in r["changes"] if c["key"] in ("rummy:600", "rummy:601", "rummy:602")]
+
+
+def test_unknown_tombstone_ignored():
+    r = sync(0, [{"key": "rummy:never", "rev": 700, "row": None}])
+    assert not [c for c in r["changes"] if c["key"] == "rummy:never"]
+
+
+def test_row_cap():
+    import server.app as srv
+    old = srv.MAX_ROWS
+    with srv.db() as conn:
+        srv.MAX_ROWS = conn.execute("SELECT COUNT(*) FROM history").fetchone()[0] + 1
+    try:
+        r = sync(0, [{"key": "rummy:801", "rev": 801, "row": row("rummy:801", 801)}, {"key": "rummy:802", "rev": 802, "row": row("rummy:802", 802)}])
+        keys = {c["key"] for c in r["changes"]}
+        assert "rummy:801" in keys and "rummy:802" not in keys
+        # An existing game can still be updated when full.
+        r = sync(0, [{"key": "rummy:801", "rev": 803, "row": row("rummy:801", 803)}])
+        assert [c for c in r["changes"] if c["key"] == "rummy:801"][-1]["rev"] == 803
+    finally:
+        srv.MAX_ROWS = old
+
+
+def test_body_limit():
+    import server.app as srv
+    big = b'{"since": 0, "changes": []' + b" " * (srv.MAX_BODY_BYTES + 10) + b"}"
+    r = client.post("/api/history/sync", content=big, headers={"Content-Type": "application/json"})
+    assert r.status_code == 413
+
+    def chunks():  # no Content-Length: counted as it arrives
+        yield b'{"since": 0, "changes": []'
+        for _ in range(srv.MAX_BODY_BYTES // 100_000 + 2):
+            yield b" " * 100_000
+        yield b"}"
+
+    r = client.post("/api/history/sync", content=chunks(), headers={"Content-Type": "application/json"})
+    assert r.status_code == 413
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)

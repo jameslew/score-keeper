@@ -65,3 +65,17 @@ export function normalizeServer(input, pageProtocol = 'https:') {
   if (u.protocol === 'http:' && pageProtocol === 'https:') throw new Error('This page is https, so the server must be https too.');
   return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
 }
+
+// Request headers that carry the server's access key (see server/app.py, SYNC_TOKEN), if
+// one was entered. A server without a key ignores them.
+export function authHeaders(key) {
+  const k = String(key ?? '').trim();
+  return k ? {Authorization: `Bearer ${k}`} : {};
+}
+
+// What to tell the person when the server refuses a sync.
+export function syncErrorMessage(status) {
+  if (status === 401) return 'The server needs its access key. Open Sync and enter it.';
+  if (status === 413) return 'The server refused the upload as too large.';
+  return `The server answered ${status}.`;
+}
