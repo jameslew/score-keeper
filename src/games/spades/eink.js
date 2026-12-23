@@ -1,7 +1,7 @@
 // Spades on the e-ink screen: a sheet with one column per side, and pickers for the bids
 // and the tricks taken. See src/eink/games.js for what a game can bring.
 import {biddingOrder, fillTricks} from './game.js';
-import {FOOT_H, H, HEAD_H, NAMES_H, P, TOTAL_H, W, button, dealerBadge} from '../../eink/base.js';
+import {FOOT_H, H, HEAD_H, NAMES_H, P, TOTAL_H, W, button, sidesHeading} from '../../eink/base.js';
 import {pagerRows, roundsWindow, targetBox} from '../../eink/rounds.js';
 
 // A cell reads "bids · tricks taken", then the hand's score and the running total.
@@ -13,19 +13,7 @@ function drawBids(g, def, game, st, ui, out) {
   const sides = st.sides;
   const colW = Math.floor((W - LABEL_W) / sides.length);
   const colX = (i) => LABEL_W + i * colW;
-  const dealer = st.complete ? null : st.dealer;
-  sides.forEach(({ps}, i) => {
-    const w = Math.floor(colW / ps.length);
-    ps.forEach((p, k) => {
-      const x = colX(i) + k * w, deals = p === dealer;
-      const label = g.fit(fonts.b20, (st.winners.includes(p) ? '* ' : '') + game.players[p], w - (deals ? 56 : 10));
-      text(fonts.b20, label, x + w / 2 + (deals ? 12 : 0), vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
-      if (deals) dealerBadge(g, x + (k ? 14 : 6), HEAD_H + Math.floor((NAMES_H - 20) / 2), 20);
-      if (k) text(fonts.b20, '&', x, vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
-      if (!st.complete) out.hits.push({x, y: HEAD_H, w, h: NAMES_H, action: {type: 'playerMenu', p}});
-    });
-  });
-  box(0, HEAD_H + NAMES_H - 1, W, 2);
+  sidesHeading(g, game, st, out, LABEL_W, colW);
   const targetRect = targetBox(g, st, ui, out, LABEL_W);
   const win = roundsWindow(st, ui.page);
   let y = HEAD_H + NAMES_H + 1;

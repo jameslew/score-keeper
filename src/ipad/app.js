@@ -105,7 +105,7 @@ function render() {
   renderDialog();
   if (updateReady) setTimeout(reloadIfIdle);
   document.body.classList.toggle('docked', !!ui.panel);
-  if (ui.scrollOpen || ['hand', 'cat', 'bid', 'took'].includes(ui.panel?.kind)) {
+  if (ui.scrollOpen || (ui.panel && ui.panel.kind !== 'target')) {
     const el = ui.panel ? m.querySelector('.editing') : m.querySelector('tr.open') ?? m.querySelector('tbody tr:last-child');
     el?.scrollIntoView({block: 'nearest', behavior: ui.scrollOpen === 'instant' ? 'auto' : 'smooth'});
     ui.scrollOpen = false;
@@ -499,8 +499,7 @@ function act(a) {
   if (ui.screen === 'player' && !['playerBack', 'awardsBack', 'dclose'].includes(a.act)) return;
   const own = ui.screen === 'game' && game && ipadOf(defOf(game)).actions;
   if (own && Object.hasOwn(own, a.act)) {
-    own[a.act](a, gameApp);
-    return render();
+    if (own[a.act](a, gameApp) !== false) return render(); // false: carry on with the shared one
   }
   switch (a.act) {
     case 'viewGame': {

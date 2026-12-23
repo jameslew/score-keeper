@@ -1,7 +1,7 @@
 // Spades on the iPad: a sheet with one column per side, and panels for the bids and the
 // tricks taken. Styles are in ipad.css. See src/ipad/games.js for what a game can bring.
 import {biddingOrder, fillTricks} from './game.js';
-import {closeButton, esc, num, panelHead, pc} from '../../ipad/parts.js';
+import {closeButton, esc, num, panelHead, pc, sidesHeader} from '../../ipad/parts.js';
 
 // Two partners' cards crossed, the ace of spades on top.
 const SPADES_ART = `<svg viewBox="0 0 96 72" aria-hidden="true">
@@ -23,12 +23,6 @@ function bidsSheet({def, st, G, pk: open, entry}) {
   const pk = ['bid', 'took'].includes(open?.kind) ? open : null;
   const last = st.complete ? st.rounds - 1 : Math.max(st.round, st.rounds - 1);
   const badge = '<span class="dealer">D</span>';
-  const dealer = st.complete ? null : st.dealer;
-  const head = st.sides
-    .map(({ps}) => `<th class="${st.winners.includes(ps[0]) ? 'won-col' : ''}"><div class="side">${ps
-      .map((p) => `<button class="pname" style="--pc:${pc(p)}" data-act="pmenu" data-p="${p}"><span class="nm">${esc(G.players[p])}${dealer === p ? badge : ''}</span></button>`)
-      .join('')}</div></th>`)
-    .join('');
   let body = '';
   for (let r = 0; r <= last; r++) {
     const open = !st.complete && r === st.round;
@@ -59,7 +53,7 @@ function bidsSheet({def, st, G, pk: open, entry}) {
       return `<td class="${st.winners.includes(ps[0]) ? 'won-col' : ''}"><div class="cell">${num(t)}<small>${[goal, bags].filter(Boolean).join(' · ')}</small></div></td>`;
     })
     .join('');
-  return `<table class="sheet rounds bidding"><thead><tr><th class="lab">${esc(def.roundLabel)}</th>${head}</tr></thead>
+  return `<table class="sheet rounds sided"><thead><tr><th class="lab">${esc(def.roundLabel)}</th>${sidesHeader(G, st)}</tr></thead>
     <tbody>${body}</tbody><tfoot><tr><th class="lab">Total</th>${foot}</tr></tfoot></table>`;
 }
 // The entry panel for a hand's bids (one player after another, one tap each) ...

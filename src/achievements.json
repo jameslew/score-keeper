@@ -61,6 +61,17 @@
     {"id": "s-comeback", "game": "spades", "name": "Never Count Me Out", "desc": "Win after trailing by 150 or more", "when": [{"stat": "won"}, {"stat": "maxDeficit", "min": 150}]},
     {"id": "s-photo", "game": "spades", "name": "Photo Finish", "desc": "Win by 20 points or fewer", "when": [{"stat": "margin", "max": 20}]},
 
+    {"id": "cn-natural", "game": "canasta", "name": "All Natural", "desc": "Make a canasta with no wild cards", "when": [{"stat": "naturals", "min": 1}]},
+    {"id": "cn-basket", "game": "canasta", "name": "Basket Weaver", "desc": "Make 3 or more canastas in one hand (canasta is Spanish for basket)", "when": [{"stat": "handCanastas", "min": 3}]},
+    {"id": "cn-reds", "game": "canasta", "name": "Seeing Red", "desc": "Collect all four red threes", "when": [{"stat": "fourReds", "min": 1}]},
+    {"id": "cn-redface", "game": "canasta", "name": "Red in the Face", "desc": "Have red threes count against you", "when": [{"stat": "redsAgainst", "min": 1}]},
+    {"id": "cn-concealed", "game": "canasta", "name": "Nothing Up My Sleeve", "desc": "Go out concealed", "when": [{"stat": "concealed", "min": 1}]},
+    {"id": "cn-hoarder", "game": "canasta", "name": "Hoarder", "desc": "Get caught with 150 points or more in hand", "when": [{"stat": "leftInHand", "min": 150}]},
+    {"id": "cn-big", "game": "canasta", "name": "Picnic Basket", "desc": "Score 2,000 or more in one hand", "when": [{"stat": "bestRow", "min": 2000}]},
+    {"id": "cn-below", "game": "canasta", "name": "Basket Case", "desc": "A hand below zero", "when": [{"stat": "worstRow", "max": -1}]},
+    {"id": "cn-comeback", "game": "canasta", "name": "Never Count Me Out", "desc": "Win after trailing by 1,500 or more", "when": [{"stat": "won"}, {"stat": "maxDeficit", "min": 1500}]},
+    {"id": "cn-photo", "game": "canasta", "name": "Photo Finish", "desc": "Win by 100 points or fewer", "when": [{"stat": "margin", "max": 100}]},
+
     {"id": "c-win1", "game": "all", "name": "First Win", "desc": "Win a game", "when": [{"stat": "wins", "min": 1}]},
     {"id": "c-win10", "game": "all", "name": "Double Digits", "desc": "Win 10 games", "when": [{"stat": "wins", "min": 10}]},
     {"id": "c-win50", "game": "all", "name": "Fifty Wins", "desc": "Win 50 games", "when": [{"stat": "wins", "min": 50}]},

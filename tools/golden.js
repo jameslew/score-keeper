@@ -31,7 +31,8 @@ export function outcome(def, game) {
   const out = {totals: st.totals, winners: st.winners, complete: st.complete};
   if (def.type === 'sheet') Object.assign(out, {derived: st.derived, counters: st.counters, current: st.current});
   else Object.assign(out, {hands: st.hands, running: st.running, round: st.round, target: st.target, dealer: st.dealer, reached: st.reached, final: st.final, onBoard: st.onBoard});
-  if (st.bags) Object.assign(out, {bags: st.bags, results: st.results});
+  if (st.bags) out.bags = st.bags;
+  if (st.results) out.results = st.results;
   return JSON.parse(JSON.stringify(out));
 }
 
@@ -58,6 +59,11 @@ function cases(def) {
     const hand = (r, bids, tricks) => [...bids.map((v, p) => ({t: 'bid', p, r, v})), ...bids.flatMap((v, p) => (v ? [] : [{t: 'nil', p, r, made: tricks[p] === 0}])), {t: 'tricks', r, v: tricks}];
     add('four players, no partners', 4, 0, {teams: [0, 1, 2, 3], events: [{t: 'dealer', p: 1, r: 0}, ...hand(0, [3, 0, 4, 2], [3, 0, 7, 3]), ...hand(1, [1, 5, 0, 3], [6, 4, 1, 2]), ...hand(2, [2, 3, 1, 4], [2, 3, 8, 0])]});
     add('corrected afterwards', 4, 12, {extra: () => [{t: 'clear', r: 1}, {t: 'bid', p: 0, r: 0, v: 0, blind: true}, {t: 'nil', p: 0, r: 0, made: true}, {t: 'tricks', r: 0, v: [6, 7]}, {t: 'dealer', p: 2, r: 1}]});
+  } else if (def.id === 'canasta') {
+    const tally = (r, s, melded, left, more) => ({t: 'tally', r, s, melded, left, natural: 0, mixed: 0, reds: 0, out: 0, ...more});
+    add('four players, no partners', 4, 0, {teams: [0, 1, 2, 3], events: [{t: 'dealer', p: 1, r: 0}, tally(0, 0, 385, 0, {mixed: 1, reds: 1, out: 1}), tally(0, 1, 0, 95, {reds: 2}), tally(0, 2, 210, 45), tally(0, 3, 520, 20, {natural: 1, reds: 1})]});
+    add('all four red threes, melded and not', 2, 0, {events: [tally(0, 0, 240, 30, {mixed: 1, reds: 4}), tally(0, 1, 300, 0, {natural: 1, out: 2}), tally(1, 0, 0, 120, {reds: 4}), tally(1, 1, 410, 0, {mixed: 2, out: 1})]});
+    add('corrected afterwards', 4, 12, {extra: () => [tally(0, 0, 505, 10, {natural: 2, out: 2}), {t: 'clear', r: 1, s: 1}, {t: 'target', v: 0}, {t: 'dealer', p: 2, r: 1}]});
   } else add('corrected afterwards', 3, 12, {extra: () => [{t: 'clear', p: 1, r: 1}, {t: 'score', p: 0, r: 0, v: 5}, {t: 'target', v: 0}, {t: 'dealer', p: 2, r: 1}]});
   return list;
 }

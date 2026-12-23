@@ -51,3 +51,12 @@ export function header(G, st, opts = {}) {
     })
     .join('');
 }
+// One column heading per side, for games with partners: each partner's name is a button.
+export function sidesHeader(G, st) {
+  const dealer = st.complete ? null : st.dealer;
+  return st.sides
+    .map(({ps}) => `<th class="${st.winners.includes(ps[0]) ? 'won-col' : ''}"><div class="side">${ps
+      .map((p) => `<button class="pname" style="--pc:${pc(p)}" data-act="pmenu" data-p="${p}"><span class="nm">${esc(G.players[p])}${dealer === p ? '<span class="dealer">D</span>' : ''}</span></button>`)
+      .join('')}</div></th>`)
+    .join('');
+}

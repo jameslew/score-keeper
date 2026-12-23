@@ -9,7 +9,8 @@
 //                            {row(e, n) -> a value per player, describe(who)}
 //   def.play                 the game's own events replace 'score' and 'clear', and its
 //                            hands are worked out from them (Spades): {apply(def, game,
-//                            state, event), derive(def, game) -> {hands, state}, describe}.
+//                            state, event), derive(def, game) -> {hands, state},
+//                            describe(event, who, hand, game)}.
 //                            hands[r][p] is a score or undefined; state adds to the result.
 import {isEnded, isValidScore, winnersOf} from './core.js';
 

@@ -6,6 +6,7 @@ import {sampleRummy} from './games/rummy/sample.js';
 import {sampleFarkle} from './games/farkle/sample.js';
 import {sampleHearts} from './games/hearts/sample.js';
 import {sampleSpades} from './games/spades/sample.js';
+import {sampleCanasta} from './games/canasta/sample.js';
 
 export const SAMPLES = {
   yahtzee: (def, n, rng) => sampleYahtzee(def, n, rng),
@@ -13,4 +14,5 @@ export const SAMPLES = {
   farkle: sampleFarkle,
   hearts: sampleHearts,
   spades: sampleSpades,
+  canasta: sampleCanasta,
 };

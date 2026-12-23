@@ -108,6 +108,24 @@ export function playerHeader(g, game, st, labelW, colW, marked, dealer = null) {
   box(0, HEAD_H + NAMES_H - 1, W, 2);
 }
 
+// The same for games with partners: one column per side, each partner's name tappable.
+export function sidesHeading(g, game, st, out, labelW, colW) {
+  const {fonts, box, text, vmid} = g;
+  const dealer = st.complete ? null : st.dealer;
+  st.sides.forEach(({ps}, i) => {
+    const w = Math.floor(colW / ps.length);
+    ps.forEach((p, k) => {
+      const x = labelW + i * colW + k * w, deals = p === dealer;
+      const label = g.fit(fonts.b20, (st.winners.includes(p) ? '* ' : '') + game.players[p], w - (deals ? 56 : 10));
+      text(fonts.b20, label, x + w / 2 + (deals ? 12 : 0), vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
+      if (deals) dealerBadge(g, x + (k ? 14 : 6), HEAD_H + Math.floor((NAMES_H - 20) / 2), 20);
+      if (k) text(fonts.b20, '&', x, vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
+      if (!st.complete) out.hits.push({x, y: HEAD_H, w, h: NAMES_H, action: {type: 'playerMenu', p}});
+    });
+  });
+  box(0, HEAD_H + NAMES_H - 1, W, 2);
+}
+
 // The dealer mark: a small reversed "D".
 export function dealerBadge(g, x, y, s) {
   g.box(x, y, s, s);
