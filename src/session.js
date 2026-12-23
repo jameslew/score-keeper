@@ -2,7 +2,7 @@
 // changes. Pure functions over plain data (no DOM, no storage, no clock: callers pass
 // "now"). The iPad app uses these. The e-ink shell (app.js) still has its own copies of
 // the same logic (history, nameSuggestions, reorderPlayers); it can import these later.
-import {GAMES, apply, deriveState} from './engine.js';
+import {GAMES, apply, deriveState, newGame, sideOf, sidesOf} from './engine.js';
 
 export const HISTORY_MAX = 200;
 export const defOf = (g) => GAMES[g.gameId];
@@ -11,8 +11,7 @@ export const defOf = (g) => GAMES[g.gameId];
 export function isValidGame(g) {
   try {
     const def = defOf(g);
-    let x = {gameId: g.gameId, players: g.players.slice(), events: [], startTarget: g.startTarget};
-    if (!def || g.players.length < def.minPlayers || g.players.length > def.maxPlayers) return false;
+    let x = {...newGame(def, g.players, g.teams), startTarget: g.startTarget};
     for (const e of g.events) x = apply(def, x, e);
     return true;
   } catch {
@@ -28,6 +27,7 @@ export const historyKey = (g) => `${g.gameId}:${g.startedAt}`;
 export function gameRecord(g) {
   const r = {gameId: g.gameId, players: g.players.slice(), events: g.events.map((e) => ({...e})), startedAt: g.startedAt, updatedAt: g.updatedAt};
   if (g.startTarget !== undefined) r.startTarget = g.startTarget;
+  if (g.teams) r.teams = g.teams.slice();
   return r;
 }
 export function historyRow(g, finished) {
@@ -75,6 +75,49 @@ export function forgetGames({history, game, prevGame}, deletes) {
   if (gone(game) && deriveState(defOf(game), game).complete) game = null;
   if (gone(prevGame)) prevGame = null;
   return {history, game, prevGame};
+}
+
+// ---- Sides: what a result means when partners share it ----
+// The players of a history row's single winning side: one player, or both partners.
+// Empty for a tie between sides, an unfinished game, or a game with no one to beat.
+export function outrightWinners(row) {
+  if (!row.finished || row.players.length < 2 || !row.winners.length) return [];
+  return new Set(row.winners.map((p) => sideOf(row.game, p))).size === 1 ? row.winners : [];
+}
+// One entry per side, in column order, for lists of scores: {ps, name ("Ann & Bob"),
+// total, won}. Takes a history row, or a game with its derived state.
+export function standings({players, totals, winners, teams}) {
+  return sidesOf({players, teams}).map(({ps}) => ({ps, name: ps.map((p) => players[p]).join(' & '), total: totals[ps[0]], won: winners.includes(ps[0])}));
+}
+export const gameStandings = (g, st) => standings({players: g.players, teams: g.teams, totals: st.totals, winners: st.winners});
+export const rowStandings = (row) => standings({...row, teams: row.game?.teams});
+
+// The ways to pair up four players, as [the first player's partner, or null for no
+// partners]. Default: the partners these four had last time, else the first and third.
+export function defaultPartner(names, games) {
+  const keys = names.map(nameKey);
+  for (const g of games) {
+    if (!g?.teams || g.players.length !== 4 || sidesOf(g).length !== 2) continue;
+    const old = g.players.map(nameKey);
+    if (!keys.every((k) => old.includes(k)) || new Set(keys).size !== 4) continue;
+    const side = keys.map((k) => sideOf(g, old.indexOf(k)));
+    const q = [1, 2, 3].filter((i) => side[i] === side[0]);
+    if (q.length === 1) return q[0];
+  }
+  return 2;
+}
+// "Ann & Cat vs Bob & Dan" for the first player's partner q.
+export function pairing(names, q) {
+  if (q === null) return 'No partners';
+  const [a, b] = [1, 2, 3].filter((i) => i !== q);
+  return `${names[0]} & ${names[q]} vs ${names[a]} & ${names[b]}`;
+}
+// Seat four players so partners sit across from each other: the first player, then the
+// next opponent, the partner, the other opponent. partner null = everyone for themselves.
+export function seatPartners(names, partner) {
+  if (partner === null) return {players: names.slice(), teams: [0, 1, 2, 3]};
+  const [a, b] = [1, 2, 3].filter((i) => i !== partner);
+  return {players: [0, a, partner, b].map((i) => names[i]), teams: [0, 1, 0, 1]};
 }
 
 // Name suggestions while typing a player name: everyone who played in the last month
@@ -129,15 +172,17 @@ export function leaderboard(history, range, now, top = 3) {
   const by = new Map();
   let oldest = Infinity;
   for (const h of history) {
-    if (!h.finished || h.players.length < 2 || h.winners.length !== 1 || h.endedAt >= next || (start !== null && h.endedAt < start)) continue;
-    const name = h.players[h.winners[0]];
-    const k = nameKey(name);
-    if (!k || /^player \d$/.test(k)) continue;
-    oldest = Math.min(oldest, h.endedAt);
-    const e = by.get(k) ?? {name: name.trim().replace(/\s+/g, ' '), wins: 0, last: 0};
-    e.wins++;
-    if (h.endedAt >= e.last) Object.assign(e, {last: h.endedAt, name: name.trim().replace(/\s+/g, ' ')});
-    by.set(k, e);
+    if (h.endedAt >= next || (start !== null && h.endedAt < start)) continue;
+    for (const p of outrightWinners(h)) { // both partners of a winning side
+      const name = h.players[p];
+      const k = nameKey(name);
+      if (!k || /^player \d$/.test(k)) continue;
+      oldest = Math.min(oldest, h.endedAt);
+      const e = by.get(k) ?? {name: name.trim().replace(/\s+/g, ' '), wins: 0, last: 0};
+      e.wins++;
+      if (h.endedAt >= e.last) Object.assign(e, {last: h.endedAt, name: name.trim().replace(/\s+/g, ' ')});
+      by.set(k, e);
+    }
   }
   if (start === null && by.size) start = new Date(oldest).setHours(0, 0, 0, 0);
   const leaders = [...by.values()].sort((a, b) => b.wins - a.wins || b.last - a.last).slice(0, top).map(({name, wins}) => ({name, wins}));
@@ -155,7 +200,7 @@ export function playerRecord(history, key) {
     const p = h.players.findIndex((n) => nameKey(n) === key);
     if (p < 0) continue;
     const g = (byGame[h.gameId] ??= blank());
-    const res = !h.winners.includes(p) ? 'losses' : h.winners.length === 1 ? 'wins' : 'ties';
+    const res = !h.winners.includes(p) ? 'losses' : outrightWinners(h).length ? 'wins' : 'ties';
     for (const r of [all, g]) {
       r.games++;
       r[res]++;
@@ -191,6 +236,7 @@ export function reorderPlayers(game, order) {
     players: order.map((o) => game.players[o]),
     events: game.events.map((e) => (e.p === undefined ? e : {...e, p: inv[e.p]})),
   };
+  if (game.teams) g.teams = order.map((o) => game.teams[o]); // sides stay with their players
   if (old.dealerOf && old.dealer !== null)
     for (let r = 0; r < old.round; r++) {
       const want = inv[old.dealerOf(r)];
@@ -206,6 +252,12 @@ export function describeEvent(e, g) {
   if (e.t === 'end') return 'game ended';
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
+  if (def.bidding) {
+    const hand = `${def.roundLabel.toLowerCase()} ${e.r + 1}`;
+    if (e.t === 'bid') return `${who}, ${hand}: bid ${e.v || (e.blind ? 'blind nil' : 'nil')}`;
+    if (e.t === 'nil') return `${who}, ${hand}: nil ${e.made ? 'made' : 'broken'}`;
+    return e.t === 'tricks' ? `tricks for ${hand}` : `cleared ${hand}`;
+  }
   if (def.type === 'rounds')
     return e.t === 'score' ? `${who}, ${def.roundLabel.toLowerCase()} ${e.r + 1}: ${e.v}` : `${who}, cleared ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;

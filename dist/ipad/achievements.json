@@ -40,6 +40,17 @@
     {"id": "f-comeback", "game": "farkle", "name": "Never Count Me Out", "desc": "Win after trailing by 3,000 or more", "when": [{"stat": "won"}, {"stat": "maxDeficit", "min": 3000}]},
     {"id": "f-photo", "game": "farkle", "name": "Photo Finish", "desc": "Win by 250 points or fewer", "when": [{"stat": "margin", "max": 250}]},
 
+    {"id": "s-nil", "game": "spades", "name": "Much Ado About Nothing", "desc": "Make a nil bid", "when": [{"stat": "nils", "min": 1}]},
+    {"id": "s-blind", "game": "spades", "name": "Look Ma, No Eyes", "desc": "Make a blind nil", "when": [{"stat": "blindNils", "min": 1}]},
+    {"id": "s-oops", "game": "spades", "name": "Nil and Void", "desc": "Bid nil and take a trick", "when": [{"stat": "nilsBroken", "min": 1}]},
+    {"id": "s-bags", "game": "spades", "name": "Excess Baggage", "desc": "Get the 10-bag penalty", "when": [{"stat": "bagPenalties", "min": 1}]},
+    {"id": "s-sandbag", "game": "spades", "name": "Sandbagger", "desc": "Take 5 or more bags in one hand", "when": [{"stat": "handBags", "min": 5}]},
+    {"id": "s-nose", "game": "spades", "name": "On the Nose", "desc": "Make exactly what you bid 3 hands in a row", "when": [{"stat": "exactRun", "min": 3}]},
+    {"id": "s-ten", "game": "spades", "name": "Perfect Ten", "desc": "Bid 10 or more and make it", "when": [{"stat": "topMade", "min": 10}]},
+    {"id": "s-set3", "game": "spades", "name": "Eyes Bigger Than Your Hand", "desc": "Fall short of the bid 3 times in one game", "when": [{"stat": "sets", "min": 3}]},
+    {"id": "s-comeback", "game": "spades", "name": "Never Count Me Out", "desc": "Win after trailing by 150 or more", "when": [{"stat": "won"}, {"stat": "maxDeficit", "min": 150}]},
+    {"id": "s-photo", "game": "spades", "name": "Photo Finish", "desc": "Win by 20 points or fewer", "when": [{"stat": "margin", "max": 20}]},
+
     {"id": "c-win1", "game": "all", "name": "First Win", "desc": "Win a game", "when": [{"stat": "wins", "min": 1}]},
     {"id": "c-win10", "game": "all", "name": "Double Digits", "desc": "Win 10 games", "when": [{"stat": "wins", "min": 10}]},
     {"id": "c-win50", "game": "all", "name": "Fifty Wins", "desc": "Win 50 games", "when": [{"stat": "wins", "min": 50}]},
@@ -50,7 +61,7 @@
     {"id": "c-slump", "game": "all", "name": "Character Building", "desc": "Lose 5 games in a row", "when": [{"stat": "lossStreak", "min": 5}]},
     {"id": "c-night", "game": "all", "name": "Big Night", "desc": "Win 3 games on the same day", "when": [{"stat": "winsInADay", "min": 3}]},
     {"id": "c-marathon", "game": "all", "name": "Marathon", "desc": "Finish 6 games on the same day", "when": [{"stat": "gamesInADay", "min": 6}]},
-    {"id": "c-triple", "game": "all", "name": "Triple Threat", "desc": "Win at least one Yahtzee, Rummy and Farkle game", "when": [{"stat": "gameTypesWon", "min": 3}]},
+    {"id": "c-triple", "game": "all", "name": "Triple Threat", "desc": "Win at least 3 different games", "when": [{"stat": "gameTypesWon", "min": 3}]},
     {"id": "c-yahtzee-hunter", "game": "all", "name": "Yahtzee Hunter", "desc": "Roll a Yahtzee in 10 different games", "when": [{"stat": "earned:y-yahtzee", "min": 10}]}
   ]
 }

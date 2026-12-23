@@ -3,7 +3,8 @@
 // regions and the ordered list of button-focusable targets. Pure drawing: it never
 // changes state. This is the layer that would be rewritten in C for the ESP32.
 import {drawText, measureText} from '../vendor/epaper-playground/src/bdf.js';
-import {GAMES, choicesFor, thresholdProgress, winnersOf} from './engine.js';
+import {GAMES, choicesFor, thresholdProgress, winnersOf, biddingOrder} from './engine.js';
+import {gameStandings, rowStandings, pairing} from './session.js';
 import {PROFILES} from './profiles.js';
 
 // Logical screen size and device profile; see profiles.js. setProfile() switches both.
@@ -73,6 +74,10 @@ function painter(ctx, fonts) {
   return {fonts, box, white, frame, text, vmid, fit, dotted, ring, dialog, measure};
 }
 
+// The sides ahead on points (one entry for partners), as gameStandings gives them.
+const leadersOf = (def, game, st) => gameStandings(game, {totals: st.totals, winners: winnersOf(def, st.totals)}).filter((s) => s.won);
+const winVerb = (list) => (list.length > 1 ? 'tie' : list[0].ps.length > 1 ? 'win' : 'wins');
+
 function clear(ctx) {
   ctx.setTransform(P.scale, 0, 0, P.scale, 0, 0);
   ctx.fillStyle = '#fff';
@@ -114,9 +119,9 @@ export function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
     text(fonts.r16, g.fit(fonts.r16, game.players.join(', '), 480), 32, y + ls[2]);
     const where = st.complete ? 'finished' : def.type === 'rounds' ? `${def.roundLabel} ${st.round + 1}` : `round ${st.round} of ${def.categories.length}`;
     text(fonts.r16, g.fit(fonts.r16, `${describeDate(game.updatedAt || game.startedAt)} · ${where}`, 480), 32, y + ls[3]);
-    const lead = st.complete ? st.winners : winnersOf(def, st.totals);
-    const names = lead.map((p) => game.players[p]);
-    const best = st.totals[lead[0]];
+    const lead = leadersOf(def, game, st);
+    const names = lead.map((s) => s.name);
+    const best = lead[0].total;
     if (game.events.length)
       text(fonts.r16, g.fit(fonts.r16, `${st.complete ? 'Won' : 'High'}: ${names.length > 2 ? `${names.length} tied` : names.join(' & ')} ${best}`, 480), 32, y + ls[4]);
     homeButton(g, out, W - 16 - 16 - 220, y + (cardH - 64) / 2, 220, 64, st.complete ? 'View' : 'Resume', {type: 'resume'}, {selected: !st.complete, prefer: !st.complete});
@@ -127,9 +132,10 @@ export function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
   const games = Object.values(GAMES);
   const startPref = !recent || recent.st.complete;
   if (H > W) {
-    // Portrait: one big button per game, stacked.
-    games.forEach((d, i) => homeButton(g, out, 16, y + i * 76, W - 32, 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
-    y += games.length * 76 + 8;
+    // Portrait: big buttons, three to a row.
+    const bw = Math.floor((W - 32 - 2 * 16) / 3);
+    games.forEach((d, i) => homeButton(g, out, 16 + (i % 3) * (bw + 16), y + Math.floor(i / 3) * 76, bw, 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
+    y += Math.ceil(games.length / 3) * 76 + 8;
   } else {
     const bw = Math.floor((W - 32 - (games.length - 1) * 16) / games.length);
     games.forEach((d, i) => homeButton(g, out, 16 + i * (bw + 16), y, bw, tight ? 52 : 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
@@ -190,14 +196,14 @@ function drawHistory(g, out, history, ui, y0, y1) {
     const d = new Date(h.endedAt);
     text(fonts.r16, d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}), 20, vmid(fonts.r16, ry, rh));
     text(fonts.r16, g.fit(fonts.r16, (GAMES[h.gameId]?.name ?? h.gameId) + (h.finished ? '' : ' *'), gameW - 8), 16 + dateW, vmid(fonts.r16, ry, rh));
-    h.players.forEach((name, p) => {
-      const x = px0 + p * cellW;
+    rowStandings(h).forEach(({name, ps, total, won}, i) => {
+      // Partners share one entry, as wide as their two columns.
+      const x = px0 + i * ps.length * cellW, w = ps.length * cellW;
       // Winners in bold with a box; everyone else regular.
-      const won = (h.winners || []).includes(p);
       const f = won ? fonts.b16 : fonts.r16;
-      if (won) frame(x + 2, ry + 2, cellW - 4, rh - 4, 2);
-      const sw = text(f, String(h.totals[p]), x + cellW - 8, vmid(f, ry, rh), 'right');
-      text(f, g.fit(f, name, cellW - 22 - sw), x + 8, vmid(f, ry, rh));
+      if (won) frame(x + 2, ry + 2, w - 4, rh - 4, 2);
+      const sw = text(f, String(total), x + w - 8, vmid(f, ry, rh), 'right');
+      text(f, g.fit(f, name, w - 22 - sw), x + 8, vmid(f, ry, rh));
     });
     g.dotted(ry + rh - 1);
     // Tap a game to open it read only (or to delete it).
@@ -223,7 +229,7 @@ export function renderSetup(ctx, fonts, setup, ui) {
     const r = {x: 16, y, w: W - 32, h: 64};
     button(g, out, r.x, r.y, r.w, r.h, '', '', {type: 'setupSame'}, {prefer: true});
     text(fonts.b20, 'Same players as last game', r.x + 20, r.y + 10);
-    text(fonts.r16, g.fit(fonts.r16, `${setup.last.length} · ${setup.last.join(', ')}`, r.w - 40), r.x + 20, r.y + 36);
+    text(fonts.r16, g.fit(fonts.r16, setup.lastPairing ?? `${setup.last.length} · ${setup.last.join(', ')}`, r.w - 40), r.x + 20, r.y + 36);
     y += 64 + 18;
     text(fonts.b20, 'Or choose players', 16, y);
   } else text(fonts.b20, 'Players', 16, y);
@@ -248,6 +254,17 @@ export function renderSetup(ctx, fonts, setup, ui) {
     text(fonts.r12, 'edit', x + nw - 10, vmid(fonts.r12, yy, 46), 'right');
     out.hits.push(t);
     out.focusables.push(t);
+  }
+  if (setup.pair !== undefined) {
+    // Partnerships: who plays with the first player.
+    const py = y + 2 * 54 - 4;
+    const bw = Math.floor((W - 32 - 3 * 8) / 4);
+    const h = H < 600 ? 40 : 46;
+    [1, 2, 3, null].forEach((q, i) => {
+      const [label, small] = pairing(setup.names, q).split(' vs ');
+      const font = g.measure(fonts.b20, label) > bw - 12 ? fonts.b16 : fonts.b20;
+      button(g, out, 16 + i * (bw + 8), py, bw, h, g.fit(font, label, bw - 12), small ? g.fit(fonts.r12, `vs ${small}`, bw - 12) : '', {type: 'partner', q}, {selected: q === setup.pair, font});
+    });
   }
   const by = H - FOOT_H - 56;
   button(g, out, W - 16 - 240, by, 240, 50, 'Start game', '', {type: 'setupStart'}, {selected: true, prefer: !setup.last});
@@ -325,7 +342,7 @@ export function render(ctx, fonts, def, game, st, ui) {
   sleepBadge(g, ui);
   box(0, HEAD_H - 2, W, 2);
 
-  const table = def.type === 'rounds' ? drawRounds(g, def, game, st, ui, out) : drawSheet(g, def, game, st, ui, out);
+  const table = def.bidding ? drawBids(g, def, game, st, ui, out) : def.type === 'rounds' ? drawRounds(g, def, game, st, ui, out) : drawSheet(g, def, game, st, ui, out);
   if (ro) return readOnlyFooter(g, def, game, ui, out, home);
 
   const footY = footer(g, ui);
@@ -408,9 +425,8 @@ function drawConfirmEnd(g, def, game, st, out) {
   const rect = g.dialog(560, 190);
   const {x: px, y: py, w: PW, h: PH} = rect;
   text(fonts.b20, `End this ${def.name} game?`, px + 16, py + 12);
-  const lead = winnersOf(def, st.totals);
-  const names = lead.map((p) => game.players[p]);
-  const who = lead.length > 2 ? `${lead.length}-way tie at ${st.totals[lead[0]]}` : `${names.join(' & ')} ${lead.length > 1 ? 'tie' : 'wins'} with ${st.totals[lead[0]]}`;
+  const lead = leadersOf(def, game, st);
+  const who = lead.length > 2 ? `${lead.length}-way tie at ${lead[0].total}` : `${lead.map((s) => s.name).join(' & ')} ${winVerb(lead)} with ${lead[0].total}`;
   text(fonts.r16, g.fit(fonts.r16, `${who}.`, PW - 32), px + 16, py + 50);
   text(fonts.r14, 'It goes into the game history and you return to the menu.', px + 16, py + 78);
   const bw = Math.floor((PW - 40) / 2), ay = py + PH - 64;
@@ -423,11 +439,10 @@ function drawConfirmEnd(g, def, game, st, out) {
 
 function statusLine(def, game, st) {
   if (st.complete) {
-    const best = st.totals[st.winners[0]];
-    const names = st.winners.map((p) => game.players[p]).join(' & ');
-    return st.winners.length > 2
-      ? `Game over · ${st.winners.length}-way tie at ${best}`
-      : `Game over · ${names} ${st.winners.length > 1 ? 'tie' : 'wins'} with ${best}`;
+    const won = leadersOf(def, game, st);
+    return won.length > 2
+      ? `Game over · ${won.length}-way tie at ${won[0].total}`
+      : `Game over · ${won.map((s) => s.name).join(' & ')} ${winVerb(won)} with ${won[0].total}`;
   }
   if (def.type === 'rounds') {
     const target = st.target ? ` / ${st.target}` : '';
@@ -435,13 +450,14 @@ function statusLine(def, game, st) {
       const last = st.lastTurn.p === st.final.p ? '' : ` · last turn: ${game.players[st.lastTurn.p]}`;
       return `Final round: ${game.players[st.final.p]} reached ${st.target}${last}`;
     }
-    if (st.reached.length) {
+    if (st.reached.length && !def.bidding) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
     }
     if (!st.rounds) return `${def.roundLabel} 1${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}${st.target ? ` · target ${st.target}` : ''}`;
-    const best = Math.max(...st.totals);
-    const leaders = st.totals.flatMap((t, p) => (t === best ? [game.players[p]] : []));
+    const lead = leadersOf(def, game, st);
+    const best = lead[0].total;
+    const leaders = lead.map((s) => s.name);
     const deals = st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : '';
     return `${def.roundLabel} ${st.round + 1}${deals} · high: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
   }
@@ -702,15 +718,163 @@ function drawRounds(g, def, game, st, ui, out) {
   return {column: cells.filter((c) => c.p === ui.focusCol), extras: [...extras, targetRect]};
 }
 
+// ---- Bids and tricks sheet (Spades): one column per side, one row per hand ----
+// A cell reads "bids · tricks taken", then the hand's score and the running total.
+const bidMark = (b) => (!b ? '–' : b.v ? String(b.v) : `${b.blind ? 'blind' : 'nil'}${b.made === undefined ? '' : b.made ? '+' : '−'}`);
+function drawBids(g, def, game, st, ui, out) {
+  const {fonts, box, text, vmid} = g;
+  const LABEL_W = 110;
+  const RH = P.roundRowH;
+  const sides = st.sides;
+  const colW = Math.floor((W - LABEL_W) / sides.length);
+  const colX = (i) => LABEL_W + i * colW;
+  const dealer = st.complete ? null : st.dealer;
+  sides.forEach(({ps}, i) => {
+    const w = Math.floor(colW / ps.length);
+    ps.forEach((p, k) => {
+      const x = colX(i) + k * w, deals = p === dealer;
+      const label = g.fit(fonts.b20, (st.winners.includes(p) ? '* ' : '') + game.players[p], w - (deals ? 56 : 10));
+      text(fonts.b20, label, x + w / 2 + (deals ? 12 : 0), vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
+      if (deals) dealerBadge(g, x + (k ? 14 : 6), HEAD_H + Math.floor((NAMES_H - 20) / 2), 20);
+      if (k) text(fonts.b20, '&', x, vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
+      if (!st.complete) out.hits.push({x, y: HEAD_H, w, h: NAMES_H, action: {type: 'playerMenu', p}});
+    });
+  });
+  box(0, HEAD_H + NAMES_H - 1, W, 2);
+  const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
+  text(fonts.r12, 'target', 8, HEAD_H + 2);
+  text(fonts.b16, st.target ? String(st.target) : 'none', 8, HEAD_H + 13);
+  if (!ui.readOnly && (!st.target || st.target < 10000)) text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right');
+  out.hits.push(targetRect);
+  const win = roundsWindow(st, ui.page);
+  let y = HEAD_H + NAMES_H + 1;
+  const cells = [], extras = [], pagers = [];
+  const pager = (label, action) => {
+    const r = {x: 0, y, w: W, h: RH, action, label};
+    pagers.push(r);
+    out.hits.push(r);
+    extras.push(r);
+    y += RH;
+    g.dotted(y - 1);
+  };
+  if (win.up) pager(`▲ earlier hands (${win.start} above) · or swipe down`, {type: 'page', dir: -1});
+  for (let r = win.start; r < win.start + win.count; r++) {
+    const lw = text(r >= st.rounds ? fonts.r14 : fonts.r16, `${def.roundLabel} ${r + 1}`, 10, vmid(fonts.r16, y, RH));
+    const d = st.dealerOf(r);
+    if (d !== null) text(fonts.r12, g.fit(fonts.r12, `D ${game.players[d]}`, LABEL_W - lw - 20), LABEL_W - 5, vmid(fonts.r12, y, RH) + 1, 'right');
+    out.hits.push({x: 0, y, w: LABEL_W, h: RH, action: {type: 'bidHand', r, id: sides[0].id}});
+    sides.forEach(({id, ps}, i) => {
+      const x = colX(i);
+      const row = ps.map((p) => st.bids[r]?.[p]);
+      const took = st.tricks[r]?.[id] ?? null;
+      const res = st.results[r]?.[id];
+      if (row.some(Boolean)) {
+        const roomy = colW > 280;
+        const bid = row.map(bidMark).join(roomy ? ' & ' : '&');
+        const t = took === null ? '' : roomy ? ` · took ${took}` : `/${took}`;
+        text(fonts.r16, `${roomy ? 'bid ' : ''}${bid}${t}`, x + 10, vmid(fonts.r16, y, RH));
+      }
+      if (res) {
+        text(fonts.b20, String(res.score), x + colW - 58, vmid(fonts.b20, y, RH), 'right');
+        text(fonts.r16, String(st.running[r][ps[0]]), x + colW - 8, vmid(fonts.r16, y, RH) + 1, 'right');
+      }
+      const cell = {ps, r, x, y, w: colW, h: RH, action: {type: 'bidHand', r, id}};
+      out.hits.push(cell);
+      cells.push(cell);
+    });
+    y += RH;
+    g.dotted(y - 1);
+  }
+  if (win.down) pager('▼ later hands · or swipe up', {type: 'page', dir: 1});
+  const ty = H - FOOT_H - TOTAL_H;
+  box(0, ty - 1, W, 2);
+  text(fonts.b20, 'TOTAL', 10, vmid(fonts.b20, ty, TOTAL_H));
+  sides.forEach(({id, ps}, i) => {
+    const x = colX(i);
+    const reached = st.reached.includes(ps[0]);
+    if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
+    text(fonts.b20, String(st.totals[ps[0]]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
+    text(fonts.r12, `${st.bags[id]} bag${st.bags[id] === 1 ? '' : 's'}`, x + 8, vmid(fonts.r12, ty, TOTAL_H), 'left', reached);
+  });
+  box(0, ty + TOTAL_H - 1, W, 2);
+  sides.forEach((_, i) => box(colX(i), HEAD_H, 1, ty + TOTAL_H - HEAD_H));
+  for (const r of pagers) {
+    g.white(0, r.y, W, r.h - 1);
+    text(fonts.b16, r.label, W / 2, vmid(fonts.b16, r.y, r.h), 'center');
+  }
+  return {column: cells.filter((c) => c.ps.includes(ui.focusCol)), extras: [...extras, targetRect]};
+}
+
+// Entry for a hand: each player's bid in turn (one tap each) ...
+function drawBidPicker(g, def, game, st, ui, out) {
+  const {fonts, text} = g;
+  const {p, r, seq} = ui.picker;
+  const n = game.players.length;
+  const order = biddingOrder(st, n, r);
+  const row = st.bids[r] ?? [];
+  const cur = row[p];
+  const rect = g.dialog(640, 316, Math.max(6, Math.min(110, W - 640 - 6)));
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, g.fit(fonts.b20, `${game.players[p]} · ${def.roundLabel} ${r + 1} bid`, 330), px + 16, py + 12);
+  const sofar = row.filter(Boolean).reduce((a, b) => a + b.v, 0);
+  text(fonts.r14, `${seq ? `${order.indexOf(p) + 1} of ${n} · ` : ''}${sofar} of ${def.tricks[n]} tricks bid`, px + PW - 16, py + 16, 'right');
+  const is = (v, blind) => !!cur && cur.v === v && cur.blind === blind;
+  const half = (PW - 40) / 2;
+  button(g, out, px + 16, py + 46, half, 46, 'Nil', '', {type: 'bidSet', v: 0}, {selected: is(0, false)});
+  button(g, out, px + 24 + half, py + 46, half, 46, 'Blind nil', '', {type: 'bidSet', v: 0, blind: true}, {selected: is(0, true)});
+  const bw = Math.floor((PW - 32 - 6 * 8) / 7);
+  for (let v = 1; v <= def.tricks[n]; v++)
+    button(g, out, px + 16 + ((v - 1) % 7) * (bw + 8), py + 100 + Math.floor((v - 1) / 7) * 52, bw, 46, String(v), '', {type: 'bidSet', v}, {selected: is(v, false), prefer: cur ? is(v, false) : v === 3});
+  const ay = py + PH - 52;
+  if (row.some(Boolean)) button(g, out, px + 16, ay, 140, 40, 'Clear hand', '', {type: 'handClear'});
+  if (seq) button(g, out, px + PW - 16 - 288, ay, 140, 40, '◀ Back', '', {type: 'bidBack'}, {disabled: order[0] === p});
+  button(g, out, px + PW - 16 - 140, ay, 140, 40, 'Close', '', {type: 'cancel'});
+  return rect;
+}
+// ... then the tricks each side took (the last side gets the rest) and how nils went.
+function drawTookPicker(g, def, game, st, ui, out) {
+  const {fonts, text, vmid} = g;
+  const {r, id: cur} = ui.picker;
+  const n = game.players.length;
+  const row = st.bids[r] ?? [];
+  const nils = row.flatMap((b, p) => (b?.v === 0 ? [p] : []));
+  const nilRows = Math.ceil(nils.length / 2);
+  const rect = g.dialog(640, 278 + nilRows * 46, Math.max(6, Math.min(110, W - 640 - 6)));
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, `${def.roundLabel} ${r + 1} · tricks taken`, px + 16, py + 12);
+  text(fonts.r14, 'Pick a side, then its tricks', px + PW - 16, py + 16, 'right');
+  const sw = Math.floor((PW - 32 - (st.sides.length - 1) * 8) / st.sides.length);
+  const tookOf = (id) => st.tricks[r]?.[id] ?? null;
+  st.sides.forEach(({id, ps}, i) => {
+    const name = `${ps.map((p) => game.players[p]).join(' & ')}: ${tookOf(id) ?? '–'}`;
+    button(g, out, px + 16 + i * (sw + 8), py + 44, sw, 52, g.fit(fonts.b20, name, sw - 12), `bid ${ps.map((p) => bidMark(row[p])).join(' & ')}`, {type: 'tookSide', id}, {selected: id === cur, font: fonts.b20});
+  });
+  const count = def.tricks[n] + 1, cols = 9;
+  const bw = Math.floor((PW - 32 - (cols - 1) * 6) / cols);
+  for (let v = 0; v < count; v++)
+    button(g, out, px + 16 + (v % cols) * (bw + 6), py + 108 + Math.floor(v / cols) * 52, bw, 46, String(v), '', {type: 'tookSet', v}, {selected: tookOf(cur) === v, prefer: tookOf(cur) === null ? v === 6 : tookOf(cur) === v});
+  nils.forEach((p, i) => {
+    const x = px + 16 + (i % 2) * ((PW - 32) / 2), y = py + 214 + Math.floor(i / 2) * 46;
+    text(fonts.r14, g.fit(fonts.r14, `${game.players[p]}'s nil`, 116), x, vmid(fonts.r14, y, 40));
+    button(g, out, x + 120, y, 84, 40, 'Made', '', {type: 'nilSet', p, made: true}, {selected: row[p].made === true});
+    button(g, out, x + 210, y, 84, 40, 'Lost', '', {type: 'nilSet', p, made: false}, {selected: row[p].made === false});
+  });
+  const ay = py + PH - 52;
+  button(g, out, px + 16, ay, 140, 40, 'Clear hand', '', {type: 'handClear'});
+  button(g, out, px + 164, ay, 150, 40, 'Change bids', '', {type: 'editBids'});
+  button(g, out, px + PW - 16 - 140, ay, 140, 40, 'Done', '', {type: 'cancel'}, {selected: true});
+  return rect;
+}
+
 // ---- Overlays ----
-function button(g, out, x, y, w, h, label, small, action, {selected = false, disabled = false, prefer = false} = {}) {
+function button(g, out, x, y, w, h, label, small, action, {selected = false, disabled = false, prefer = false, font} = {}) {
   const {fonts, box, text, vmid} = g;
   if (disabled) {
     for (let i = 0; i < w; i += 4) box(x + i, y, 2, 1), box(x + i, y + h - 1, 2, 1);
     for (let i = 0; i < h; i += 4) box(x, y + i, 1, 2), box(x + w - 1, y + i, 1, 2);
   } else if (selected) box(x, y, w, h);
   else g.frame(x, y, w, h, 2);
-  const f = h >= 46 ? fonts.b24 : fonts.b20;
+  const f = font ?? (h >= 46 ? fonts.b24 : fonts.b20);
   const ly = small ? vmid(f, y, h) - 6 : vmid(f, y, h);
   text(f, label, x + w / 2, ly, 'center', selected);
   if (small) text(fonts.r12, small, x + w / 2, ly + f.height - 1, 'center', selected);
@@ -751,6 +915,12 @@ function drawPicker(g, def, game, st, ui, out) {
   out.hits = [];
   out.focusables = [];
   const {fonts, text, vmid, frame} = g;
+  const own = {bid: drawBidPicker, took: drawTookPicker}[ui.picker.kind];
+  if (own) {
+    out.hits.push({...own(g, def, game, st, ui, out), action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'cancel'}});
+    if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
+    return out;
+  }
   const spec = pickerSpec(def, game, st, ui.picker);
   const small = !!spec.counter || !spec.keypad;
   // Rounds games: the dialog sits over the first player column, near the cells being
