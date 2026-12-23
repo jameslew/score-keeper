@@ -815,6 +815,7 @@ document.addEventListener('click', (ev) => {
 });
 document.addEventListener('change', (ev) => {
   if (ev.target.dataset.act === 'awake') act({act: 'awake', el: ev.target});
+  if (ev.target.dataset.pick === 'leaders') act({act: 'leaders', range: ev.target.value});
   if (ev.target.id === 'importFile') importFile(ev.target.files[0]);
 });
 
@@ -1209,6 +1210,11 @@ async function showBackground(name) {
     if (photoName !== name) return; // changed while loading
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = URL.createObjectURL(blob);
+    const img = new Image(); // its shape, so a phone can fade the picture's own edges (phone.css)
+    img.src = photoUrl;
+    await img.decode();
+    if (photoName !== name) return;
+    root.style.setProperty('--photo-shape', String(img.naturalWidth / img.naturalHeight || 1));
     root.style.setProperty('--bday-photo', `url("${photoUrl}")`);
     root.classList.add('has-photo');
   } catch {
@@ -1475,9 +1481,12 @@ function leaderSection() {
   const md = (ms) => `${new Date(ms).getMonth() + 1}/${new Date(ms).getDate()}${years ? `/${String(new Date(ms).getFullYear()).slice(-2)}` : ''}`;
   const medal = ['gold', 'silver', 'bronze'];
   const seg = LEADER_RANGES.map((r) => `<button data-act="leaders" data-range="${r}" aria-pressed="${r === ui.leaders}">${LEADER_LABELS[r]}</button>`).join('');
+  // On a phone the same choice is a dropdown (phone.css shows one or the other).
+  const options = LEADER_RANGES.map((r) => `<option value="${r}" ${r === ui.leaders ? 'selected' : ''}>${LEADER_LABELS[r]}</option>`).join('');
   const cards = leaders.map((l, i) => `<div class="${medal[i]}"><i>${i + 1}</i><b>${esc(l.name)}</b><span>${l.wins} ${l.wins === 1 ? 'win' : 'wins'}</span></div>`).join('');
   return `<section><div class="sechead leadhead"><div class="t"><h2>Leaderboard</h2><span class="sub">${md(start)}–${md(end)}</span></div>
-      <div class="seg" role="group" aria-label="Leaderboard period">${seg}</div></div>
+      <div class="seg" role="group" aria-label="Leaderboard period">${seg}</div>
+      <label class="period"><select data-pick="leaders" aria-label="Leaderboard period">${options}</select>${I.next}</label></div>
     <div class="leaders">${cards || `<p class="none">No wins ${ui.leaders === 'week' ? 'yet this week' : 'in this period'}.</p>`}</div></section>`;
 }
 // Menu: hidden until someone has earned one; then one compact row of the latest (it
