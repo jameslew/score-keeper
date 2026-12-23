@@ -1,0 +1,74 @@
+// Writes test/golden/<game>.json: sample games with the scores they should give.
+//   node tools/golden.js            every game
+//   node tools/golden.js spades     just one (after adding a game, for example)
+//
+// test/golden.test.js replays them. They are plain data on purpose, so a port of the
+// engine (the ESP32 firmware) can be checked against the same games and answers.
+// Rewriting an existing file changes what "correct" means: only do it when a scoring
+// change is intended, and read the diff.
+//
+// Each file is {game, cases: [{name, players, teams?, startTarget?, events, expect}]}.
+// Replay the events in order from a new game; `expect` is the state after the last one.
+import {writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {GAMES, newGame, apply, deriveState} from '../src/engine.js';
+import {SAMPLES} from '../src/sample.js';
+
+const NAMES = ['Ann', 'Bob', 'Cat', 'Dan'];
+
+// Small seeded random numbers, so the same games come out every time.
+function random(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+}
+
+// What a replay should end with. JSON turns empty boxes (undefined) into null.
+export function outcome(def, game) {
+  const st = deriveState(def, game);
+  const out = {totals: st.totals, winners: st.winners, complete: st.complete};
+  if (def.type === 'sheet') Object.assign(out, {derived: st.derived, counters: st.counters, current: st.current});
+  else Object.assign(out, {hands: st.hands, running: st.running, round: st.round, target: st.target, dealer: st.dealer, reached: st.reached, final: st.final, onBoard: st.onBoard});
+  if (st.bags) Object.assign(out, {bags: st.bags, results: st.results});
+  return JSON.parse(JSON.stringify(out));
+}
+
+function cases(def) {
+  const list = [];
+  const add = (name, n, seed, {teams, target, events: given, extra = () => []} = {}) => {
+    const start = newGame(def, NAMES.slice(0, n), teams);
+    let game = start;
+    for (const e of given ?? SAMPLES[def.id](def, n, random(seed), target)) game = apply(def, game, e);
+    for (const e of extra(game)) game = apply(def, game, e);
+    const {players, teams: sides, startTarget, events} = game;
+    list.push({name, players, ...(sides && {teams: sides}), ...(startTarget !== undefined && {startTarget}), events, expect: outcome(def, game)});
+  };
+  for (let n = def.minPlayers; n <= def.maxPlayers; n++) add(`${n} player${n > 1 ? 's' : ''}`, n, 100 + n);
+  add('another full game', def.maxPlayers, 7);
+  add('called off early', 2, 8, {extra: () => [{t: 'end'}]});
+  if (def.type === 'sheet') {
+    const [a, b] = def.categories;
+    add('corrected afterwards', 2, 9, {extra: () => [{t: 'score', p: 0, cat: a.id, v: 3}, {t: 'clear', p: 1, cat: b.id}, {t: 'count', p: 1, id: def.counters[0].id, d: 1}, {t: 'count', p: 0, id: def.counters[0].id, d: 1}, {t: 'count', p: 0, id: def.counters[0].id, d: -1}]});
+    return list;
+  }
+  add('another target', 3, 10, {target: def.targetPresets[0]});
+  if (def.id === 'spades') {
+    const hand = (r, bids, tricks) => [...bids.map((v, p) => ({t: 'bid', p, r, v})), ...bids.flatMap((v, p) => (v ? [] : [{t: 'nil', p, r, made: tricks[p] === 0}])), {t: 'tricks', r, v: tricks}];
+    add('four players, no partners', 4, 0, {teams: [0, 1, 2, 3], events: [{t: 'dealer', p: 1, r: 0}, ...hand(0, [3, 0, 4, 2], [3, 0, 7, 3]), ...hand(1, [1, 5, 0, 3], [6, 4, 1, 2]), ...hand(2, [2, 3, 1, 4], [2, 3, 8, 0])]});
+    add('corrected afterwards', 4, 12, {extra: () => [{t: 'clear', r: 1}, {t: 'bid', p: 0, r: 0, v: 0, blind: true}, {t: 'nil', p: 0, r: 0, made: true}, {t: 'tricks', r: 0, v: [6, 7]}, {t: 'dealer', p: 2, r: 1}]});
+  } else add('corrected afterwards', 3, 12, {extra: () => [{t: 'clear', p: 1, r: 1}, {t: 'score', p: 0, r: 0, v: 5}, {t: 'target', v: 0}, {t: 'dealer', p: 2, r: 1}]});
+  return list;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  for (const id of process.argv[2] ? [process.argv[2]] : Object.keys(GAMES)) {
+    const body = cases(GAMES[id]).map((c) => {
+      // One event per line: compact, and a change shows up as a readable diff.
+      const {events, expect, ...head} = c;
+      return `{${JSON.stringify(head).slice(1, -1)},\n"events": [\n${events.map((e) => JSON.stringify(e)).join(',\n')}],\n"expect": ${JSON.stringify(expect)}}`;
+    });
+    writeFileSync(new URL(`../test/golden/${id}.json`, import.meta.url), `{"game": ${JSON.stringify(id)}, "cases": [\n${body.join(',\n')}\n]}\n`);
+    console.log(`${id}: ${body.length} games`);
+  }

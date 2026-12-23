@@ -2,8 +2,11 @@
 // Same engine and the same product decisions as the e-ink prototype, with a touch UI
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
-import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress, biddingOrder, fillTricks, rowLeft, quickPicksFor, passFor} from '../engine.js';
+import {GAMES, maxDigits, newGame, apply, undo, deriveState, rowLeft, quickPicksFor, passFor} from '../engine.js';
 import {gameStandings, rowStandings, defaultPartner, pairing, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {I, closeButton, display, esc, joinNames, keypad, num, panelHead, pc} from './parts.js';
+import {roundsSheet} from './rounds.js';
+import {ipadOf} from './games.js';
 import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
 import {cleanBirthdays, birthdaysOn, birthdayThemeId, previewBirthday, backgroundFor} from '../birthdays.js';
@@ -13,9 +16,6 @@ import {cleanAchievements, gameAchievements, newAchievements, achievementsFrom} 
 
 const STORE = 'scoreKeeper.v2'; // same shape as the e-ink save: {v:2, game, prevGame, settings, history}
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
-const num = (v) => (v < 0 ? `−${-v}` : String(v)); // true minus sign
-const pc = (i) => `var(--p${i % 4})`;
 
 // ---- Persistent state ----
 let saved = null;
@@ -38,8 +38,7 @@ navigator.storage?.persist?.().catch(() => {});
 const ui = {
   screen: 'home', // 'home' | 'setup' | 'game' | 'view' (a history game, read only) | 'awards' | 'player' (ui.player = name key)
   view: null, // the history row being viewed (has .game)
-  panel: null, // entry panel: {kind:'cat', p, id} | {kind:'hand', p, r, seq} | {kind:'target'} | {kind:'bonus', p, id}
-              // Spades: {kind:'bid', p, r, seq} | {kind:'took', r, id (side)}
+  panel: null, // entry panel: {kind:'hand', p, r, seq} | {kind:'target'} | a game's own (see its ipad.js)
   entry: '', // digits typed on the keypad
   dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'sync'}
   setup: null, // {id, last, count, names, partner (undefined = the usual one, see partnerOf)}
@@ -48,55 +47,6 @@ const ui = {
 };
 let updateReady = false; // a new version is installed; reload at the next quiet moment on the menu
 
-// ---- Icons ----
-const I = {
-  undo: '<svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
-  back: '<svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
-  next: '<svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
-  x: '<svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
-  check: '<svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M20 6 9 17l-5-5"/></svg>',
-  del: '<svg class="i" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z"/><path d="m17 9-6 6M11 9l6 6"/></svg>',
-  palette: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9l-.3-.9c-.4-1.1.4-2.2 1.6-2.2H17a4 4 0 0 0 4-4c0-5-4-9-9-9Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg>',
-  flag: '<svg class="i" viewBox="0 0 24 24"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg>',
-  trophy: '<svg class="i" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/></svg>',
-};
-const pip = (cx, cy) => `<circle cx="${cx}" cy="${cy}" r="3.6" fill="currentColor"/>`;
-const ART = {
-  yahtzee: `<svg viewBox="0 0 96 72" aria-hidden="true">
-    <g transform="rotate(-10 30 38)"><rect x="8" y="16" width="44" height="44" rx="9" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
-    <g color="var(--ink)">${pip(19, 27)}${pip(41, 27)}${pip(30, 38)}${pip(19, 49)}${pip(41, 49)}</g></g>
-    <g transform="rotate(12 68 34)"><rect x="46" y="10" width="44" height="44" rx="9" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
-    <g color="var(--accent-ink)">${pip(57, 21)}${pip(79, 21)}${pip(57, 32)}${pip(79, 32)}${pip(57, 43)}${pip(79, 43)}</g></g></svg>`,
-  rummy: `<svg viewBox="0 0 96 72" aria-hidden="true">
-    <g transform="rotate(-16 48 66)"><rect x="26" y="6" width="38" height="54" rx="6" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/></g>
-    <g transform="rotate(0 48 66)"><rect x="29" y="6" width="38" height="54" rx="6" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
-      <text x="35" y="24" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="var(--ink)">7</text></g>
-    <g transform="rotate(16 48 66)"><rect x="32" y="6" width="38" height="54" rx="6" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
-      <text x="38" y="24" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="var(--accent-ink)">A</text>
-      <path d="M51 34c-4 5-8 7-8 11a4 4 0 0 0 7 2l-1 5h4l-1-5a4 4 0 0 0 7-2c0-4-4-6-8-11Z" fill="var(--accent-ink)"/></g></svg>`,
-  // A fanned hand with a heart in front of the queen of spades.
-  hearts: `<svg viewBox="0 0 96 72" aria-hidden="true">
-    <g transform="rotate(-12 48 66)"><rect x="24" y="6" width="38" height="54" rx="6" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
-      <text x="30" y="24" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="var(--ink)">Q</text>
-      <path d="M33 29c-3 4-6 5-6 8a3 3 0 0 0 5 1.5l-1 3.5h4l-1-3.5a3 3 0 0 0 5-1.5c0-3-3-4-6-8Z" fill="var(--ink)"/></g>
-    <g transform="rotate(12 48 66)"><rect x="34" y="6" width="38" height="54" rx="6" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
-      <path d="M53 46c-9-7-13-11-13-17a7 7 0 0 1 13-3.5a7 7 0 0 1 13 3.5c0 6-4 10-13 17Z" fill="var(--accent-ink)"/></g></svg>`,
-  // Three dice showing the scoring faces: 1, 5, 1.
-  farkle: `<svg viewBox="0 0 96 72" aria-hidden="true">
-    <g transform="rotate(-8 22 46)"><rect x="4" y="30" width="34" height="34" rx="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
-    <g color="var(--ink)">${pip(21, 47)}</g></g>
-    <g transform="rotate(6 48 26)"><rect x="31" y="8" width="34" height="34" rx="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
-    <g color="var(--ink)">${pip(40, 17)}${pip(56, 17)}${pip(48, 25)}${pip(40, 33)}${pip(56, 33)}</g></g>
-    <g transform="rotate(14 74 46)"><rect x="57" y="30" width="34" height="34" rx="7" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
-    <g color="var(--accent-ink)">${pip(74, 47)}</g></g></svg>`,
-  // Two partners' cards crossed, the ace of spades on top.
-  spades: `<svg viewBox="0 0 96 72" aria-hidden="true">
-    <g transform="rotate(-14 48 40)"><rect x="18" y="8" width="38" height="54" rx="6" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
-      <text x="24" y="26" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="var(--ink)">K</text></g>
-    <g transform="rotate(10 48 40)"><rect x="40" y="8" width="38" height="54" rx="6" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
-      <path d="M59 19c5 7 13 11 13 18a6.5 6.5 0 0 1-11 4.6c.3 3.4 1.5 5.9 3.5 7.9h-11c2-2 3.2-4.5 3.5-7.9A6.5 6.5 0 0 1 46 37c0-7 8-11 13-18Z" fill="var(--accent-ink)"/></g></svg>`,
-};
-
 // ---- Helpers ----
 function describeDate(ms, short = false) {
   if (!ms) return '';
@@ -104,9 +54,6 @@ function describeDate(ms, short = false) {
   const day = d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
   if (short) return day;
   return `${day}, ${d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}`;
-}
-function joinNames(names) {
-  return names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 function fresh(id, players, teams) {
   const now = Date.now();
@@ -199,11 +146,7 @@ function homeView() {
       ${birthdayBanner()}
       ${recent}
       <section><h2>New game</h2><div class="starts">
-        <button class="start" data-act="start" data-id="yahtzee">${ART.yahtzee}<div><b>Yahtzee</b><span>13 boxes each, bonuses added for you</span></div></button>
-        <button class="start" data-act="start" data-id="rummy">${ART.rummy}<div><b>Rummy</b><span>Hand by hand, running totals, dealer and target</span></div></button>
-        <button class="start" data-act="start" data-id="farkle">${ART.farkle}<div><b>Farkle</b><span>Turn by turn, one-tap Farkle, playing to 10,000</span></div></button>
-        <button class="start" data-act="start" data-id="hearts">${ART.hearts}<div><b>Hearts</b><span>Low score wins, one-tap shooting the moon, playing to 100</span></div></button>
-        <button class="start" data-act="start" data-id="spades">${ART.spades}<div><b>Spades</b><span>Bids and tricks, nils and bags, partners or solo</span></div></button>
+        ${Object.values(GAMES).map((d) => `<button class="start" data-act="start" data-id="${d.id}">${ipadOf(d).art}<div><b>${d.name}</b><span>${ipadOf(d).blurb}</span></div></button>`).join('')}
       </div></section>
       ${pair(leaderSection(), awardsSection())}
       <section><div class="sechead"><h2>History</h2>
@@ -264,7 +207,7 @@ function gameView() {
     : rounds
       ? st.final
         ? `Final round: ${G.players[st.final.p]} reached ${num(st.target)}${st.lastTurn.p === st.final.p ? '' : ` · last turn: ${G.players[st.lastTurn.p]}`}`
-        : `${def.roundLabel} ${st.round + 1}${st.dealer !== null ? ` · ${G.players[st.dealer]} deals` : ''}${def.bidding ? bidStatus(def, st) : ''}`
+        : `${def.roundLabel} ${st.round + 1}${st.dealer !== null ? ` · ${G.players[st.dealer]} deals` : ''}${ipadOf(def).status?.(def, st) ?? ''}`
       : `Round ${st.round} of ${def.categories.length}`;
   const target = rounds ? `<button class="chip target" data-act="target">${I.flag} ${st.target ? `Target ${st.target}` : 'No target'}</button>` : '';
   // Which way to pass cards this hand (Hearts): a reminder only.
@@ -279,207 +222,24 @@ function gameView() {
     const why = st.ended ? 'Game ended.' : st.final ? 'Final round played.' : def.lowWins ? `${joinNames(st.reached.map((p) => G.players[p]))} reached ${st.target}, lowest total wins.` : `Reached the ${st.target} target.`;
     over = `<div class="over"><h2>${esc(line)}</h2><span class="grow"></span><span class="sub">${why}${ui.view ? '' : ' Undo reopens it.'}</span>${earnedChips(G)}</div>`;
   }
+  const sheet = (ipadOf(def).sheet ?? roundsSheet)({def, st, G, pk: ui.panel, entry: ui.entry});
   if (ui.view) {
     // A finished game from the history: the same sheet, read only.
     const when = describeDate(ui.view.endedAt);
     return `<header class="top"><button class="btn quiet" data-act="viewBack">${I.back} History</button>
         <div><h1>${esc(def.name)}</h1><div class="sub">${esc(ui.view.finished ? `Played ${when}` : `Not finished · ${when}`)}</div></div><span class="grow"></span>
         ${rounds && st.target ? `<span class="chip target static">${I.flag} Target ${st.target}</span>` : ''}</header>
-      <main data-screen="view" class="readonly">${over}${def.bidding ? bidsSheet(def, st) : rounds ? roundsSheet(def, st) : yahtzeeSheet(def, st)}</main>
+      <main data-screen="view" class="readonly">${over}${sheet}</main>
       <footer class="bar"><button class="btn danger" data-act="deleteAsk" data-key="${esc(ui.view.key)}">Delete game</button><span class="sub">From the history. Read only.</span><span class="grow"></span><button class="btn" data-act="viewBack">Back to history</button></footer>`;
   }
   return `<header class="top"><button class="btn quiet" data-act="home">${I.back} Menu</button>
       <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${pass}${target}</header>
-    <main data-screen="game">${over}${def.bidding ? bidsSheet(def, st) : rounds ? roundsSheet(def, st) : yahtzeeSheet(def, st)}</main>
+    <main data-screen="game">${over}${sheet}</main>
     <footer class="bar"><button class="btn" data-act="undo" ${G.events.length || prevGame ? '' : 'disabled'}>${I.undo} Undo</button><span class="grow"></span>
       ${st.complete ? '<button class="btn" data-act="home">Menu</button><button class="btn primary" data-act="newGame">New game</button>' : '<button class="btn" data-act="end">End game</button>'}</footer>`;
 }
 
-function header(st, opts = {}) {
-  const G = ui.view?.game ?? game; // a history game being viewed, or the current one
-  return G.players
-    .map((n, p) => {
-      const turn = st.current === p ? 'Turn' : '';
-      const d = opts.dealer === p ? '<span class="dealer">D</span>' : '';
-      const cls = st.winners.includes(p) ? 'won-col' : st.current === p ? 'cur' : '';
-      return `<th class="${cls}"><button class="pname" style="--pc:${pc(p)}" data-act="${opts.menu ? 'pmenu' : 'none'}" data-p="${p}"><span class="turn">${turn}</span><span class="nm">${esc(n)}${d}</span></button></th>`;
-    })
-    .join('');
-}
-
-function yahtzeeSheet(def, st) {
-  const G = ui.view?.game ?? game; // a history game being viewed, or the current one
-  const pk = ui.panel?.kind === 'cat' ? ui.panel : null;
-  const n = G.players.length;
-  const colCls = (p) => (st.winners.includes(p) ? 'won-col' : st.current === p ? 'cur' : '');
-  const body = def.sheet
-    .map((id) => {
-      const cat = def.categories.find((c) => c.id === id);
-      const ctr = def.counters.find((c) => c.id === id);
-      const der = def.derived.find((c) => c.id === id);
-      const item = cat ?? ctr ?? der;
-      const lab = `<th class="lab"><b>${esc(item.label)}</b>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</th>`;
-      const gap = id === 'upperBonus' || id === 'yahtzeeBonus' ? 'gap' : '';
-      let cells = '';
-      for (let p = 0; p < n; p++) {
-        if (cat) {
-          const v = st.scores[p][id];
-          const editing = pk && pk.p === p && pk.id === id;
-          const shown = editing && ui.entry ? ui.entry : v === undefined ? '' : num(v);
-          cells += `<td class="${colCls(p)}"><button class="cell ${v === undefined && !editing ? 'empty' : v === 0 ? 'zero' : ''} ${editing ? 'editing' : ''}" data-act="cell" data-p="${p}" data-id="${id}">${shown}</button></td>`;
-        } else if (ctr) {
-          const count = st.counters[p][id];
-          const boxes = Array.from({length: ctr.max}, (_, i) => `<button class="box ${i < count ? 'on' : ''}" data-act="box" data-p="${p}" data-id="${id}" data-i="${i}" aria-label="${ctr.label} ${i + 1}">${i < count ? I.check : ''}</button>`).join('');
-          cells += `<td class="${colCls(p)}"><div class="boxes">${boxes}</div></td>`;
-        } else {
-          const v = st.derived[p][id];
-          let note = '';
-          if (id === 'upperTotal') {
-            const prog = thresholdProgress(def, st.scores[p], 'upperBonus');
-            if (prog && !prog.reached && prog.possible && v > 0) note = `<small>${prog.need} to bonus</small>`;
-          }
-          cells += `<td class="${colCls(p)}"><div class="cell ${v === 0 ? 'nil' : ''}">${num(v)}${note}</div></td>`;
-        }
-      }
-      const cls = [der ? 'sum' : '', id === def.totalId ? 'grand' : '', gap].join(' ');
-      return `<tr class="${cls}">${lab}${cells}</tr>`;
-    })
-    .join('');
-  return `<table class="sheet"><thead><tr><th class="lab"></th>${header(st)}</tr></thead><tbody>${body}</tbody></table>`;
-}
-
-function roundsSheet(def, st) {
-  const G = ui.view?.game ?? game; // a history game being viewed, or the current one
-  const pk = ui.panel?.kind === 'hand' ? ui.panel : null;
-  const n = G.players.length;
-  const last = st.complete ? st.rounds - 1 : Math.max(st.round, st.rounds - 1);
-  let body = '';
-  for (let r = 0; r <= last; r++) {
-    const row = st.hands[r] ?? [];
-    const open = !st.complete && r === st.round;
-    const dealer = st.dealerOf(r);
-    let cells = '';
-    for (let p = 0; p < n; p++) {
-      const v = row[p];
-      const editing = pk && pk.p === p && pk.r === r;
-      const shown = editing && ui.entry ? (ui.entry.startsWith('-') ? `−${ui.entry.slice(1)}` : ui.entry) : v === undefined ? (open ? '–' : '') : num(v);
-      const run = r < st.rounds && v !== undefined ? num(st.running[r][p]) : '';
-      cells += `<td><button class="cell ${v === undefined && !editing ? 'empty' : ''} ${editing ? 'editing' : ''}" data-act="hand" data-p="${p}" data-r="${r}">
-        <span class="hv"><span class="hand">${shown}</span><span class="run">${run}</span></span>${dealer === p ? '<span class="dealer">D</span>' : ''}</button></td>`;
-    }
-    body += `<tr class="${open ? 'open' : ''}"><th class="lab">${r + 1}</th>${cells}</tr>`;
-  }
-  const foot = G.players
-    .map((_, p) => {
-      const t = st.totals[p];
-      // Farkle: not on the board until one turn banks entryMin (display only).
-      const note = st.onBoard && !st.onBoard[p] ? `not on the board (${num(def.entryMin)})` : st.target ? (t >= st.target ? (def.lowWins ? `reached ${st.target}` : 'reached target') : def.lowWins ? `${st.target - t} below ${st.target}` : `${st.target - t} to go`) : '';
-      return `<td class="${st.winners.includes(p) ? 'won-col' : ''}"><div class="cell">${num(t)}<small>${note}</small></div></td>`;
-    })
-    .join('');
-  return `<table class="sheet rounds"><thead><tr><th class="lab">${esc(def.roundLabel)}</th>${header(st, {menu: true, dealer: st.complete ? null : st.dealer})}</tr></thead>
-    <tbody>${body}</tbody><tfoot><tr><th class="lab">Total</th>${foot}</tr></tfoot></table>`;
-}
-
-// Bidding games (Spades): one column per side. Each hand shows every partner's bid, the
-// tricks taken, the hand's score and the running total.
-const bidText = (b) => (!b ? '–' : b.v ? String(b.v) : `${b.blind ? 'blind nil' : 'nil'}${b.made === undefined ? '' : b.made ? ' ✓' : ' ✗'}`);
-const sum = (list) => list.reduce((a, b) => a + b, 0);
-function bidStatus(def, st) {
-  const row = (st.bids[st.round] ?? []).filter(Boolean);
-  const n = st.totals.length;
-  return row.length === n ? ` · ${sum(row.map((b) => b.v))} of ${def.tricks[n]} tricks bid` : '';
-}
-function bidsSheet(def, st) {
-  const G = ui.view?.game ?? game;
-  const pk = ['bid', 'took'].includes(ui.panel?.kind) ? ui.panel : null;
-  const last = st.complete ? st.rounds - 1 : Math.max(st.round, st.rounds - 1);
-  const badge = '<span class="dealer">D</span>';
-  const dealer = st.complete ? null : st.dealer;
-  const head = st.sides
-    .map(({ps}) => `<th class="${st.winners.includes(ps[0]) ? 'won-col' : ''}"><div class="side">${ps
-      .map((p) => `<button class="pname" style="--pc:${pc(p)}" data-act="pmenu" data-p="${p}"><span class="nm">${esc(G.players[p])}${dealer === p ? badge : ''}</span></button>`)
-      .join('')}</div></th>`)
-    .join('');
-  let body = '';
-  for (let r = 0; r <= last; r++) {
-    const open = !st.complete && r === st.round;
-    const cells = st.sides
-      .map(({id, ps}) => {
-        const res = st.results[r]?.[id];
-        const took = st.tricks[r]?.[id] ?? null;
-        const chips = ps
-          .map((p) => {
-            const b = st.bids[r]?.[p];
-            const on = pk?.kind === 'bid' && pk.r === r && pk.p === p;
-            return `<button class="bid ${b ? '' : 'none'} ${on ? 'editing' : ''}" style="--pc:${pc(p)}" data-act="bid" data-p="${p}" data-r="${r}"><small>${esc(G.players[p])}${st.dealerOf(r) === p ? badge : ''}</small>${bidText(b)}</button>`;
-          })
-          .join('');
-        const notes = took === null ? '' : [`took ${took}`, res?.bags ? `${res.bags} bag${res.bags > 1 ? 's' : ''}` : '', res && !res.made ? 'set' : '', res?.penalty ? `bags −${res.penalty}` : ''].filter(Boolean).join(' · ');
-        const on = pk?.kind === 'took' && pk.r === r && pk.id === id;
-        return `<td><div class="bidcell ${on ? 'editing' : ''}" role="button" data-act="took" data-r="${r}" data-s="${id}"><div class="bids">${chips}</div>
-          <div class="res"><span class="hv"><span class="hand">${res ? num(res.score) : ''}</span><span class="run">${res ? num(st.running[r][ps[0]]) : ''}</span></span><small>${notes}</small></div></div></td>`;
-      })
-      .join('');
-    body += `<tr class="${open ? 'open' : ''}"><th class="lab">${r + 1}</th>${cells}</tr>`;
-  }
-  const foot = st.sides
-    .map(({id, ps}) => {
-      const t = st.totals[ps[0]];
-      const goal = st.target ? (t >= st.target ? 'reached target' : `${st.target - t} to go`) : '';
-      const bags = `${st.bags[id]} of ${def.scoring.bagLimit} bags`;
-      return `<td class="${st.winners.includes(ps[0]) ? 'won-col' : ''}"><div class="cell">${num(t)}<small>${[goal, bags].filter(Boolean).join(' · ')}</small></div></td>`;
-    })
-    .join('');
-  return `<table class="sheet rounds bidding"><thead><tr><th class="lab">${esc(def.roundLabel)}</th>${head}</tr></thead>
-    <tbody>${body}</tbody><tfoot><tr><th class="lab">Total</th>${foot}</tr></tfoot></table>`;
-}
-// The entry panel for a hand's bids (one player after another, one tap each) ...
-function bidPanel(def, st, pk, close) {
-  const n = game.players.length;
-  const order = biddingOrder(st, n, pk.r);
-  const at = order.indexOf(pk.p);
-  const row = st.bids[pk.r] ?? [];
-  const b = row[pk.p];
-  const pick = (v, label, blind = false) => `<button class="${b && b.v === v && b.blind === blind ? 'sel' : ''}" data-act="bidSet" data-v="${v}" ${blind ? 'data-blind="1"' : ''}>${label}</button>`;
-  const others = order.filter((p) => p !== pk.p && row[p]).map((p) => `${game.players[p]} ${bidText({...row[p], made: undefined})}`);
-  const total = sum(row.filter(Boolean).map((x) => x.v));
-  return `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${def.roundLabel} ${pk.r + 1} · ${pk.seq ? `bid ${at + 1} of ${n}` : 'change bid'}</div></div>${close}</div>
-    ${pk.seq ? `<div class="steps">${order.map((_, i) => `<i class="${i <= at ? 'on' : ''}"></i>`).join('')}</div>` : ''}
-    <div class="picks nums"><div class="nils">${pick(0, 'Nil')}${pick(0, 'Blind nil', true)}</div>${Array.from({length: def.tricks[n]}, (_, i) => pick(i + 1, i + 1)).join('')}</div>
-    <div class="note">${others.length ? esc(`${others.join(', ')} · ${total} of ${def.tricks[n]} bid`) : ''}</div>
-    <div class="acts">${row.some(Boolean) ? '<button class="btn danger" data-act="handClear">Clear hand</button>' : ''}${pk.seq ? `<button class="btn" data-act="bidBack" ${at ? '' : 'disabled'}>Back</button>` : ''}<button class="btn" data-act="close">Close</button></div>`;
-}
-// ... and for its tricks: pick a side, tap a number (the last side gets the rest), and
-// say how any nil went.
-function tookPanel(def, st, pk, close) {
-  const n = game.players.length;
-  const row = st.bids[pk.r] ?? [];
-  const nameOf = (ps) => ps.map((p) => game.players[p]).join(' & ');
-  const took = (id) => st.tricks[pk.r]?.[id] ?? null;
-  const sides = st.sides
-    .map(({id, ps}) => `<button class="${id === pk.id ? 'on' : ''}" data-act="tookSide" data-s="${id}"><b>${esc(nameOf(ps))}</b><span>${took(id) ?? '–'}</span><small>bid ${ps.map((p) => bidText(row[p] && {...row[p], made: undefined})).join(' + ')}</small></button>`)
-    .join('');
-  const picks = Array.from({length: def.tricks[n] + 1}, (_, v) => `<button class="${took(pk.id) === v ? 'sel' : ''}" data-act="tookSet" data-v="${v}">${v}</button>`).join('');
-  const nils = row
-    .flatMap((b, p) => (b?.v === 0 ? [`<div class="nilrow"><span>${esc(game.players[p])} bid ${b.blind ? 'blind nil' : 'nil'}</span>
-      <button class="chip ${b.made === true ? 'on' : ''}" data-act="nilSet" data-p="${p}" data-made="1">Made it</button><button class="chip ${b.made === false ? 'on' : ''}" data-act="nilSet" data-p="${p}" data-made="">Took a trick</button></div>`] : []))
-    .join('');
-  return `<div class="ph"><div class="grow"><h3>Tricks taken</h3><div class="what">${def.roundLabel} ${pk.r + 1}</div></div>${close}</div>
-    <div class="tsides">${sides}</div><div class="picks nums">${picks}</div>${nils}
-    <div class="acts"><button class="btn danger" data-act="handClear">Clear hand</button><button class="btn primary" data-act="close">Done</button></div>`;
-}
-
 // ---- Entry panel ----
-function keypad(neg) {
-  const k = (v, label = v) => `<button data-act="key" data-k="${v}">${label}</button>`;
-  return `<div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => k(d)).join('')}${neg ? k('neg', '±') : '<span></span>'}${k(0)}${k('back', I.del)}</div>`;
-}
-function display(placeholder) {
-  const e = ui.entry;
-  const shown = e ? (e.startsWith('-') ? `−${e.slice(1) || ''}` : e) : placeholder;
-  return `<div class="disp ${e ? '' : 'ph0'}">${esc(shown)}</div>`;
-}
 function renderPanel() {
   const el = $('panel');
   const pk = ui.panel;
@@ -491,45 +251,17 @@ function renderPanel() {
   }
   const def = defOf(game);
   const st = deriveState(def, game);
-  const close = `<button class="x" data-act="close" aria-label="Close">${I.x}</button>`;
   const typed = /\d/.test(ui.entry);
   let html = '';
-  if (pk.kind === 'bid') html = bidPanel(def, st, pk, close);
-  else if (pk.kind === 'took') html = tookPanel(def, st, pk, close);
-  else if (pk.kind === 'cat') {
-    const cat = def.categories.find((c) => c.id === pk.id);
-    const v = st.scores[pk.p][pk.id];
-    const head = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(cat.label)} · ${esc(cat.hint)}</div></div>${close}</div>`;
-    const clear = v !== undefined ? '<button class="btn danger" data-act="clear">Clear</button>' : '';
-    if (pk.id === 'yahtzee' && cat.choice.kind === 'fixed') {
-      // The Yahtzee box: one tap on the face it was made of (for achievements), or scratch.
-      const f = st.faces[pk.p].yahtzee;
-      const faces = [1, 2, 3, 4, 5, 6]
-        .map((k) => `<button class="${v === cat.choice.value && f === k ? 'sel' : ''}" data-act="choose" data-v="${cat.choice.value}" data-face="${k}">${cat.choice.value}<small>five ${k}s</small></button>`)
-        .join('');
-      const plain = v === cat.choice.value && f === undefined ? `<button class="sel" data-act="choose" data-v="${v}">${v}<small>face not noted</small></button>` : '';
-      html = `${head}<div class="picks faces">${faces}${plain}<button class="${v === 0 ? 'sel' : ''}" data-act="choose" data-v="0">0<small>scratch</small></button></div>
-        <div class="acts">${clear}<button class="btn" data-act="close">Cancel</button></div>`;
-    } else if (cat.keypad === false) {
-      const picks = choicesFor(cat)
-        .map((c) => {
-          const small = c.value === 0 ? 'scratch' : cat.choice.kind === 'multiples' ? `${c.value / cat.choice.face} × ${cat.choice.face}` : cat.label;
-          return `<button class="${v === c.value ? 'sel' : ''}" data-act="choose" data-v="${c.value}">${c.value}<small>${esc(small)}</small></button>`;
-        })
-        .join('');
-      html = `${head}<div class="picks">${picks}</div><div class="acts">${clear}<button class="btn" data-act="close">Cancel</button></div>`;
-    } else {
-      const ph = v !== undefined ? String(v) : `${cat.choice.min}–${cat.choice.max}`;
-      html = `${head}<div class="pgrid"><div>${display(ph)}</div>${keypad(false)}</div>
-        <div class="acts">${clear}<button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>OK</button></div>`;
-    }
-  } else if (pk.kind === 'hand') {
+  const own = ipadOf(def).panels?.[pk.kind];
+  if (own) html = own({def, st, game, pk, entry: ui.entry});
+  else if (pk.kind === 'hand') {
     const v = st.hands[pk.r]?.[pk.p];
     const n = game.players.length;
     const steps = pk.seq ? `<div class="steps">${game.players.map((_, p) => `<i class="${p <= pk.p ? 'on' : ''}"></i>`).join('')}</div>` : '';
     const what = `${def.roundLabel} ${pk.r + 1}${pk.seq ? ` · player ${pk.p + 1} of ${n}` : ' · correction'}`;
     const left = pk.seq ? rowLeft(def, st, pk.r, pk.p) : null;
-    const head = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(what)}${left === null ? '' : ` · ${left} of ${def.rowTotal} left`}</div></div>${close}</div>`;
+    const head = panelHead(game, pk.p, `${esc(what)}${left === null ? '' : ` · ${left} of ${def.rowTotal} left`}`);
     const ph = v !== undefined ? num(v) : '0';
     let acts;
     if (pk.seq) {
@@ -543,17 +275,12 @@ function renderPanel() {
     const quick = quickPicksFor(def, st, pk.r, pk.p)
       .map((q) => (q.moon ? `<button class="chip" data-act="moon" data-v="${q.moon.v}" data-o="${q.moon.o}">${esc(q.text)}</button>` : q.append ? `<button class="chip" data-act="key" data-k="${q.append}">+${q.append}</button>` : `<button class="chip ${v === q.value ? 'on' : ''}" data-act="choose" data-v="${q.value}">${esc(q.text)}</button>`))
       .join('');
-    html = `${head}${steps}${quick ? `<div class="presets quick">${quick}</div>` : ''}<div class="pgrid"><div>${display(ph)}</div>${keypad(true)}</div><div class="acts">${acts}</div>`;
-  } else if (pk.kind === 'bonus') {
-    const ctr = def.counters.find((c) => c.id === pk.id);
-    const faces = [1, 2, 3, 4, 5, 6].map((k) => `<button data-act="choose" data-v="1" data-face="${k}">+${ctr.per}<small>five ${k}s</small></button>`).join('');
-    html = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(ctr.label)} ${st.counters[pk.p][pk.id] + 1} · which Yahtzee?</div></div>${close}</div>
-      <div class="picks faces">${faces}</div><div class="acts"><button class="btn" data-act="close">Cancel</button></div>`;
+    html = `${head}${steps}${quick ? `<div class="presets quick">${quick}</div>` : ''}<div class="pgrid"><div>${display(ui.entry, ph)}</div>${keypad(true)}</div><div class="acts">${acts}</div>`;
   } else if (pk.kind === 'target') {
     const presets = def.targetPresets.map((t) => `<button class="chip ${st.target === t ? 'on' : ''}" data-act="choose" data-v="${t}">${t}</button>`).join('');
-    html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full ${esc(def.roundLabel.toLowerCase())} leaves someone at or past it.${def.lowWins ? ' The lowest total wins.' : ''}</div></div>${close}</div>
+    html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full ${esc(def.roundLabel.toLowerCase())} leaves someone at or past it.${def.lowWins ? ' The lowest total wins.' : ''}</div></div>${closeButton}</div>
       <div class="presets">${presets}<button class="chip ${st.target ? '' : 'on'}" data-act="choose" data-v="0">None</button></div>
-      <div class="pgrid"><div>${display(st.target ? String(st.target) : 'None')}</div>${keypad(false)}</div>
+      <div class="pgrid"><div>${display(ui.entry, st.target ? String(st.target) : 'None')}</div>${keypad(false)}</div>
       <div class="acts"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>Set</button></div>`;
   }
   el.innerHTML = html;
@@ -657,14 +384,8 @@ function choose(v, face) {
     commit({t: 'target', v});
     return closePanel();
   }
-  if (pk.kind === 'bonus') {
-    commit({t: 'count', p: pk.p, id: pk.id, d: 1, face});
-    return closePanel();
-  }
-  if (pk.kind === 'cat') {
-    commit(face ? {t: 'score', p: pk.p, cat: pk.id, v, face} : {t: 'score', p: pk.p, cat: pk.id, v});
-    return closePanel();
-  }
+  const own = ipadOf(defOf(game)).choose;
+  if (own) return own(v, face, gameApp);
   commit({t: 'score', p: pk.p, r: pk.r, v});
   // Back to back until the row is done, or a final round's last turn ends the game.
   if (pk.seq && pk.p + 1 < game.players.length && !deriveState(defOf(game), game).complete) return openPanel({...pk, p: pk.p + 1});
@@ -672,7 +393,7 @@ function choose(v, face) {
 }
 function key(k) {
   const pk = ui.panel;
-  if (!pk || ['bonus', 'bid', 'took'].includes(pk.kind) || (pk.kind === 'cat' && defOf(game).categories.find((c) => c.id === pk.id).keypad === false)) return;
+  if (!pk || ipadOf(defOf(game)).noKeypad?.(defOf(game), pk)) return;
   const neg = ui.entry.startsWith('-');
   let digits = ui.entry.replace('-', '');
   if (k === 'back') {
@@ -758,12 +479,29 @@ function startSeated(id, names, partner) {
   startNewGame(id, players, teams);
 }
 
+// What a game's own actions (games/<game>/ipad.js) can see and do.
+const gameApp = {
+  get game() { return game; },
+  get def() { return defOf(game); },
+  get pk() { return ui.panel; },
+  state: () => deriveState(defOf(game), game),
+  commit,
+  openPanel,
+  closePanel,
+  say: toast,
+};
+
 function act(a) {
   const st = () => deriveState(defOf(game), game);
   // Viewing a history game: nothing on the sheet can change it.
   if (ui.screen === 'view' && !['viewBack', 'home', 'syncOpen', 'dclose', 'deleteAsk', 'confirmDelete'].includes(a.act)) return;
   if (ui.screen === 'awards' && !['awardsBack', 'player', 'dclose'].includes(a.act)) return;
   if (ui.screen === 'player' && !['playerBack', 'awardsBack', 'dclose'].includes(a.act)) return;
+  const own = ui.screen === 'game' && game && ipadOf(defOf(game)).actions;
+  if (own && Object.hasOwn(own, a.act)) {
+    own[a.act](a, gameApp);
+    return render();
+  }
   switch (a.act) {
     case 'viewGame': {
       const row = history.find((h) => h.key === a.key);
@@ -845,52 +583,6 @@ function act(a) {
     case 'partner':
       ui.setup.partner = a.q ? Number(a.q) : null;
       break;
-    case 'bid':
-    case 'took': {
-      // A tap on a hand asks for whatever is missing first: bids, then tricks.
-      const s = st();
-      const r = Number(a.r);
-      const next = biddingOrder(s, game.players.length, r).find((p) => !s.bids[r]?.[p]);
-      if (next !== undefined) openPanel({kind: 'bid', p: a.act === 'bid' && s.bids[r] ? Number(a.p) : next, r, seq: true});
-      else if (a.act === 'bid') openPanel({kind: 'bid', p: Number(a.p), r});
-      else openPanel({kind: 'took', r, id: s.tricks[r] ? Number(a.s) : s.sides[0].id});
-      break;
-    }
-    case 'bidSet': {
-      const pk = ui.panel;
-      commit({t: 'bid', p: pk.p, r: pk.r, v: Number(a.v), ...(a.blind && {blind: true})});
-      const s = st();
-      const order = biddingOrder(s, game.players.length, pk.r);
-      const next = order.slice(order.indexOf(pk.p) + 1).concat(order).find((p) => !s.bids[pk.r]?.[p]);
-      if (pk.seq && next !== undefined) openPanel({...pk, p: next});
-      else closePanel(true);
-      break;
-    }
-    case 'bidBack': {
-      const order = biddingOrder(st(), game.players.length, ui.panel.r);
-      const i = order.indexOf(ui.panel.p);
-      if (i > 0) openPanel({...ui.panel, p: order[i - 1]});
-      break;
-    }
-    case 'tookSide':
-      ui.panel.id = Number(a.s);
-      break;
-    case 'tookSet': {
-      const pk = ui.panel;
-      commit({t: 'tricks', r: pk.r, v: fillTricks(defOf(game), st(), game.players.length, pk.r, pk.id, Number(a.v))});
-      const s = st();
-      if (s.complete) closePanel(true);
-      else pk.id = s.sides.find(({id}) => s.tricks[pk.r][id] === null)?.id ?? pk.id;
-      break;
-    }
-    case 'nilSet':
-      commit({t: 'nil', p: Number(a.p), r: ui.panel.r, made: !!a.made});
-      if (st().complete) closePanel(true);
-      break;
-    case 'handClear':
-      commit({t: 'clear', r: ui.panel.r});
-      closePanel();
-      break;
     case 'pickName': {
       const i = Number(a.i);
       ui.setup.names[i] = a.name;
@@ -907,20 +599,6 @@ function act(a) {
       const s = ui.setup;
       const names = setupNames();
       startSeated(s.id, names, s.partner === undefined ? partnerOf(names) : s.partner);
-      break;
-    }
-    case 'cell':
-      openPanel({kind: 'cat', p: Number(a.p), id: a.id});
-      break;
-    case 'box': {
-      const def = defOf(game);
-      const ctr = def.counters.find((c) => c.id === a.id);
-      const p = Number(a.p);
-      const count = st().counters[p][a.id];
-      if (ctr && count >= ctr.max && Number(a.i) >= count) toast(`All ${ctr.max} boxes are checked.`);
-      // Checking a Yahtzee bonus asks the face it was made of (as the Yahtzee box does).
-      else if (a.id === 'yahtzeeBonus' && Number(a.i) >= count) openPanel({kind: 'bonus', p, id: a.id});
-      else commit({t: 'count', p, id: a.id, d: Number(a.i) < count ? -1 : 1});
       break;
     }
     case 'hand': {
@@ -940,12 +618,6 @@ function act(a) {
     case 'choose':
       choose(Number(a.v), a.face ? Number(a.face) : undefined);
       break;
-    case 'moon': {
-      const pk = ui.panel;
-      commit({t: 'moon', p: pk.p, r: pk.r, v: Number(a.v), o: Number(a.o)});
-      closePanel(pk.seq);
-      break;
-    }
     case 'save': {
       // Save and close: keeps a typed number (or leaves the box as it is) so the next
       // player's box can be tapped out of order.
@@ -959,7 +631,7 @@ function act(a) {
       break;
     case 'clear': {
       const pk = ui.panel;
-      commit(pk.kind === 'hand' ? {t: 'clear', p: pk.p, r: pk.r} : {t: 'clear', p: pk.p, cat: pk.id});
+      commit({t: 'clear', p: pk.p, r: pk.r});
       closePanel();
       break;
     }
@@ -1063,7 +735,7 @@ document.addEventListener('click', (ev) => {
   // A tap outside the entry panel stops entry and keeps what was saved; a tap on another
   // box opens that box instead.
   if (ui.panel && !ev.target.closest('#panel')) {
-    if (!el || !['cell', 'hand', 'bid', 'took', 'box', 'undo', 'home', 'end', 'target'].includes(el.dataset.act)) {
+    if (!el || !['hand', 'undo', 'home', 'end', 'target', ...(ipadOf(defOf(game)).opens ?? [])].includes(el.dataset.act)) {
       act({act: 'close'});
       return;
     }

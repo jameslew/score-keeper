@@ -252,15 +252,11 @@ export function describeEvent(e, g) {
   if (e.t === 'end') return 'game ended';
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
-  if (e.t === 'moon') return `${who} shot the moon, ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
-  if (def.bidding) {
-    const hand = `${def.roundLabel.toLowerCase()} ${e.r + 1}`;
-    if (e.t === 'bid') return `${who}, ${hand}: bid ${e.v || (e.blind ? 'blind nil' : 'nil')}`;
-    if (e.t === 'nil') return `${who}, ${hand}: nil ${e.made ? 'made' : 'broken'}`;
-    return e.t === 'tricks' ? `tricks for ${hand}` : `cleared ${hand}`;
-  }
+  const hand = `${def.roundLabel?.toLowerCase()} ${e.r + 1}`;
+  if (def.events?.[e.t]) return `${def.events[e.t].describe(who)}, ${hand}`;
+  if (def.play) return def.play.describe(e, who, hand);
   if (def.type === 'rounds')
-    return e.t === 'score' ? `${who}, ${def.roundLabel.toLowerCase()} ${e.r + 1}: ${e.v}` : `${who}, cleared ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
+    return e.t === 'score' ? `${who}, ${hand}: ${e.v}` : `${who}, cleared ${hand}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
   if (e.t === 'score') return `${who}, ${label(e.cat)}: ${e.v}${e.face ? ` (${e.face}s)` : ''}`;
   if (e.t === 'clear') return `${who}, cleared ${label(e.cat)}`;
