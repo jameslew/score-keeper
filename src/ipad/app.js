@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress, biddingOrder, fillTricks} from '../engine.js';
-import {gameStandings, rowStandings, defaultPartner, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {gameStandings, rowStandings, defaultPartner, pairing, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
 import {cleanBirthdays, birthdaysOn, birthdayThemeId, previewBirthday, backgroundFor} from '../birthdays.js';
@@ -225,11 +225,6 @@ function setupView() {
 // Partnership games with four players: who partners whom. Player 1's partner settles it.
 const setupNames = () => ui.setup.names.slice(0, ui.setup.count).map((n, i) => n.trim().replace(/\s+/g, ' ') || `Player ${i + 1}`);
 const partnerOf = (names) => defaultPartner(names, [game, prevGame, ...history.map((h) => h.game)]);
-function pairing(names, q) {
-  if (q === null) return 'No partners';
-  const [a, b] = [1, 2, 3].filter((i) => i !== q);
-  return `${names[0]} & ${names[q]} vs ${names[a]} & ${names[b]}`;
-}
 function partnerChips() {
   const s = ui.setup;
   if (!GAMES[s.id].teams?.[s.count]) return '';
@@ -721,11 +716,12 @@ function go(screen) {
 }
 function openSetup(id) {
   const def = GAMES[id];
-  const last = settings.players ?? game?.players ?? null;
+  let last = settings.players ?? game?.players ?? null;
   const names = Array.from({length: 4}, (_, i) => {
     const n = last?.[i] ?? '';
     return /^Player \d$/.test(n) ? '' : n;
   });
+  if (last && last.length < def.minPlayers) last = null; // too few to play this one again
   go('setup');
   ui.setup = {id, last: last ? last.slice(0, def.maxPlayers) : null, count: Math.min(last?.length ?? 2, def.maxPlayers), names};
 }

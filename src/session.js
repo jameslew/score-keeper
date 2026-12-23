@@ -106,6 +106,12 @@ export function defaultPartner(names, games) {
   }
   return 2;
 }
+// "Ann & Cat vs Bob & Dan" for the first player's partner q.
+export function pairing(names, q) {
+  if (q === null) return 'No partners';
+  const [a, b] = [1, 2, 3].filter((i) => i !== q);
+  return `${names[0]} & ${names[q]} vs ${names[a]} & ${names[b]}`;
+}
 // Seat four players so partners sit across from each other: the first player, then the
 // next opponent, the partner, the other opponent. partner null = everyone for themselves.
 export function seatPartners(names, partner) {
