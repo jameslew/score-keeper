@@ -11,7 +11,7 @@
 // Replay the events in order from a new game; `expect` is the state after the last one.
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {GAMES, newGame, apply, deriveState} from '../src/engine.js';
+import {GAMES, newGame, apply, deriveState, withVariant} from '../src/engine.js';
 import {SAMPLES} from '../src/sample.js';
 
 const NAMES = ['Ann', 'Bob', 'Cat', 'Dan'];
@@ -38,7 +38,9 @@ export function outcome(def, game) {
 
 function cases(def) {
   const list = [];
-  const add = (name, n, seed, {teams, variant, target, events: given, extra = () => []} = {}) => {
+  // Pinochle's first cases are from before the single deck counted cards.
+  const first = def.id === 'pinochle' ? 'single' : undefined;
+  const add = (name, n, seed, {teams, variant = first, target, events: given, extra = () => []} = {}) => {
     const start = newGame(def, NAMES.slice(0, n), teams, variant);
     let game = start;
     for (const e of given ?? SAMPLES[def.id](def, n, random(seed), target, {teams, variant})) game = apply(def, game, e);
@@ -54,7 +56,7 @@ function cases(def) {
     add('corrected afterwards', 2, 9, {extra: () => [{t: 'score', p: 0, cat: a.id, v: 3}, {t: 'clear', p: 1, cat: b.id}, {t: 'count', p: 1, id: def.counters[0].id, d: 1}, {t: 'count', p: 0, id: def.counters[0].id, d: 1}, {t: 'count', p: 0, id: def.counters[0].id, d: -1}]});
     return list;
   }
-  add('another target', 3, 10, {target: def.targetPresets[0]});
+  add('another target', 3, 10, {target: withVariant(def, first).targetPresets[0]});
   if (def.id === 'spades') {
     const hand = (r, bids, tricks) => [...bids.map((v, p) => ({t: 'bid', p, r, v})), ...bids.flatMap((v, p) => (v ? [] : [{t: 'nil', p, r, made: tricks[p] === 0}])), {t: 'tricks', r, v: tricks}];
     add('four players, no partners', 4, 0, {teams: [0, 1, 2, 3], events: [{t: 'dealer', p: 1, r: 0}, ...hand(0, [3, 0, 4, 2], [3, 0, 7, 3]), ...hand(1, [1, 5, 0, 3], [6, 4, 1, 2]), ...hand(2, [2, 3, 1, 4], [2, 3, 8, 0])]});
@@ -73,6 +75,8 @@ function cases(def) {
     add('set, thrown in, and meld lost for want of a trick', 3, 0, {events: [{t: 'dealer', p: 2, r: 0}, ...hand(0, 0, 300, [150, 40, 0], [140, 60, 50]), ...hand(1, 1, 250, [60, 100, 20], [0, 0, 0]), ...hand(2, 2, 260, [80, 20, 190], [0, 70, 180])]});
     add('both sides past the target: the bidder wins', 4, 0, {teams: pairs, events: [...hand(0, 0, 300, [1300, 1400], [100, 150]), ...hand(1, 2, 250, [150, 100], [150, 100])]});
     add('corrected afterwards', 3, 12, {extra: () => [{t: 'clear', r: 1}, {t: 'bid', r: 0, p: 1, v: 9000}, {t: 'meld', r: 0, s: 2, v: 330}, {t: 'tricks', r: 0, v: [100, 100, 50]}, {t: 'target', v: 0}, {t: 'dealer', p: 2, r: 1}]});
+    for (let n = 2; n <= 4; n++) add(`counting cards, ${n} players`, n, 30 + n, {variant: 'counted'});
+    add('counting cards, partners', 4, 35, {variant: 'counted', teams: pairs});
   } else add('corrected afterwards', 3, 12, {extra: () => [{t: 'clear', p: 1, r: 1}, {t: 'score', p: 0, r: 0, v: 5}, {t: 'target', v: 0}, {t: 'dealer', p: 2, r: 1}]});
   return list;
 }

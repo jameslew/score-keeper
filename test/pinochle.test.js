@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PINOCHLE as N, SPADES, newGame, apply, undo, deriveState} from '../src/engine.js';
+import {PINOCHLE as N, SPADES, newGame, apply, undo, deriveState, offeredVariants} from '../src/engine.js';
 import {goBack, goForward, goToPart, openHandScreen, openMeldTable, tapBidder, tapMeld, throwHandIn, typeOnScreen} from '../src/games/pinochle/flow.js';
 import {addMeld, handPanel, moveOnFrom, nextStop, openHandAt, pickBidder, pickTookSide, saveHand, throwIn, typeHand, valueOf} from '../src/games/pinochle/entry.js';
 import {defOf, defaultPartner, describeEvent, describeSetup, gameRecord, historyRow, isValidGame, outrightWinners, partnerChoices, reorderPlayers, rowGame, seatPartners, usualSetup} from '../src/session.js';
@@ -9,7 +9,8 @@ import {cleanAchievements, gameAchievements} from '../src/achievements.js';
 
 const THREE = ['Ann', 'Bob', 'Cat'], FOUR = [...THREE, 'Dan'], PAIRS = [0, 1, 0, 1];
 const hand = (r, p, v, melds, tricks) => [{t: 'bid', r, p, ...(p !== null && {v})}, ...melds.map((m, s) => ({t: 'meld', r, s, v: m})), {t: 'tricks', r, v: tricks}];
-const play = (players, events, teams, variant) => events.reduce((g, e) => apply(N, g, e), {...newGame(N, players, teams, variant), startedAt: 1000, updatedAt: 2000});
+// Most of these are in tens, the scale of the first single-deck games ('single').
+const play = (players, events, teams, variant = 'single') => events.reduce((g, e) => apply(N, g, e), {...newGame(N, players, teams, variant), startedAt: 1000, updatedAt: 2000});
 const st = (g) => deriveState(N, g);
 
 test('a made bid scores meld and tricks for everyone', () => {
@@ -33,7 +34,7 @@ test('a hand scores once everything is in; two players need no bid', () => {
 
 test('individual and single deck unless chosen; the deck sets the target and points', () => {
   const g = newGame(N, FOUR);
-  assert.deepEqual([g.teams, g.variant, g.startTarget, defOf(g).trickPoints], [[0, 1, 2, 3], 'single', 1500, 250]);
+  assert.deepEqual([g.teams, g.variant, g.startTarget, defOf(g).trickPoints], [[0, 1, 2, 3], 'counted', 150, 25]);
   const d = newGame(N, FOUR, PAIRS, 'double');
   assert.deepEqual([d.teams, d.variant, d.startTarget, defOf(d).trickPoints], [PAIRS, 'double', 500, 50]);
   assert.throws(() => newGame(N, FOUR, undefined, 'triple'));
@@ -74,18 +75,18 @@ test('setup: individual first; "same players" repeats the last game', () => {
   const seat = seatPartners(FOUR, 3);
   const last = {...newGame(N, seat.players, seat.teams, 'double')};
   const spades = newGame(SPADES, FOUR);
-  assert.deepEqual(usualSetup(N, FOUR, [spades, last]), {partner: null, variant: 'single'});
+  assert.deepEqual(usualSetup(N, FOUR, [spades, last]), {partner: null, variant: 'counted'});
   assert.deepEqual(usualSetup(N, FOUR, [spades, last], true), {partner: 3, variant: 'double'});
-  assert.deepEqual(usualSetup(N, FOUR, [spades], true), {partner: null, variant: 'single'});
-  assert.deepEqual(usualSetup(N, THREE, [last], true), {partner: undefined, variant: 'single'});
+  assert.deepEqual(usualSetup(N, FOUR, [spades], true), {partner: null, variant: 'counted'});
+  assert.deepEqual(usualSetup(N, THREE, [last], true), {partner: undefined, variant: 'counted'});
   assert.deepEqual(usualSetup(SPADES, FOUR, [last]), {partner: defaultPartner(FOUR, [last]), variant: undefined});
   assert.equal(describeSetup(N, FOUR, 'All', {partner: 3, variant: 'double'}), 'Ann & Dan vs Bob & Cat · Double deck');
-  assert.equal(describeSetup(N, FOUR, 'All', {partner: null, variant: 'single'}), 'All, individual · Single deck');
+  assert.equal(describeSetup(N, FOUR, 'All', {partner: null, variant: 'counted'}), 'All, individual · Single deck');
   assert.equal(describeSetup(SPADES, FOUR, 'All', {partner: null}), 'No partners');
 });
 
 // A stand-in for what the apps give a game's actions.
-function table(players, teams, variant) {
+function table(players, teams, variant = 'single') {
   let g = newGame(N, players, teams, variant);
   const app = {said: '', get def() { return defOf(g); }, get game() { return g; }, state: () => st(g), commit: (e) => (g = apply(N, g, e)), say: (m) => (app.said = m)};
   app.next = () => moveOnFrom(app, (pk) => (app.pk = pk), () => (app.pk = null));
@@ -231,4 +232,32 @@ test('iPad: two players start at the meld, and a throw-in asks for missing melds
   assert.deepEqual([app.pk.step, app.state().totals], ['tricks', [-300, 40, 20]]);
   goForward(app);
   assert.equal(app.pk.step, 'summary');
+});
+
+test('single deck counts cards; games started in tens keep their scale', () => {
+  assert.deepEqual(offeredVariants(N).map(([v, x]) => [v, x.variantName]), [['counted', 'Single deck'], ['double', 'Double deck']]);
+  assert.deepEqual(offeredVariants(SPADES), []);
+  const melds = (v) => N.variants[v].melds.map((m) => m.values);
+  assert.deepEqual(melds('single'), melds('counted').map((list) => list.map((v) => v * 10)));
+  assert.deepEqual(melds('single')[0], [150, 1500]);
+  // An old game, finished or not: same target and tricks, still valid, and undo works.
+  const old = play(THREE, [...hand(0, 0, 300, [150, 40, 0], [150, 60, 40]), ...hand(1, 0, 300, [900, 40, 0], [200, 30, 20])]);
+  assert.ok(isValidGame(old));
+  assert.deepEqual([st(old).target, st(old).totals, st(old).complete, defOf(old).trickPoints], [1500, [1400, 170, 60], false, 250]);
+  assert.equal(st(undo(old)).totals[0], 300);
+  const row = rowGame(JSON.parse(JSON.stringify(historyRow(old, false))));
+  assert.deepEqual([row.variant, st(row).totals], ['single', [1400, 170, 60]]);
+  // Playing again after one starts a game that counts cards.
+  assert.equal(usualSetup(N, THREE, [old], true).variant, 'counted');
+  const app = table(THREE, undefined, 'counted');
+  app.open(0);
+  assert.equal(app.pk.v, 25);
+  for (const e of hand(0, 0, 30, [15, 4, 0], [15, 0, 0]).slice(0, 4)) app.commit(e);
+  app.open(0);
+  app.type('15');
+  pickTookSide(app.pk, 1);
+  app.type('6');
+  assert.deepEqual(app.pk.row, [15, 6, 4]);
+  saveHand(app);
+  assert.deepEqual(app.state().totals, [30, 10, 4]);
 });

@@ -42,8 +42,10 @@ export function fillRest(row, id, total) {
 // ---- Variants --------------------------------------------------------------------
 // A game may come in variants (Pinochle's decks): def.variants is {id: {variantName, ...
 // settings that replace the definition's own}}, the first one the usual one, and a game in
-// progress notes which in game.variant. withVariant gives the definition that applies;
+// progress notes which in game.variant. One with `replacedBy` (another's id) is no longer
+// offered, and stays for the games already played with it. withVariant gives the definition that applies;
 // the engine does this itself, and defOf (session.js) for the apps.
+export const offeredVariants = (def) => Object.entries(def.variants ?? {}).filter(([, x]) => !x.replacedBy);
 export const usualVariant = (def) => def.variants && Object.keys(def.variants)[0];
 export const withVariant = (def, variant) => (def?.variants?.[variant] ? {...def, ...def.variants[variant]} : def);
 

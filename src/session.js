@@ -155,7 +155,7 @@ export function usualSetup(def, names, games, again = false) {
   const paired = def.teams?.[names.length];
   return {
     partner: !paired ? undefined : def.soloFirst ? defaultPartner(names, [last], null) : defaultPartner(names, games),
-    variant: last?.variant ?? usualVariant(def),
+    variant: def.variants?.[last?.variant]?.replacedBy ?? last?.variant ?? usualVariant(def),
   };
 }
 // The partner choices to offer, the usual one first: [{q, label}].
