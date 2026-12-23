@@ -6,7 +6,7 @@ An always-on, paper-like score sheet for tabletop games, aimed at a 7.5" 800x480
 monochrome e-ink device built on an ESP32-S3 (for example the Seeed reTerminal E1001).
 No login, no apps: the current game is always on screen.
 
-**Status:** prototype 0.7: Yahtzee, Rummy, Farkle, Hearts, Spades and Canasta with game history, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
+**Status:** prototype 0.7: Yahtzee, Rummy, Farkle, Hearts, Spades, Canasta and Pinochle with game history, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
 
 ## Try it
 
@@ -108,6 +108,18 @@ because the build joins all files into one script; it stops with a message if tw
   a side that melded nothing) and whether it went out (100, or 200 concealed). The values are
   `CANASTA.scoring` in `src/games/canasta/game.js`. Under each total is what that side's next
   first meld needs (15, 50, 90 or 120), as a reminder. A side's hand is one entry to undo.
+- Pinochle: a new game asks which deck, single (the usual) or double, and with four players
+  whether to play individually (the usual) or as partners; "Same players as last game" repeats
+  the last Pinochle game's choices. Tapping a hand goes through who won the bid and at what,
+  each side's meld (tap melds to add them up, or type the total), and after the hand is played
+  the points in tricks, where the last side gets the rest. A bid made scores meld plus tricks;
+  a set bidder loses the bid. Taking no points in tricks loses the meld (not in a hand without
+  a bid). "Threw it in" ends a hand unplayed: the bidder loses the bid, the others score their
+  meld. If several sides pass the target together the bid winner wins. Two players need no
+  bid. The values, points and targets (1,500 with 250 in tricks; 500 with 50) are the two decks
+  in `src/games/pinochle/game.js`. Nothing is enforced.
+- Variants: a definition can have `variants` (Pinochle's decks), settings that replace its own;
+  the game notes which in `variant`.
 - Partners share one score. A game carries `teams` (a side number per player) and both partners
   are in `winners`, so a win counts for each of them in the leaderboard, records and achievements.
 - Every new game starts with a setup screen: one tap for "same players as last game", or pick
@@ -138,7 +150,7 @@ because the build joins all files into one script; it stops with a message if tw
   the lineup, narrowed by typed letters); one tap fills the name.
 - No automatic every-N full refresh while a dialog is open; closing it does one full refresh.
 - Testing aids in the side panel: Sample Yahtzee (12 of 13 rounds, played with real dice and
-  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Sample Farkle (random turns to 10,000), Sample Hearts (random hands to 100), Sample Spades (random hands to 500), Sample Canasta (random hands to 5,000), Clear history.
+  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Sample Farkle (random turns to 10,000), Sample Hearts (random hands to 100), Sample Spades (random hands to 500), Sample Canasta (random hands to 5,000), Sample Pinochle (random hands to 1,500), Clear history.
 
 ## Known simplifications
 
@@ -148,7 +160,7 @@ because the build joins all files into one script; it stops with a message if tw
 
 ## Roadmap
 
-1. Product experience in the browser (this prototype): Yahtzee, then Rummy, Farkle, Hearts, Spades and Canasta as data definitions.
+1. Product experience in the browser (this prototype): Yahtzee, then Rummy, Farkle, Hearts, Spades, Canasta and Pinochle as data definitions.
 2. Display validation with the e-paper simulation: refresh strategy, ghosting, legibility.
 3. Firmware: port the engine (one game at a time, checked against `test/golden/`) and the renderer to the ESP32; evaluate serialx/eink-qemu (its
    X4 Pro model has an 800x480 UC8179-family panel) for emulated testing.
@@ -268,7 +280,7 @@ the app doesn't understand are skipped and named there.
 Only games finished on or after the file's `"since"` date (`YYYY-MM-DD`, local time) count;
 leave it out to count the whole history. The built-in list starts on 2026-12-17, the day
 achievements arrived. Each entry is `{id, game, name, desc, when: [conditions], final?}`. `game` is `yahtzee`,
-`rummy`, `farkle`, `hearts`, `spades`, `canasta`, or `all` for career ones (earned once). Every condition must hold; a
+`rummy`, `farkle`, `hearts`, `spades`, `canasta`, `pinochle`, or `all` for career ones (earned once). Every condition must hold; a
 condition is `{stat, min?, max?, eq?}` (no bounds = the stat is 1 or more). Game
 achievements show as they happen unless a condition needs the game over or `final` is true.
 
@@ -278,7 +290,7 @@ achievements show as they happen unless a condition needs the game over or `fina
 | `total`, `players` | the player's total; number of players |
 | `box:<category>` | a Yahtzee box, e.g. `box:chance` (ids in `src/games/yahtzee/game.js`) |
 | `yahtzees`, `yahtzeesOf:<1-6>`, `upperTotal`, `scratches`, `filled` | Yahtzee: Yahtzees rolled (box + bonus checks), Yahtzees of one face, upper section, 0 boxes, boxes filled |
-| `bestRow`, `worstRow`, `rows` | Rummy/Farkle/Hearts/Canasta: best and worst single hand or turn (in Hearts the best is the lowest), rows played |
+| `bestRow`, `worstRow`, `rows` | Rummy/Farkle/Hearts/Canasta/Pinochle: best and worst single hand or turn (in Hearts the best is the lowest), rows played |
 | `rowOf:<n>` | hands or turns of exactly n points, e.g. `rowOf:25` |
 | `moons` | Hearts: times they shot the moon |
 | `zeroRun`, `negativeRun`, `topRun` | most 0s in a row (Farkle: farkles), most negatives in a row, most outright-top rows in a row |
@@ -287,6 +299,8 @@ achievements show as they happen unless a condition needs the game over or `fina
 | `nils`, `blindNils`, `nilsBroken`, `topBid` | Spades, the player's own bids: nils made (blind included), blind nils made, nils broken, highest bid |
 | `sets`, `exactRun`, `topMade`, `handBags`, `bagPenalties` | Spades, the player's side: hands short of the bid, bids made exactly in a row, highest bid made, most bags in a hand, bag penalties |
 | `naturals`, `handCanastas`, `fourReds`, `redsAgainst`, `concealed`, `leftInHand` | Canasta, the player's side: natural canastas, most canastas in one hand, hands with all four red threes, hands where red threes counted against them, times out concealed, most points caught in hand |
+| `bidRun`, `exactBids`, `bareBids`, `meldCovers`, `bidsSet`, `throwIns` | Pinochle, on the side's own bids: made in a row, made exactly, made with no meld, covered by meld alone, not made, thrown in |
+| `sweeps`, `meldsLost` | Pinochle, the player's side: hands with every trick point, melds lost for taking none |
 
 | Career stats (game `all`) | |
 | --- | --- |

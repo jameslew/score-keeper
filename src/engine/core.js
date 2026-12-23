@@ -31,17 +31,37 @@ export function sidesOf(game) {
 const validTeams = (teams, n) =>
   Array.isArray(teams) && teams.length === n && teams.every((t) => Number.isInteger(t) && t >= 0 && t < n) && new Set(teams).size > 1;
 
+// Fill in one side's share when the rest of a hand's total is known: a copy of row (one
+// entry per side number, null = not entered) with row[id] = what's left of total, or null
+// if the others already have more than that.
+export function fillRest(row, id, total) {
+  const rest = total - row.reduce((a, x, i) => a + (i === id ? 0 : (x ?? 0)), 0);
+  return row.map((x, i) => (i === id ? (rest >= 0 ? rest : null) : x));
+}
+
+// ---- Variants --------------------------------------------------------------------
+// A game may come in variants (Pinochle's decks): def.variants is {id: {variantName, ...
+// settings that replace the definition's own}}, the first one the usual one, and a game in
+// progress notes which in game.variant. withVariant gives the definition that applies;
+// the engine does this itself, and defOf (session.js) for the apps.
+export const usualVariant = (def) => def.variants && Object.keys(def.variants)[0];
+export const withVariant = (def, variant) => (def?.variants?.[variant] ? {...def, ...def.variants[variant]} : def);
+
 // ---- Game lifecycle -------------------------------------------------------------
 
 // teams: sides for a game that has them (def.teams); left out = the usual ones.
-export function newGame(def, players, teams) {
+// variant: for a game that has them; left out = the usual one.
+export function newGame(base, players, teams, variant = usualVariant(base)) {
+  if (base.variants && !Object.hasOwn(base.variants, variant)) throw new RangeError('Bad variant');
+  const def = withVariant(base, variant);
   if (players.length < def.minPlayers || players.length > def.maxPlayers)
     throw new RangeError(`${def.name} takes ${def.minPlayers}-${def.maxPlayers} players`);
   const game = {gameId: def.id, players: players.slice(), events: []};
+  if (def.variants) game.variant = variant;
   // Rounds games start with the default target; games saved before it existed have none.
   if (def.defaultTarget) game.startTarget = def.defaultTarget;
   if (def.teams) {
-    game.teams = (teams ?? def.teams[players.length] ?? players.map((_, p) => p)).slice();
+    game.teams = (teams ?? (def.soloFirst ? undefined : def.teams[players.length]) ?? players.map((_, p) => p)).slice();
     if (!validTeams(game.teams, players.length)) throw new RangeError('Bad teams');
   }
   return game;

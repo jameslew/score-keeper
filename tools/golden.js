@@ -7,7 +7,7 @@
 // Rewriting an existing file changes what "correct" means: only do it when a scoring
 // change is intended, and read the diff.
 //
-// Each file is {game, cases: [{name, players, teams?, startTarget?, events, expect}]}.
+// Each file is {game, cases: [{name, players, teams?, variant?, startTarget?, events, expect}]}.
 // Replay the events in order from a new game; `expect` is the state after the last one.
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -38,13 +38,13 @@ export function outcome(def, game) {
 
 function cases(def) {
   const list = [];
-  const add = (name, n, seed, {teams, target, events: given, extra = () => []} = {}) => {
-    const start = newGame(def, NAMES.slice(0, n), teams);
+  const add = (name, n, seed, {teams, variant, target, events: given, extra = () => []} = {}) => {
+    const start = newGame(def, NAMES.slice(0, n), teams, variant);
     let game = start;
-    for (const e of given ?? SAMPLES[def.id](def, n, random(seed), target)) game = apply(def, game, e);
+    for (const e of given ?? SAMPLES[def.id](def, n, random(seed), target, {teams, variant})) game = apply(def, game, e);
     for (const e of extra(game)) game = apply(def, game, e);
-    const {players, teams: sides, startTarget, events} = game;
-    list.push({name, players, ...(sides && {teams: sides}), ...(startTarget !== undefined && {startTarget}), events, expect: outcome(def, game)});
+    const {players, teams: sides, variant: kind, startTarget, events} = game;
+    list.push({name, players, ...(sides && {teams: sides}), ...(kind && {variant: kind}), ...(startTarget !== undefined && {startTarget}), events, expect: outcome(def, game)});
   };
   for (let n = def.minPlayers; n <= def.maxPlayers; n++) add(`${n} player${n > 1 ? 's' : ''}`, n, 100 + n);
   add('another full game', def.maxPlayers, 7);
@@ -64,6 +64,15 @@ function cases(def) {
     add('four players, no partners', 4, 0, {teams: [0, 1, 2, 3], events: [{t: 'dealer', p: 1, r: 0}, tally(0, 0, 385, 0, {mixed: 1, reds: 1, out: 1}), tally(0, 1, 0, 95, {reds: 2}), tally(0, 2, 210, 45), tally(0, 3, 520, 20, {natural: 1, reds: 1})]});
     add('all four red threes, melded and not', 2, 0, {events: [tally(0, 0, 240, 30, {mixed: 1, reds: 4}), tally(0, 1, 300, 0, {natural: 1, out: 2}), tally(1, 0, 0, 120, {reds: 4}), tally(1, 1, 410, 0, {mixed: 2, out: 1})]});
     add('corrected afterwards', 4, 12, {extra: () => [tally(0, 0, 505, 10, {natural: 2, out: 2}), {t: 'clear', r: 1, s: 1}, {t: 'target', v: 0}, {t: 'dealer', p: 2, r: 1}]});
+  } else if (def.id === 'pinochle') {
+    const hand = (r, p, v, melds, tricks) => [{t: 'bid', r, p, ...(p !== null && {v})}, ...melds.map((m, s) => ({t: 'meld', r, s, v: m})), {t: 'tricks', r, v: tricks}];
+    const pairs = [0, 1, 0, 1];
+    add('partners', 4, 20, {teams: pairs});
+    add('double deck', 4, 21, {variant: 'double'});
+    add('double deck, partners', 4, 22, {variant: 'double', teams: pairs});
+    add('set, thrown in, and meld lost for want of a trick', 3, 0, {events: [{t: 'dealer', p: 2, r: 0}, ...hand(0, 0, 300, [150, 40, 0], [140, 60, 50]), ...hand(1, 1, 250, [60, 100, 20], [0, 0, 0]), ...hand(2, 2, 260, [80, 20, 190], [0, 70, 180])]});
+    add('both sides past the target: the bidder wins', 4, 0, {teams: pairs, events: [...hand(0, 0, 300, [1300, 1400], [100, 150]), ...hand(1, 2, 250, [150, 100], [150, 100])]});
+    add('corrected afterwards', 3, 12, {extra: () => [{t: 'clear', r: 1}, {t: 'bid', r: 0, p: 1, v: 9000}, {t: 'meld', r: 0, s: 2, v: 330}, {t: 'tricks', r: 0, v: [100, 100, 50]}, {t: 'target', v: 0}, {t: 'dealer', p: 2, r: 1}]});
   } else add('corrected afterwards', 3, 12, {extra: () => [{t: 'clear', p: 1, r: 1}, {t: 'score', p: 0, r: 0, v: 5}, {t: 'target', v: 0}, {t: 'dealer', p: 2, r: 1}]});
   return list;
 }

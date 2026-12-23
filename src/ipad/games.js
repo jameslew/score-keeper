@@ -19,6 +19,7 @@ import {FARKLE_IPAD} from '../games/farkle/ipad.js';
 import {HEARTS_IPAD} from '../games/hearts/ipad.js';
 import {SPADES_IPAD} from '../games/spades/ipad.js';
 import {CANASTA_IPAD} from '../games/canasta/ipad.js';
+import {PINOCHLE_IPAD} from '../games/pinochle/ipad.js';
 
-const IPAD = {yahtzee: YAHTZEE_IPAD, rummy: RUMMY_IPAD, farkle: FARKLE_IPAD, hearts: HEARTS_IPAD, spades: SPADES_IPAD, canasta: CANASTA_IPAD};
+const IPAD = {yahtzee: YAHTZEE_IPAD, rummy: RUMMY_IPAD, farkle: FARKLE_IPAD, hearts: HEARTS_IPAD, spades: SPADES_IPAD, canasta: CANASTA_IPAD, pinochle: PINOCHLE_IPAD};
 export const ipadOf = (def) => IPAD[def.id];

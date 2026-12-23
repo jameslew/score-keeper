@@ -234,6 +234,22 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
 .sided tbody td { border-left: 1px solid var(--line); }
 .res { flex: 1; text-align: right; white-space: nowrap; }
 .res small { display: block; color: var(--muted); font-size: 13px; min-height: 1.3em; }
+/* ...and when a hand is summed up in notes (Canasta, Pinochle): notes and score in one cell */
+.tallies .lab small { display: block; margin: 0; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
+.tallycell { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; width: 100%; min-height: 72px; padding: 6px 14px; text-align: left; }
+.tallycell:active { background: var(--accent-soft); }
+.tallycell .made { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 14px; }
+.tallycell .made span { white-space: nowrap; }
+.tallycell .res { flex: none; }
+/* Three or four columns: the score on its own line, so they all fit */
+.tallies.solo { table-layout: fixed; }
+.tallies.solo .tallycell { flex-direction: column; align-items: stretch; justify-content: center; padding: 6px 10px; }
+.tallies.solo .hand { font-size: 24px; }
+.tallies.solo .hv { gap: 6px; }
+.tallies.solo .made { font-size: 13px; }
+.tallies.solo .made span { white-space: normal; }
+.tallies.solo .pname .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tallies.solo tfoot small { text-align: center; }
 #partners:empty { display: none; }
 .target { display: inline-flex; }
 .over { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 20px; margin-bottom: 16px;

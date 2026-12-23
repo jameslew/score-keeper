@@ -72,8 +72,9 @@ export function painter(ctx, fonts) {
   return {fonts, box, white, frame, text, vmid, fit, dotted, ring, dialog, measure};
 }
 
-// The sides ahead on points (one entry for partners), as gameStandings gives them.
-export const leadersOf = (def, game, st) => gameStandings(game, {totals: st.totals, winners: winnersOf(def, st.totals)}).filter((s) => s.won);
+// The sides ahead on points, or the winners once it's over (one entry for partners), as
+// gameStandings gives them.
+export const leadersOf = (def, game, st) => gameStandings(game, {totals: st.totals, winners: st.complete ? st.winners : winnersOf(def, st.totals)}).filter((s) => s.won);
 export const winVerb = (list) => (list.length > 1 ? 'tie' : list[0].ps.length > 1 ? 'win' : 'wins');
 
 export function button(g, out, x, y, w, h, label, small, action, {selected = false, disabled = false, prefer = false, font} = {}) {
