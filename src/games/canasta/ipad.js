@@ -105,6 +105,7 @@ export const CANASTA_IPAD = {
     home: saveFirst,
     target: saveFirst,
     end: saveFirst,
+    cancel: saveFirst,
     // Undo with something entered but not saved yet drops just that.
     undo(a, app) {
       if (!isTally(app.pk) || !app.pk.changed) return false;

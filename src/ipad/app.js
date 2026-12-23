@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, usualVariant, newGame, apply, undo, deriveState, rowLeft, quickPicksFor, passFor} from '../engine.js';
-import {gameStandings, rowStandings, usualSetup, partnerChoices, describeSetup, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, swapPrevious, previousOffer, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {gameStandings, rowStandings, usualSetup, pairing, defaultPartner, describeSetup, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, swapPrevious, previousOffer, cancelGame, hasScores, isTouched, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {I, closeButton, display, esc, joinNames, keypad, num, panelHead, pc} from './parts.js';
 import {roundsSheet} from './rounds.js';
 import {ipadOf} from './games.js';
@@ -41,8 +41,8 @@ const ui = {
   view: null, // the history row being viewed (has .game)
   panel: null, // entry panel: {kind:'hand', p, r, seq} | {kind:'target'} | a game's own (see its ipad.js)
   entry: '', // digits typed on the keypad
-  dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'sync'}
-  setup: null, // {id, last, count, names, partner, variant (both undefined = the usual one, see setupOf)}
+  dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'cancel'} | {kind:'sync'}
+  setup: null, // {id, last, count, names, partner, variant (both undefined = the usual one, see setupOf), pair (the last partner picked)}
   leaders: 'week', // leaderboard period on the menu; not saved, so it starts at this week
   scrollOpen: false, // scroll the open Rummy hand into view after the next render
 };
@@ -204,13 +204,18 @@ function variantChips() {
   const cur = variant ?? usualVariant(def);
   return `<div class="counts"><span class="lbl">${esc(def.variantLabel)}</span>${Object.entries(def.variants).map(([v, x]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="variant" data-v="${v}">${esc(x.variantName)}</button>`).join('')}</div>`;
 }
-// Partnership games with four players: who partners whom. Player 1's partner settles it.
+// Partnership games with four players: individual or partners (the game's usual way first),
+// and, for partners, who plays with whom. Player 1's partner settles it.
 function partnerChips() {
   const s = ui.setup;
-  if (!GAMES[s.id].teams?.[s.count]) return '';
+  const def = GAMES[s.id];
+  if (!def.teams?.[s.count]) return '';
   const names = setupNames();
   const cur = s.partner === undefined ? setupOf(names).partner : s.partner;
-  return `<div class="counts"><span class="lbl">Partners</span>${partnerChoices(GAMES[s.id], names).map(({q, label}) => `<button class="chip ${q === cur ? 'on' : ''}" data-act="partner" data-q="${q ?? ''}">${esc(label)}</button>`).join('')}</div>`;
+  const chip = (q, label, on) => `<button class="chip ${on ? 'on' : ''}" data-act="partner" data-q="${q}" aria-pressed="${on}">${esc(label)}</button>`;
+  const ways = [chip('', 'Individual', cur === null), chip('pairs', 'Partners', cur !== null)];
+  if (!def.soloFirst) ways.reverse();
+  return `<div class="counts"><span class="lbl">Play as</span>${ways.join('')}</div>${cur === null ? '' : `<div class="counts pairs">${[1, 2, 3].map((q) => chip(q, pairing(names, q), q === cur)).join('')}</div>`}`;
 }
 // Suggestion chips under the name field being typed in (only that one).
 function fillSuggestions() {
@@ -265,7 +270,7 @@ function gameView() {
       <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${pass}${target}</header>
     <main data-screen="game">${over}${sheet}</main>
     <footer class="bar"><button class="btn" data-act="undo" ${G.events.length || prevGame ? '' : 'disabled'}>${I.undo} Undo</button><span class="grow"></span>
-      ${st.complete ? '<button class="btn" data-act="home">Menu</button><button class="btn primary" data-act="newGame">New game</button>' : '<button class="btn" data-act="end">End game</button>'}</footer>`;
+      ${st.complete ? '<button class="btn" data-act="home">Menu</button><button class="btn primary" data-act="newGame">New game</button>' : `<button class="btn danger" data-act="cancel">Cancel game</button>${hasScores(G) ? '<button class="btn" data-act="end">End game</button>' : ''}`}</footer>`;
 }
 
 // ---- Entry panel ----
@@ -326,6 +331,10 @@ function renderDialog() {
     return;
   }
   let html = '';
+  // Before anyone is picked in a new game, the first button is the way out of an accidental start.
+  const firstBtn = d.kind === 'dealer' && d.mode === 'new' && !d.order.length
+    ? '<button class="btn danger" data-act="cancel">Cancel game</button>'
+    : `<button class="btn" data-act="dreset" ${d.order?.length ? '' : 'disabled'}>Start over</button>`;
   // Once someone is picked, the rest can keep their order: a primary button finishes.
   const doneBtn = d.kind === 'dealer' ? `<button class="btn primary" data-act="ddone" ${d.order.length ? '' : 'disabled'}>${d.mode === 'seat' ? 'Done' : 'Start game'}</button>` : '';
   if (d.kind === 'dealer' && !defOf(game).dealer) {
@@ -340,7 +349,7 @@ function renderDialog() {
     html = `<div class="dlg"><h3>${seat ? 'Turn order' : 'Who goes first?'}</h3>
       <p>Tap the players in turn order, or tap who goes first and then ${seat ? 'Done' : 'Start game'} to keep everyone else in the order shown. The columns will follow that order.</p>
       <div class="order">${list}</div>
-      <div class="acts"><button class="btn" data-act="dreset" ${d.order.length ? '' : 'disabled'}>Start over</button><button class="btn" data-act="dskip">${seat ? 'Cancel' : 'Keep as entered'}</button>${doneBtn}</div></div>`;
+      <div class="acts">${firstBtn}<button class="btn" data-act="dskip">${seat ? 'Cancel' : 'Keep as entered'}</button>${doneBtn}</div></div>`;
   } else if (d.kind === 'dealer') {
     const seat = d.mode === 'seat';
     const list = game.players
@@ -353,7 +362,7 @@ function renderDialog() {
     html = `<div class="dlg"><h3>${seat ? 'Seating order' : 'Who deals first?'}</h3>
       <p>${seat ? 'Tap the players in the order they sit, starting with the dealer of this hand.' : 'Tap the players in deal order, starting with the first dealer. The columns will follow that order.'} Or tap the dealer and then ${seat ? 'Done' : 'Start game'} to keep everyone else in the order shown.</p>
       <div class="order">${list}</div>
-      <div class="acts"><button class="btn" data-act="dreset" ${d.order.length ? '' : 'disabled'}>Start over</button><button class="btn" data-act="dskip">${seat ? 'Cancel' : "Don't track dealer"}</button>${doneBtn}</div></div>`;
+      <div class="acts">${firstBtn}<button class="btn" data-act="dskip">${seat ? 'Cancel' : "Don't track dealer"}</button>${doneBtn}</div></div>`;
   } else if (d.kind === 'pmenu') {
     const st = deriveState(defOf(game), game);
     const name = esc(game.players[d.p]);
@@ -387,6 +396,10 @@ function renderDialog() {
       <p><b>${esc(GAMES[r?.gameId]?.name ?? 'Game')}</b>, ${esc(describeDate(r?.endedAt))}<br>${line}</p>
       <p>It's removed from the history${sync.server ? ' on every device that syncs with this one' : ''}. This can't be undone.</p>
       <div class="acts"><button class="btn" data-act="dclose">Keep it</button><button class="btn primary danger-fill" data-act="confirmDelete">Delete game</button></div></div>`;
+  } else if (d.kind === 'cancel') {
+    const line = gameStandings(game, deriveState(defOf(game), game)).map((s) => `${esc(s.name)} ${num(s.total)}`).join(' · ');
+    html = `<div class="dlg"><h3>Cancel this game?</h3><p>${line}</p><p>Everything entered is thrown away and nothing goes into the history. This can't be undone.</p>
+      <div class="acts"><button class="btn" data-act="dclose">Keep playing</button><button class="btn primary danger-fill" data-act="confirmCancel">Cancel game</button></div></div>`;
   } else if (d.kind === 'end') {
     const st = deriveState(defOf(game), game);
     const line = gameStandings(game, st).map((s) => `${esc(s.name)} ${num(s.total)}`).join(' · ');
@@ -477,6 +490,13 @@ function go(screen) {
   if (screen !== 'view') ui.view = null;
   if (screen === 'game') ui.scrollOpen = 'instant';
 }
+// Cancel the game being played: back to the menu as it was before the game was started.
+function dropGame() {
+  const name = defOf(game).name;
+  ({history, game, prevGame} = cancelGame({history, game, prevGame}));
+  go('home');
+  toast(`${name} game canceled. Nothing was saved.`);
+}
 function openSetup(id) {
   const def = GAMES[id];
   let last = settings.players ?? game?.players ?? null;
@@ -490,9 +510,11 @@ function openSetup(id) {
 }
 function startNewGame(id, players, teams, variant) {
   settings.players = players.slice();
-  if (game?.events.length) {
-    prevGame = game;
-    if (!deriveState(defOf(game), game).complete) history = putHistory(history, historyRow(game, false));
+  if (isTouched(game)) {
+    const done = deriveState(defOf(game), game).complete;
+    // Stamped now, as in swapPrevious: a removal of its row synced earlier can't delete it.
+    prevGame = done ? game : {...game, updatedAt: Date.now()};
+    if (!done && hasScores(game)) history = putHistory(history, historyRow(prevGame, false));
   }
   game = fresh(id, players, teams, variant);
   go('game');
@@ -609,8 +631,13 @@ function act(a) {
       ui.setup.count = Number(a.n);
       break;
     case 'partner':
-      ui.setup.partner = a.q ? Number(a.q) : null;
-      break;
+      // Partners: start from the pairs these four had last time (or the ones already picked).
+      if (a.q === 'pairs') ui.setup.partner = ui.setup.pair ?? defaultPartner(setupNames(), [game, prevGame, ...history.map((h) => h.game)]);
+      else ui.setup.partner = a.q ? Number(a.q) : null;
+      if (ui.setup.partner) ui.setup.pair = ui.setup.partner;
+      render();
+      document.querySelector('#partners .pairs')?.scrollIntoView({block: 'nearest'}); // often below the fold on a phone
+      return;
     case 'variant':
       ui.setup.variant = a.v;
       break;
@@ -697,6 +724,15 @@ function act(a) {
     case 'end':
       ui.dialog = {kind: 'end'};
       break;
+    case 'cancel':
+      // Asks first only when something was entered (or is being typed right now).
+      if (st().complete) break; // a hand saved on the way here finished it
+      if (isTouched(game) || ui.entry) ui.dialog = {kind: 'cancel'};
+      else dropGame();
+      break;
+    case 'confirmCancel':
+      dropGame();
+      break;
     case 'confirmEnd':
       commit({t: 'end'});
       go('home');
@@ -767,9 +803,9 @@ document.addEventListener('click', (ev) => {
   // A tap on the dimmed backdrop closes a dialog (except the first "who deals" question).
   if (ev.target.id === 'dialog' && ui.dialog?.mode !== 'new') return act({act: 'dclose'});
   // A tap outside the entry panel stops entry and keeps what was saved; a tap on another
-  // box opens that box instead.
-  if (ui.panel && !ev.target.closest('#panel')) {
-    if (!el || !['hand', 'undo', 'home', 'end', 'target', ...(ipadOf(defOf(game)).opens ?? [])].includes(el.dataset.act)) {
+  // box opens that box instead. A dialog open over the panel gets its own taps.
+  if (ui.panel && !ui.dialog && !ev.target.closest('#panel')) {
+    if (!el || !['hand', 'undo', 'home', 'end', 'cancel', 'target', ...(ipadOf(defOf(game)).opens ?? [])].includes(el.dataset.act)) {
       act({act: 'close'});
       return;
     }
