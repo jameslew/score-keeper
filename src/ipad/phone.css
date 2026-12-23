@@ -63,6 +63,8 @@
   .achcard span { font-size: 13px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .achcard b, .achcard span { min-width: 0; }
   .bday { padding: 12px 14px; gap: 12px; }
+  .tip button { font-size: 15px; }
+  .steps { font-size: 15px; gap: 8px; }
   .bday .badge { width: 52px; height: 52px; }
   .bday b { font-size: 23px; }
 
@@ -256,6 +258,8 @@
   .recent .btn.big { min-height: 44px; }
   .pair { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; }
   .order { grid-template-columns: 1fr 1fr; }
+  .dlg:has(.steps) { width: min(760px, 100%); max-width: none; gap: 10px; }
+  .steps { gap: 4px; }
   .order button { font-size: 18px; line-height: 1.15; }
   #toast { bottom: calc(var(--safe-b) + 4px); }
   .celcard { padding: 16px 20px; gap: 8px; }

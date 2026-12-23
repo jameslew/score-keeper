@@ -363,6 +363,18 @@ main.readonly button { pointer-events: none; }
 .btn.primary.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
 .bar .btn.danger + .sub { margin-left: 8px; }
 
+/* Safari only: how to install (see install.js) */
+.tip { display: flex; align-items: center; border-radius: 14px; background: var(--accent-soft); border: 1px solid var(--line); }
+.tip button { min-height: 44px; border: 0; background: transparent; color: var(--ink); font: 500 16px var(--sans); }
+.tip button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0 6px 14px; text-align: left; }
+.tip button > span { flex: 1; }
+.tip span span { color: var(--muted); }
+.tip .i { flex: none; width: 20px; height: 20px; color: var(--accent); }
+.tip .x { width: 44px; display: grid; place-items: center; }
+.tip .x .i { color: var(--muted); }
+.steps { margin: 0; padding-left: 24px; display: grid; gap: 10px; line-height: 1.4; }
+.steps .i { width: 20px; height: 20px; vertical-align: -4px; color: var(--accent); }
+
 /* Theme picker */
 .themes { display: grid; gap: 10px; }
 .themes button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 16px; text-align: left;
