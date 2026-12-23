@@ -6,6 +6,7 @@ import {GAMES, maxDigits, usualVariant, newGame, apply, undo, deriveState, rowLe
 import {gameStandings, rowStandings, usualSetup, pairing, defaultPartner, describeSetup, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, swapPrevious, previousOffer, cancelGame, hasScores, isTouched, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {I, closeButton, display, esc, joinNames, keypad, num, panelHead, pc} from './parts.js';
 import {roundsSheet} from './rounds.js';
+import {inSafariTab} from './install.js';
 import {ipadOf} from './games.js';
 import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
@@ -41,7 +42,7 @@ const ui = {
   view: null, // the history row being viewed (has .game)
   panel: null, // entry panel: {kind:'hand', p, r, seq} | {kind:'target'} | a game's own (see its ipad.js)
   entry: '', // digits typed on the keypad
-  dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'cancel'} | {kind:'sync'}
+  dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'cancel'} | {kind:'install'} | {kind:'sync'}
   setup: null, // {id, last, count, names, partner, variant (both undefined = the usual one, see setupOf), pair (the last partner picked)}
   leaders: 'week', // leaderboard period on the menu; not saved, so it starts at this week
   scrollOpen: false, // scroll the open Rummy hand into view after the next render
@@ -134,6 +135,23 @@ function gameHead(title) {
   const label = offer === 'resume' ? `Resume unfinished ${name}` : `Reopen previous ${name} game`;
   return `<div class="sechead gamehead"><h2>${title}</h2>${offer ? `<button class="btn" data-act="undo">${I.undo} ${label}</button>` : ''}</div>`;
 }
+// In a Safari tab: how to put Score Keeper on the Home Screen, until someone dismisses it.
+function installTip() {
+  if (settings.noInstallTip || !inSafariTab(navigator)) return '';
+  return `<div class="tip"><button data-act="installOpen">${I.share}<span><b>Add to Home Screen</b> <span>for full screen, even offline</span></span>${I.next}</button><button class="x" data-act="installHide" aria-label="Don't show this again">${I.x}</button></div>`;
+}
+function installDialog() {
+  // The installed app starts with its own empty storage; only a server it's loaded from fills it.
+  const synced = sync.server && sync.server === location.origin;
+  const playing = game && !deriveState(defOf(game), game).complete;
+  return `<div class="dlg"><h3>Add to Home Screen</h3>
+    <ol class="steps"><li>Tap <b>Share</b> ${I.share} in Safari. If you don't see it, tap <b>⋯</b> first.</li>
+      <li>Scroll down and tap <b>Add to Home Screen</b>. If it isn't there, look under <b>More</b> or <b>Edit Actions</b>.</li>
+      <li>Leave <b>Open as Web App</b> on, then tap <b>Add</b>.</li>
+      <li>Open Score Keeper from its new icon once while you're online. After that it works offline too.</li></ol>
+    <p>The new icon keeps its own games. ${synced ? 'Your history loads from the server the first time.' : history.length ? 'To bring your history along, use Export here and Import there.' : ''}${playing ? " The game in progress doesn't move over, so finish it here first." : ''}</p>
+    <div class="acts"><button class="btn" data-act="installHide">Don't show again</button><button class="btn primary" data-act="dclose">Close</button></div></div>`;
+}
 function homeView() {
   const awakeOk = 'wakeLock' in navigator;
   let recent = '';
@@ -165,6 +183,7 @@ function homeView() {
       <label class="toggle"><input type="checkbox" data-act="awake" ${settings.awake ? 'checked' : ''} ${awakeOk ? '' : 'disabled'}> ${awakeOk ? 'Keep screen on' : '<span>Keep screen on<span class="why"> (not available in this browser)</span></span>'}</label></header>
     <main data-screen="home"><div class="home">
       ${birthdayBanner()}
+      ${installTip()}
       ${recent}
       <section><h2>New game</h2><div class="starts">
         ${Object.values(GAMES).map((d) => `<button class="start" data-act="start" data-id="${d.id}">${ipadOf(d).art}<div><b>${d.name}</b><span>${ipadOf(d).blurb}</span></div></button>`).join('')}
@@ -370,6 +389,8 @@ function renderDialog() {
       <button class="btn" data-act="setDealer" data-p="${d.p}" ${st.complete ? 'disabled' : ''}>${name} deals ${defOf(game).roundLabel.toLowerCase()} ${st.round + 1}</button>
       <button class="btn" data-act="seating" ${game.players.length > 1 ? '' : 'disabled'}>Change seating order</button>
       <button class="btn quiet" data-act="dclose">Cancel</button></div></div>`;
+  } else if (d.kind === 'install') {
+    html = installDialog();
   } else if (d.kind === 'sync') {
     const status = syncStatus();
     html = `<div class="dlg"><h3>Sync history</h3>
@@ -706,6 +727,13 @@ function act(a) {
     case 'import':
       $('importFile').click();
       return;
+    case 'installOpen':
+      ui.dialog = {kind: 'install'};
+      break;
+    case 'installHide':
+      settings.noInstallTip = true;
+      ui.dialog = null;
+      break;
     case 'syncOpen':
       ui.dialog = {kind: 'sync'};
       break;
