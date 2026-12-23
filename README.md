@@ -194,6 +194,10 @@ It also has a phone layout, sized for an iPhone Pro Max upright or on its side
 (`src/ipad/phone.css`, which only applies below 600 px wide or 500 px high). A change to a sheet
 or an entry panel needs a look at 440 x 956 and 956 x 440 as well as at iPad size.
 
+"Cancel game" (footer, and in the "who deals first" question) drops a game started by accident:
+nothing goes into the history, and the game before it is current again. It asks first once
+anything has been entered. A game that ends without a single score isn't kept either.
+
 To install it, open https://jameslew.github.io/score-keeper/ipad/ in Safari on the iPad,
 then Share > Add to Home Screen. `.github/workflows/pages.yml` builds and
 publishes the apps to GitHub Pages on every push to `main` (the e-ink prototype is at
