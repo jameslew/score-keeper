@@ -117,6 +117,12 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
   font-variation-settings: var(--serif-axes); }
 .start span { color: var(--muted); font-size: 15px; }
 .start svg { width: 96px; height: 72px; }
+/* Four tiles across: smaller pictures, so the text needs fewer lines and the leaderboard stays on screen. */
+@media (min-width: 1100px) {
+  .start { grid-template-columns: 64px 1fr; gap: 14px; padding: 14px 16px; }
+  .start svg { width: 64px; height: 48px; }
+  .start b { font-size: 26px; }
+}
 .recent {
   border-radius: 20px; background: var(--paper); border: 1px solid var(--line); padding: 22px 24px;
   display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; align-items: center;
@@ -332,6 +338,8 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
 .sechead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .sechead h2 { margin: 0; flex: 1; }
 .sechead .btn { min-height: 40px; font-size: 15px; padding: 0 14px; }
+.gamehead { flex-wrap: wrap; }
+.gamehead h2 { flex: 1 0 auto; white-space: nowrap; }
 
 /* History sync */
 .field { font: 500 19px var(--sans); padding: 12px 16px; border-radius: 12px; border: 1px solid var(--rule);
