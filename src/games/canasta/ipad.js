@@ -2,7 +2,8 @@
 // Styles are in ipad.css. See src/ipad/games.js for what a game can bring.
 import {firstMeldFor, scoreTally} from './game.js';
 import {isTally, pickTallyField, saveTally, setTally, sideAlong, tallyPanel, typeTally} from './entry.js';
-import {closeButton, esc, keypad, num, pc, sidesHeader} from '../../ipad/parts.js';
+import {closeButton, esc, keypad, num, pc} from '../../ipad/parts.js';
+import {sidedSheet} from '../../ipad/rounds.js';
 
 // A meld fanned out, a red three on top.
 const CANASTA_ART = `<svg viewBox="0 0 96 72" aria-hidden="true">
@@ -20,31 +21,16 @@ function tallyNotes(t, res) {
 }
 function tallySheet({def, st, G, pk: open}) {
   const pk = isTally(open) ? open : null;
-  const last = st.complete ? st.rounds - 1 : Math.max(st.round, st.rounds - 1);
-  let body = '';
-  for (let r = 0; r <= last; r++) {
-    const d = st.dealerOf(r);
-    const cells = st.sides
-      .map(({id, ps}) => {
-        const t = st.tallies[r]?.[id];
-        const res = st.results[r]?.[id];
-        const on = pk && pk.r === r && pk.s === id;
-        return `<td><button class="tallycell ${on ? 'editing' : ''}" data-act="tally" data-r="${r}" data-s="${id}"><span class="made">${t ? tallyNotes(t, res).map((x) => `<span>${x}</span>`).join('') : ''}</span>
-          <span class="res"><span class="hv"><span class="hand">${t ? num(res.score) : '–'}</span><span class="run">${t ? num(st.running[r][ps[0]]) : ''}</span></span></span></button></td>`;
-      })
-      .join('');
-    body += `<tr class="${!st.complete && r === st.round ? 'open' : ''}"><th class="lab">${r + 1}${d === null ? '' : `<small>${esc(G.players[d])} dealt</small>`}</th>${cells}</tr>`;
-  }
-  const foot = st.sides
-    .map(({ps}) => {
-      const t = st.totals[ps[0]];
-      const goal = st.target ? (t >= st.target ? 'reached target' : `${st.target - t} to go`) : '';
-      const meld = st.complete ? '' : `first meld ${firstMeldFor(def, t)}`;
-      return `<td class="${st.winners.includes(ps[0]) ? 'won-col' : ''}"><div class="cell">${num(t)}<small>${[goal, meld].filter(Boolean).join(' · ')}</small></div></td>`;
-    })
-    .join('');
-  return `<table class="sheet rounds sided tallies ${st.sides.length > 2 ? 'solo' : ''}"><thead><tr><th class="lab">${esc(def.roundLabel)}</th>${sidesHeader(G, st)}</tr></thead>
-    <tbody>${body}</tbody><tfoot><tr><th class="lab">Total</th>${foot}</tr></tfoot></table>`;
+  return sidedSheet({def, st, G}, {
+    act: 'tally',
+    on: (r, id) => pk && pk.r === r && pk.s === id,
+    cell(r, id) {
+      const t = st.tallies[r]?.[id];
+      const res = st.results[r]?.[id];
+      return t ? {notes: tallyNotes(t, res), score: res.score} : {notes: []};
+    },
+    foot: (id, ps, total) => (st.complete ? [] : [`first meld ${firstMeldFor(def, total)}`]),
+  });
 }
 
 // The entry panel: everything one side notes at the end of a hand.

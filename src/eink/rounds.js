@@ -1,4 +1,4 @@
-import {FOOT_H, H, HEAD_H, NAMES_H, P, TOTAL_H, W, dealerBadge, playerHeader} from './base.js';
+import {FOOT_H, H, HEAD_H, NAMES_H, P, TOTAL_H, W, dealerBadge, playerHeader, sidesHeading} from './base.js';
 
 // ---- Rounds sheet (Rummy): one row per hand, paged to fit the screen ----
 // The window follows the newest hand. With more rows than fit, an "▲ earlier" row (and
@@ -114,4 +114,67 @@ export function drawRounds(g, def, game, st, ui, out) {
   for (let p = 0; p < n; p++) box(colX(p), HEAD_H, 1, ty + TOTAL_H - HEAD_H);
   pagers.draw();
   return {column: cells.filter((c) => c.p === ui.focusCol), extras: [...pagers.rows, targetRect]};
+}
+
+// The sheet for games with partners whose hands are summed up in a short note (Canasta,
+// Pinochle): one column per side; a cell reads note, hand score, running total.
+//   open(r, id)         the action for a tap on side id's hand r (id undefined: on its label)
+//   cell(r, id)         {note, score (undefined = not scored yet)}, or undefined
+//   foot(total, roomy)  a note beside the side's total while the game is on ('' = none)
+export function drawSided(g, def, game, st, ui, out, {open, cell, foot}) {
+  const {fonts, box, text, vmid} = g;
+  const LABEL_W = 110;
+  const RH = P.roundRowH;
+  const sides = st.sides;
+  const colW = Math.floor((W - LABEL_W) / sides.length);
+  const colX = (i) => LABEL_W + i * colW;
+  const roomy = colW > 200;
+  sidesHeading(g, game, st, out, LABEL_W, colW);
+  const targetRect = targetBox(g, st, ui, out, LABEL_W);
+  const win = roundsWindow(st, ui.page);
+  let y = HEAD_H + NAMES_H + 1;
+  const cells = [];
+  const pagers = pagerRows(g, out, RH);
+  if (win.up) y = pagers.add(y, `▲ earlier hands (${win.start} above) · or swipe down`, -1);
+  for (let r = win.start; r < win.start + win.count; r++) {
+    const lw = text(r >= st.rounds ? fonts.r14 : fonts.r16, `${def.roundLabel} ${r + 1}`, 10, vmid(fonts.r16, y, RH));
+    const d = st.dealerOf(r);
+    if (d !== null) text(fonts.r12, g.fit(fonts.r12, `D ${game.players[d]}`, LABEL_W - lw - 20), LABEL_W - 5, vmid(fonts.r12, y, RH) + 1, 'right');
+    out.hits.push({x: 0, y, w: LABEL_W, h: RH, action: open(r)});
+    sides.forEach(({id, ps}, i) => {
+      const x = colX(i);
+      const c = cell(r, id);
+      if (c) {
+        const scored = c.score !== undefined;
+        if (scored) {
+          text(fonts.b20, String(c.score), x + colW - 58, vmid(fonts.b20, y, RH), 'right');
+          text(fonts.r16, String(st.running[r][ps[0]]), x + colW - 8, vmid(fonts.r16, y, RH) + 1, 'right');
+        }
+        const f = roomy ? fonts.r16 : fonts.r12;
+        text(f, g.fit(f, c.note, colW - (scored ? 124 : 16)), x + 8, vmid(f, y, RH));
+      }
+      const hit = {ps, r, x, y, w: colW, h: RH, action: open(r, id)};
+      out.hits.push(hit);
+      cells.push(hit);
+    });
+    y += RH;
+    g.dotted(y - 1);
+  }
+  if (win.down) y = pagers.add(y, '▼ later hands · or swipe up', 1);
+  const ty = H - FOOT_H - TOTAL_H;
+  box(0, ty - 1, W, 2);
+  text(fonts.b20, 'TOTAL', 10, vmid(fonts.b20, ty, TOTAL_H));
+  sides.forEach(({ps}, i) => {
+    const x = colX(i);
+    const total = st.totals[ps[0]];
+    const reached = st.reached.includes(ps[0]);
+    if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
+    text(fonts.b20, String(total), x + colW - 58, vmid(fonts.b20, ty, TOTAL_H), 'right', reached);
+    const note = st.complete ? '' : foot(total, roomy);
+    if (note) text(fonts.r12, note, x + 8, vmid(fonts.r12, ty, TOTAL_H), 'left', reached);
+  });
+  box(0, ty + TOTAL_H - 1, W, 2);
+  sides.forEach((_, i) => box(colX(i), HEAD_H, 1, ty + TOTAL_H - HEAD_H));
+  pagers.draw();
+  return {column: cells.filter((c) => c.ps.includes(ui.focusCol)), extras: [...pagers.rows, targetRect]};
 }

@@ -10,7 +10,9 @@
 //   def.play                 the game's own events replace 'score' and 'clear', and its
 //                            hands are worked out from them (Spades): {apply(def, game,
 //                            state, event), derive(def, game) -> {hands, state},
-//                            describe(event, who, hand, game)}.
+//                            describe(event, who, hand, game), and optionally
+//                            winners({...state, hands, reached}) -> players, or undefined
+//                            for the highest total}.
 //                            hands[r][p] is a score or undefined; state adds to the result.
 import {isEnded, isValidScore, winnersOf} from './core.js';
 
@@ -151,7 +153,7 @@ export function deriveRounds(def, game) {
     current: -1,
     ended,
     complete,
-    winners: complete ? winnersOf(def, acc) : [],
+    winners: complete ? (def.play?.winners?.({...played.state, hands, reached}) ?? winnersOf(def, acc)) : [],
     ...played?.state,
   };
 }

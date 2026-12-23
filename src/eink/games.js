@@ -16,6 +16,7 @@ import {YAHTZEE_EINK} from '../games/yahtzee/eink.js';
 import {HEARTS_EINK} from '../games/hearts/eink.js';
 import {SPADES_EINK} from '../games/spades/eink.js';
 import {CANASTA_EINK} from '../games/canasta/eink.js';
+import {PINOCHLE_EINK} from '../games/pinochle/eink.js';
 
-const EINK = {yahtzee: YAHTZEE_EINK, hearts: HEARTS_EINK, spades: SPADES_EINK, canasta: CANASTA_EINK};
+const EINK = {yahtzee: YAHTZEE_EINK, hearts: HEARTS_EINK, spades: SPADES_EINK, canasta: CANASTA_EINK, pinochle: PINOCHLE_EINK};
 export const einkOf = (def) => EINK[def.id] ?? {};

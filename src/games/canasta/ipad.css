@@ -1,19 +1,4 @@
-/* Canasta: what a side's hand was made of, with its score, in one cell */
-.tallies .lab small { display: block; margin: 0; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
-.tallycell { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; width: 100%; min-height: 72px; padding: 6px 14px; text-align: left; }
-.tallycell:active { background: var(--accent-soft); }
-.tallycell .made { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 14px; }
-.tallycell .made span { white-space: nowrap; }
-.tallycell .res { flex: none; }
-/* Three or four columns: the score on its own line, so they all fit */
-.tallies.solo { table-layout: fixed; }
-.tallies.solo .tallycell { flex-direction: column; align-items: stretch; justify-content: center; padding: 6px 10px; }
-.tallies.solo .hand { font-size: 24px; }
-.tallies.solo .hv { gap: 6px; }
-.tallies.solo .made { font-size: 13px; }
-.tallies.solo .made span { white-space: normal; }
-.tallies.solo .pname .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.tallies.solo tfoot small { text-align: center; }
+/* Canasta: the panel for a side's hand */
 #panel .tally { display: grid; gap: 10px; }
 .tcol { display: grid; gap: 10px; align-content: start; }
 .tally .keys { gap: 8px; }

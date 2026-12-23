@@ -1,0 +1,35 @@
+/* Pinochle: the panel that goes through a hand's bid, melds and tricks */
+.pintabs { display: flex; gap: 5px; }
+.pintabs button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+  color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pintabs button.in { color: var(--ink); box-shadow: inset 0 -3px var(--accent); } /* entered */
+.pintabs button.on { border: 2px solid var(--accent); background: var(--accent-soft); color: var(--ink); }
+.pinstop { display: grid; gap: 12px; }
+.pinstop .pgrid { display: grid; gap: 12px; }
+.pinstop .note { color: var(--muted); font-size: 14px; }
+.pinstop .disp { font-size: 34px; min-height: 48px; line-height: 38px; }
+.pinadd { position: relative; }
+.pinadd .note { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); max-width: 62%; font-size: 13px; line-height: 1.2; }
+.pinstop .keys { gap: 6px; }
+.pinstop .keys button { min-height: 42px; font-size: 24px; }
+/* A small screen scrolls the panel; its buttons stay in sight. */
+.pinstop + .acts { position: sticky; bottom: calc(-18px - var(--safe-b)); margin: auto -18px calc(-18px - var(--safe-b)); padding: 8px 18px calc(18px + var(--safe-b)); background: var(--paper); }
+.pinsum { display: grid; gap: 8px; }
+.pinwho { display: flex; flex-wrap: wrap; gap: 8px; }
+.pinwho button { flex: 1 0 40%; min-height: 50px; padding: 0 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); font-size: 18px; font-weight: 650;
+  overflow: hidden; text-overflow: ellipsis; }
+.pinwho button.on { border-color: var(--accent); background: var(--accent-soft); }
+.pinmelds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-content: start; }
+.pinmelds small { display: block; color: var(--muted); font-size: 13px; line-height: 1.25; }
+.pinmelds span { display: flex; gap: 4px; }
+.pinmelds button { flex: 1; min-width: 0; min-height: 38px; padding: 0; border-radius: 10px; border: 1px solid var(--rule); background: var(--bg); font-size: 17px; font-weight: 600; }
+.pinmelds.many button { font-size: 15px; }
+.pinmelds button:active { background: var(--accent-soft); }
+.pinrest { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+.pinrest .chip { max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pintook { display: grid; gap: 6px; align-content: start; }
+.pintook > button { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 3px 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); text-align: left; font-weight: 650; }
+.pintook > button.on { border-color: var(--accent); background: var(--accent-soft); }
+.pintook strong { font-size: 26px; line-height: 1.15; }
+.pintook small { grid-column: 1 / -1; color: var(--muted); font-size: 14px; font-weight: 500; }
+.pintook small b { color: var(--ink); }

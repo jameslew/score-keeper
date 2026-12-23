@@ -12,7 +12,7 @@
 //   engine/rounds.js          'rounds' games: rows of numbers with running totals
 //   games/<game>/game.js      one game: its definition, plus any scoring of its own
 // To add a game, see "Adding a game" in the README.
-import {isEnded} from './engine/core.js';
+import {isEnded, withVariant} from './engine/core.js';
 import {applySheet, deriveSheet} from './engine/sheet.js';
 import {applyRounds, deriveRounds} from './engine/rounds.js';
 import {YAHTZEE} from './games/yahtzee/game.js';
@@ -21,23 +21,28 @@ import {FARKLE} from './games/farkle/game.js';
 import {HEARTS} from './games/hearts/game.js';
 import {SPADES} from './games/spades/game.js';
 import {CANASTA} from './games/canasta/game.js';
+import {PINOCHLE} from './games/pinochle/game.js';
 
 export * from './engine/core.js';
 export * from './engine/sheet.js';
 export * from './engine/rounds.js';
-export {YAHTZEE, RUMMY, FARKLE, HEARTS, SPADES, CANASTA};
+export {YAHTZEE, RUMMY, FARKLE, HEARTS, SPADES, CANASTA, PINOCHLE};
 
 // Every game, in menu order.
-export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS, spades: SPADES, canasta: CANASTA};
+export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS, spades: SPADES, canasta: CANASTA, pinochle: PINOCHLE};
 
 // Add an event to a game: validates and returns a new game (the same one if nothing would
 // change), or throws. Games are never mutated. {t:'end'} works in any game: the players
 // call it over (Undo reopens it, and scores can still be corrected). The other events are
 // listed in engine/sheet.js and engine/rounds.js.
-export function apply(def, game, event) {
+export function apply(base, game, event) {
+  const def = withVariant(base, game.variant);
   if (event.t === 'end') return isEnded(game) ? game : {...game, events: [...game.events, {t: 'end'}]};
   return def.type === 'rounds' ? applyRounds(def, game, event) : applySheet(def, game, event);
 }
 
 // The state after all events: scores, totals, whose turn, winners.
-export const deriveState = (def, game) => (def.type === 'rounds' ? deriveRounds(def, game) : deriveSheet(def, game));
+export function deriveState(base, game) {
+  const def = withVariant(base, game.variant);
+  return def.type === 'rounds' ? deriveRounds(def, game) : deriveSheet(def, game);
+}
