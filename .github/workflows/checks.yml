@@ -1,0 +1,111 @@
+# Checks on every pull request: the JS and server tests, the committed builds match src/,
+# and the container starts and answers. Anything merged to main reaches the NAS within
+# 15 minutes, so this is the gate.
+#
+# Dependabot SECURITY fixes merge on their own once every check passes (Jim gets a comment
+# on the PR saying so); if a check fails, the PR waits for Jim. This repo has no
+# .github/dependabot.yml, so Dependabot only opens security PRs. If one is ever added
+# (routine version bumps), the merge step refuses to run until this file is changed too.
+name: Checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: JS tests
+        run: node --test test/*.test.js
+      - name: Committed builds match src/
+        run: |
+          node build.js
+          node build-ipad.js
+          git diff --stat --exit-code -- dist || { echo "::error::dist/ is out of date: run node build.js && node build-ipad.js and commit."; exit 1; }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Server tests
+        run: |
+          pip install -r server/requirements.txt pytest httpx
+          python -m pytest -q server/tests
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build -t score-keeper-check .
+      - name: Start it and call it
+        run: |
+          docker run -d --name sk -p 8000:8000 -e SYNC_TOKEN=check-key score-keeper-check
+          for i in $(seq 1 30); do curl -fsS http://localhost:8000/api/health && break; sleep 1; done
+          echo
+          curl -fsS -H "Authorization: Bearer check-key" http://localhost:8000/api/history > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/history)" = 401
+          curl -fsS http://localhost:8000/ipad/ > /dev/null
+          echo "Container OK"
+      - name: Container log
+        if: always()
+        run: docker logs sk || true
+
+  dependabot-merge:
+    needs: [test, container]
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # merge
+      pull-requests: write # comment
+      actions: write # start the container publish (a merge by this token starts no workflows itself)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Only security fixes
+        run: |
+          if gh api "repos/$REPO/contents/.github/dependabot.yml" > /dev/null 2>&1; then
+            echo "::error::.github/dependabot.yml exists, so this may be a routine version bump. Not merging; update checks.yml if routine bumps should merge too."
+            exit 1
+          fi
+      - name: Merge
+        run: gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$HEAD_SHA"
+      - name: Publish the container
+        run: gh api -X POST "repos/$REPO/actions/workflows/publish-container.yml/dispatches" -f ref=main
+      - name: Tell Jim
+        run: |
+          gh api "repos/$REPO/issues/$PR/comments" -f body="Security fix merged automatically: the tests and the container start check passed. The container is being rebuilt, and the NAS picks it up within 15 minutes. If something looks wrong, revert this PR."
+
+  dependabot-failed:
+    needs: [test, container, dependabot-merge]
+    if: failure() && github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Hand it to Jim
+        run: |
+          gh api "repos/$REPO/issues/$PR/comments" -f body="A check or the merge step failed, so this security fix was NOT merged automatically. It is waiting for @${{ github.repository_owner }}: see the failed check above."
+          gh api -X POST "repos/$REPO/issues/$PR/assignees" -f "assignees[]=${{ github.repository_owner }}" > /dev/null
