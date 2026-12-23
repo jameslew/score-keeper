@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, usualVariant, newGame, apply, undo, deriveState, rowLeft, quickPicksFor, passFor} from '../engine.js';
-import {gameStandings, rowStandings, usualSetup, partnerChoices, describeSetup, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, swapPrevious, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {gameStandings, rowStandings, usualSetup, partnerChoices, describeSetup, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, swapPrevious, previousOffer, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {I, closeButton, display, esc, joinNames, keypad, num, panelHead, pc} from './parts.js';
 import {roundsSheet} from './rounds.js';
 import {ipadOf} from './games.js';
@@ -127,8 +127,13 @@ addEventListener('resize', () => {
   document.querySelector('.editing')?.scrollIntoView({block: 'nearest'});
 });
 
-// Heading of the menu's game card, with the way back to the game before it.
-const gameHead = (title) => `<div class="sechead gamehead"><h2>${title}</h2>${prevGame ? `<button class="btn" data-act="undo">${I.undo} Bring back previous ${esc(defOf(prevGame).name)} game</button>` : ''}</div>`;
+// Heading of the menu's game card, with the way to the game before it when that is useful.
+function gameHead(title) {
+  const offer = previousOffer(game, prevGame);
+  const name = offer && esc(defOf(prevGame).name);
+  const label = offer === 'switch' ? `Switch to unfinished ${name}` : `Reopen previous ${name} game`;
+  return `<div class="sechead gamehead"><h2>${title}</h2>${offer ? `<button class="btn" data-act="undo">${I.undo} ${label}</button>` : ''}</div>`;
+}
 function homeView() {
   const awakeOk = 'wakeLock' in navigator;
   let recent = '';
@@ -447,9 +452,10 @@ function doUndo() {
   if (ui.screen === 'setup') return go('home');
   closePanel();
   if (ui.screen === 'home') {
-    if (prevGame) {
+    const offer = previousOffer(game, prevGame);
+    if (offer) {
       ({history, game, prevGame} = swapPrevious({history, game, prevGame}, Date.now()));
-      toast(`Brought back the previous ${defOf(game).name} game.`);
+      toast(offer === 'switch' ? `Switched to ${defOf(game).name}.` : `${defOf(game).name} is back. View it, then Undo, to change a score.`);
     }
   } else if (game.events.length) {
     toast(`Undid: ${describeEvent(game.events.at(-1), game)}`);

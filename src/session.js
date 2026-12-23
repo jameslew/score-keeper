@@ -78,6 +78,15 @@ export function forgetGames({history, game, prevGame}, deletes) {
   return {history, game, prevGame};
 }
 
+// What the menu offers to do with the previous game: 'switch' to it while it is unfinished,
+// 'reopen' a finished one (to correct it), or null. A finished game isn't offered in the
+// middle of another; its sheet is in the history.
+export function previousOffer(game, prevGame) {
+  if (!prevGame) return null;
+  const done = (g) => deriveState(defOf(g), g).complete;
+  if (!done(prevGame)) return 'switch';
+  return game && !done(game) ? null : 'reopen';
+}
 // Menu: trade the current game for the previous one. The current game becomes the previous
 // one, so a second tap trades back and nothing is lost; an untouched new game is just
 // dropped. An unfinished game set aside is listed in the history, as when a new game
