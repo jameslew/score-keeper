@@ -2,7 +2,7 @@
 // Same engine and the same product decisions as the e-ink prototype, with a touch UI
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
-import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress, rowLeft, quickPicksFor} from '../engine.js';
+import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress, rowLeft, quickPicksFor, passFor} from '../engine.js';
 import {LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
@@ -248,6 +248,9 @@ function gameView() {
         : `${def.roundLabel} ${st.round + 1}${st.dealer !== null ? ` · ${G.players[st.dealer]} deals` : ''}`
       : `Round ${st.round} of ${def.categories.length}`;
   const target = rounds ? `<button class="chip target" data-act="target">${I.flag} ${st.target ? `Target ${st.target}` : 'No target'}</button>` : '';
+  // Which way to pass cards this hand (Hearts): a reminder only.
+  const way = rounds && !st.complete ? passFor(def, G.players.length, st.round) : null;
+  const pass = way ? `<span class="chip static">${esc(way)}</span>` : '';
   let over = '';
   if (st.complete) {
     const best = st.totals[st.winners[0]];
@@ -266,7 +269,7 @@ function gameView() {
       <footer class="bar"><button class="btn danger" data-act="deleteAsk" data-key="${esc(ui.view.key)}">Delete game</button><span class="sub">From the history. Read only.</span><span class="grow"></span><button class="btn" data-act="viewBack">Back to history</button></footer>`;
   }
   return `<header class="top"><button class="btn quiet" data-act="home">${I.back} Menu</button>
-      <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${target}</header>
+      <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${pass}${target}</header>
     <main data-screen="game">${over}${rounds ? roundsSheet(def, st) : yahtzeeSheet(def, st)}</main>
     <footer class="bar"><button class="btn" data-act="undo" ${G.events.length || prevGame ? '' : 'disabled'}>${I.undo} Undo</button><span class="grow"></span>
       ${st.complete ? '<button class="btn" data-act="home">Menu</button><button class="btn primary" data-act="newGame">New game</button>' : '<button class="btn" data-act="end">End game</button>'}</footer>`;

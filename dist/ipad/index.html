@@ -1061,6 +1061,9 @@ const HEARTS = {
   maxTarget: 99999,
   dealer: true,
   lowWins: true,
+  // Which way to pass cards each hand, by number of players; repeats. Display only:
+  // remove this (or a player count) and the reminder is gone.
+  passes: {3: ['left', 'right', 'none'], 4: ['left', 'right', 'across', 'none']},
   rowTotal: 26, // points in a normal hand (a hint, never checked)
   quickPicks: [
     {value: 0, text: '0', small: 'no points'},
@@ -1074,6 +1077,14 @@ const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS};
 
 // Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
 const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
+
+// The pass reminder for hand r ('Pass left', 'No passing'), or null when there is none.
+function passFor(def, n, r) {
+  const turns = def.passes?.[n];
+  if (!turns) return null;
+  const way = turns[r % turns.length];
+  return way === 'none' ? 'No passing' : `Pass ${way}`;
+}
 
 // Games with a usual row total (Hearts): the points not yet given to the other players in
 // row r, or null when that says nothing (nobody else entered, or a moon or variant row).
@@ -2367,6 +2378,9 @@ function gameView() {
         : `${def.roundLabel} ${st.round + 1}${st.dealer !== null ? ` · ${G.players[st.dealer]} deals` : ''}`
       : `Round ${st.round} of ${def.categories.length}`;
   const target = rounds ? `<button class="chip target" data-act="target">${I.flag} ${st.target ? `Target ${st.target}` : 'No target'}</button>` : '';
+  // Which way to pass cards this hand (Hearts): a reminder only.
+  const way = rounds && !st.complete ? passFor(def, G.players.length, st.round) : null;
+  const pass = way ? `<span class="chip static">${esc(way)}</span>` : '';
   let over = '';
   if (st.complete) {
     const best = st.totals[st.winners[0]];
@@ -2385,7 +2399,7 @@ function gameView() {
       <footer class="bar"><button class="btn danger" data-act="deleteAsk" data-key="${esc(ui.view.key)}">Delete game</button><span class="sub">From the history. Read only.</span><span class="grow"></span><button class="btn" data-act="viewBack">Back to history</button></footer>`;
   }
   return `<header class="top"><button class="btn quiet" data-act="home">${I.back} Menu</button>
-      <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${target}</header>
+      <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${pass}${target}</header>
     <main data-screen="game">${over}${rounds ? roundsSheet(def, st) : yahtzeeSheet(def, st)}</main>
     <footer class="bar"><button class="btn" data-act="undo" ${G.events.length || prevGame ? '' : 'disabled'}>${I.undo} Undo</button><span class="grow"></span>
       ${st.complete ? '<button class="btn" data-act="home">Menu</button><button class="btn primary" data-act="newGame">New game</button>' : '<button class="btn" data-act="end">End game</button>'}</footer>`;

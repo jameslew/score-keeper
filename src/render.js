@@ -3,7 +3,7 @@
 // regions and the ordered list of button-focusable targets. Pure drawing: it never
 // changes state. This is the layer that would be rewritten in C for the ESP32.
 import {drawText, measureText} from '../vendor/epaper-playground/src/bdf.js';
-import {GAMES, choicesFor, thresholdProgress, winnersOf, rowLeft, quickPicksFor} from './engine.js';
+import {GAMES, choicesFor, thresholdProgress, winnersOf, rowLeft, quickPicksFor, passFor} from './engine.js';
 import {PROFILES} from './profiles.js';
 
 // Logical screen size and device profile; see profiles.js. setProfile() switches both.
@@ -430,7 +430,9 @@ function statusLine(def, game, st) {
       : `Game over · ${names} ${st.winners.length > 1 ? 'tie' : 'wins'} with ${best}`;
   }
   if (def.type === 'rounds') {
-    const target = st.target ? ` / ${st.target}` : '';
+    const way = passFor(def, game.players.length, st.round);
+    const pass = way ? ` · ${way.toLowerCase()}` : '';
+    const target = st.target && !pass ? ` / ${st.target}` : '';
     if (st.final) {
       const last = st.lastTurn.p === st.final.p ? '' : ` · last turn: ${game.players[st.lastTurn.p]}`;
       return `Final round: ${game.players[st.final.p]} reached ${st.target}${last}`;
@@ -439,12 +441,12 @@ function statusLine(def, game, st) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
     }
-    if (!st.rounds) return `${def.roundLabel} 1${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}${st.target ? ` · target ${st.target}` : ''}`;
+    if (!st.rounds) return `${def.roundLabel} 1${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}${pass}${st.target ? ` · target ${st.target}` : ''}`;
     const lead = winnersOf(def, st.totals);
     const best = st.totals[lead[0]];
     const leaders = lead.map((p) => game.players[p]);
     const deals = st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : '';
-    return `${def.roundLabel} ${st.round + 1}${deals} · ${def.lowWins ? 'low' : 'high'}: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
+    return `${def.roundLabel} ${st.round + 1}${deals}${pass} · ${def.lowWins ? 'low' : 'high'}: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
   }
   return `Round ${st.round} of ${def.categories.length} · ${game.players[st.current]} to play`;
 }

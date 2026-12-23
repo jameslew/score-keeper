@@ -127,6 +127,9 @@ export const HEARTS = {
   maxTarget: 99999,
   dealer: true,
   lowWins: true,
+  // Which way to pass cards each hand, by number of players; repeats. Display only:
+  // remove this (or a player count) and the reminder is gone.
+  passes: {3: ['left', 'right', 'none'], 4: ['left', 'right', 'across', 'none']},
   rowTotal: 26, // points in a normal hand (a hint, never checked)
   quickPicks: [
     {value: 0, text: '0', small: 'no points'},
@@ -140,6 +143,14 @@ export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HE
 
 // Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
 export const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
+
+// The pass reminder for hand r ('Pass left', 'No passing'), or null when there is none.
+export function passFor(def, n, r) {
+  const turns = def.passes?.[n];
+  if (!turns) return null;
+  const way = turns[r % turns.length];
+  return way === 'none' ? 'No passing' : `Pass ${way}`;
+}
 
 // Games with a usual row total (Hearts): the points not yet given to the other players in
 // row r, or null when that says nothing (nobody else entered, or a moon or variant row).

@@ -262,7 +262,7 @@ test('farkle: on the board after a 500+ turn (display only)', () => {
   assert.equal(deriveState(R, newGame(R, ['A'])).onBoard, null);
 });
 
-import {HEARTS as H, rowLeft, quickPicksFor} from '../src/engine.js';
+import {HEARTS as H, passFor, rowLeft, quickPicksFor} from '../src/engine.js';
 
 test('hearts: lowest total wins once a full hand leaves someone at 100', () => {
   let g = newGame(H, ['A', 'B', 'C', 'D']);
@@ -312,4 +312,12 @@ test('hearts: points left and the last player\'s one-tap rest', () => {
   g = apply(H, g, {t: 'score', p: 1, r: 0, v: 20});
   assert.equal(rowLeft(H, deriveState(H, g), 0, 2), null); // over 26: no hint, no complaint
   assert.equal(rowLeft(R, deriveState(R, newGame(R, ['A', 'B'])), 0, 0), null);
+});
+
+test('hearts: pass reminder rotates by hand and player count', () => {
+  const ways = (n, k) => Array.from({length: k}, (_, r) => passFor(H, n, r));
+  assert.deepEqual(ways(4, 5), ['Pass left', 'Pass right', 'Pass across', 'No passing', 'Pass left']);
+  assert.deepEqual(ways(3, 4), ['Pass left', 'Pass right', 'No passing', 'Pass left']);
+  assert.equal(passFor(H, 2, 0), null);
+  assert.equal(passFor(R, 4, 0), null);
 });

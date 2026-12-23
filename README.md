@@ -67,6 +67,8 @@ node --test test/*.test.js
   are left, and the last player can take the rest in one tap. "Shot the moon" fills the
   whole hand: 0 for the shooter, 26 for everyone else, as one entry to undo. Nothing is
   enforced: any number goes, so variants such as the jack of diamonds work.
+  A reminder at the top says which way to pass cards this hand: left, right, across, none
+  with 4 players; left, right, none with 3.
 - Every new game starts with a setup screen: one tap for "same players as last game", or pick
   1-4 players and edit names on an on-screen keyboard.
 - Long sheets page rather than scroll (each page is one e-ink refresh): swipe the sheet, tap the
