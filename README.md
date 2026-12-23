@@ -6,7 +6,7 @@ An always-on, paper-like score sheet for tabletop games, aimed at a 7.5" 800x480
 monochrome e-ink device built on an ESP32-S3 (for example the Seeed reTerminal E1001).
 No login, no apps: the current game is always on screen.
 
-**Status:** prototype 0.7: Yahtzee, Rummy, Farkle and Hearts with game history, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
+**Status:** prototype 0.7: Yahtzee, Rummy, Farkle, Hearts and Spades with game history, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
 
 ## Try it
 
@@ -69,6 +69,15 @@ node --test test/*.test.js
   enforced: any number goes, so variants such as the jack of diamonds work.
   A reminder at the top says which way to pass cards this hand: left, right, across, none
   with 4 players; left, right, none with 3.
+- Spades: one column per side, one row per hand. Four players are two partnerships (setup asks
+  who plays with whom, and remembers it), or "No partners"; two or three play for themselves.
+  Tapping a hand asks for what it's missing: every player's bid, starting left of the dealer,
+  then the tricks taken (one tap: the other side gets the rest of the 13) and whether each nil
+  held. Scoring (Jim's table, `SPADES.scoring` in `src/engine.js`): 10 per trick bid, lost if the
+  side falls short; 1 per extra trick (a bag); −100 at every 10 bags; nil ±100, blind nil ±200;
+  to 500. A broken nil's tricks count towards the side's bid. Bids and tricks aren't checked.
+- Partners share one score. A game carries `teams` (a side number per player) and both partners
+  are in `winners`, so a win counts for each of them in the leaderboard, records and achievements.
 - Every new game starts with a setup screen: one tap for "same players as last game", or pick
   1-4 players and edit names on an on-screen keyboard.
 - Long sheets page rather than scroll (each page is one e-ink refresh): swipe the sheet, tap the
@@ -97,7 +106,7 @@ node --test test/*.test.js
   the lineup, narrowed by typed letters); one tap fills the name.
 - No automatic every-N full refresh while a dialog is open; closing it does one full refresh.
 - Testing aids in the side panel: Sample Yahtzee (12 of 13 rounds, played with real dice and
-  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Sample Farkle (random turns to 10,000), Sample Hearts (random hands to 100), Clear history.
+  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Sample Farkle (random turns to 10,000), Sample Hearts (random hands to 100), Sample Spades (random hands to 500), Clear history.
 
 ## Known simplifications
 
@@ -107,7 +116,7 @@ node --test test/*.test.js
 
 ## Roadmap
 
-1. Product experience in the browser (this prototype): Yahtzee, then Rummy, Farkle and Hearts as data definitions.
+1. Product experience in the browser (this prototype): Yahtzee, then Rummy, Farkle, Hearts and Spades as data definitions.
 2. Display validation with the e-paper simulation: refresh strategy, ghosting, legibility.
 3. Firmware: port `engine.js` and the renderer to the ESP32; evaluate serialx/eink-qemu (its
    X4 Pro model has an 800x480 UC8179-family panel) for emulated testing.
@@ -227,13 +236,13 @@ the app doesn't understand are skipped and named there.
 Only games finished on or after the file's `"since"` date (`YYYY-MM-DD`, local time) count;
 leave it out to count the whole history. The built-in list starts on 2026-12-17, the day
 achievements arrived. Each entry is `{id, game, name, desc, when: [conditions], final?}`. `game` is `yahtzee`,
-`rummy`, `farkle`, `hearts`, or `all` for career ones (earned once). Every condition must hold; a
+`rummy`, `farkle`, `hearts`, `spades`, or `all` for career ones (earned once). Every condition must hold; a
 condition is `{stat, min?, max?, eq?}` (no bounds = the stat is 1 or more). Game
 achievements show as they happen unless a condition needs the game over or `final` is true.
 
 | Game stats (per player, per game) | |
 | --- | --- |
-| `won`, `margin`, `lastPlace` | won outright (vs at least one player); winning margin; alone in last |
+| `won`, `margin`, `lastPlace` | won outright, alone or with a partner (vs at least one other side); winning margin; alone in last |
 | `total`, `players` | the player's total; number of players |
 | `box:<category>` | a Yahtzee box, e.g. `box:chance` (ids in `src/engine.js`) |
 | `yahtzees`, `yahtzeesOf:<1-6>`, `upperTotal`, `scratches`, `filled` | Yahtzee: Yahtzees rolled (box + bonus checks), Yahtzees of one face, upper section, 0 boxes, boxes filled |
@@ -243,6 +252,8 @@ achievements show as they happen unless a condition needs the game over or `fina
 | `zeroRun`, `negativeRun`, `topRun` | most 0s in a row (Farkle: farkles), most negatives in a row, most outright-top rows in a row |
 | `ledAll`, `maxDeficit` | won after leading after every row (3+); most points behind the leader after a row |
 | `stole`, `notOnBoard` | Farkle: won after someone else started the final round; never got on the board |
+| `nils`, `blindNils`, `nilsBroken`, `topBid` | Spades, the player's own bids: nils made (blind included), blind nils made, nils broken, highest bid |
+| `sets`, `exactRun`, `topMade`, `handBags`, `bagPenalties` | Spades, the player's side: hands short of the bid, bids made exactly in a row, highest bid made, most bags in a hand, bag penalties |
 
 | Career stats (game `all`) | |
 | --- | --- |

@@ -62,7 +62,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <main>
 <div class="wrap">
   <h1>Score Keeper</h1>
-  <p class="sub">Prototype 0.7 (Yahtzee, Rummy, Farkle and Hearts, with game history): an e-ink tabletop scorer on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
+  <p class="sub">Prototype 0.7 (Yahtzee, Rummy, Farkle, Hearts and Spades, with game history): an e-ink tabletop scorer on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
   <div class="device">
     <button class="hw power" data-btn="power" aria-label="Power / standby"></button>
     <span class="led" id="led" title="Power LED"></span>
@@ -124,7 +124,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
   </section>
   <section>
     <h2>Testing</h2>
-    <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="sampleFarkle">Sample Farkle</button><button class="ctl" id="sampleHearts">Sample Hearts</button><button class="ctl" id="clearHistory">Clear history</button></div>
+    <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="sampleFarkle">Sample Farkle</button><button class="ctl" id="sampleHearts">Sample Hearts</button><button class="ctl" id="sampleSpades">Sample Spades</button><button class="ctl" id="clearHistory">Clear history</button></div>
     <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands until someone passes the target (the current game's, or 500), which ends the game. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
   </section>
   <section>
@@ -983,7 +983,59 @@ const HEARTS = {
   ],
 };
 
-const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS};
+// Spades: a rounds game whose boxes are worked out from bids and tricks instead of typed.
+// Each hand notes every player's bid (0 = nil) and the tricks each side took; the hand's
+// score, the running totals and the bags follow from `scoring`. Four players are two
+// partnerships (seats 1+3 and 2+4) unless the game says otherwise; two or three play
+// for themselves. Nothing is checked against the rules: bids and tricks may add up to
+// anything.
+const SPADES = {
+  id: 'spades',
+  type: 'rounds',
+  name: 'Spades',
+  roundLabel: 'Hand',
+  minPlayers: 2,
+  maxPlayers: 4,
+  maxRounds: 200,
+  targetPresets: [200, 300, 500],
+  defaultTarget: 500,
+  maxTarget: 99999,
+  dealer: true,
+  teams: {4: [0, 1, 0, 1]}, // default sides by player count (see sidesOf)
+  bidding: true,
+  tricks: {2: 13, 3: 17, 4: 13}, // tricks in a hand, by player count
+  maxBid: 17,
+  scoring: {
+    trick: 10, // per trick bid: won if the side takes its bid, lost if it falls short
+    bag: 1, // per trick over the bid
+    bagLimit: 10, // every this many bags...
+    bagPenalty: 100, // ...costs this (0 = no penalty)
+    nil: 100, // bid 0: won if that player takes no trick, else lost
+    blindNil: 200,
+  },
+};
+
+const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS, spades: SPADES};
+
+// ---- Sides (partnerships) ---------------------------------------------------------
+// A game may carry teams: one side number per player, in column order ([0, 1, 0, 1] =
+// first and third against second and fourth). The number stays with the player when the
+// columns are reordered. Without teams everyone plays for themselves. Partners share
+// one score: both have it in totals, and both are in winners.
+const sideOf = (game, p) => game?.teams?.[p] ?? p;
+// [{id, ps: [player indexes]}], in the order the sides first appear in the columns.
+function sidesOf(game) {
+  const by = new Map();
+  game.players.forEach((_, p) => {
+    const id = sideOf(game, p);
+    if (!by.has(id)) by.set(id, {id, ps: []});
+    by.get(id).ps.push(p);
+  });
+  return [...by.values()];
+}
+// Side numbers for n players: a whole number each, 0..n-1, at least two sides.
+const validTeams = (teams, n) =>
+  Array.isArray(teams) && teams.length === n && teams.every((t) => Number.isInteger(t) && t >= 0 && t < n) && new Set(teams).size > 1;
 
 // Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
 const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
@@ -1039,12 +1091,17 @@ function isValidScore(value, min = 0, max = MAX_SCORE) {
 
 // ---- Game lifecycle -------------------------------------------------------------
 
-function newGame(def, players) {
+// teams: sides for a game that has them (def.teams); left out = the usual ones.
+function newGame(def, players, teams) {
   if (players.length < def.minPlayers || players.length > def.maxPlayers)
     throw new RangeError(`${def.name} takes ${def.minPlayers}-${def.maxPlayers} players`);
   const game = {gameId: def.id, players: players.slice(), events: []};
   // Rounds games start with the default target; games saved before it existed have none.
   if (def.defaultTarget) game.startTarget = def.defaultTarget;
+  if (def.teams) {
+    game.teams = (teams ?? def.teams[players.length] ?? players.map((_, p) => p)).slice();
+    if (!validTeams(game.teams, players.length)) throw new RangeError('Bad teams');
+  }
   return game;
 }
 
@@ -1061,6 +1118,11 @@ function newGame(def, players) {
 // {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand). Hearts adds
 // {t:'moon', p, r, v, o}: p shot the moon in hand r, so p gets v and everyone else o (one
 // event, so one Undo; the values are kept so a later house rule never rewrites old games).
+// Bidding games (Spades) use these instead of 'score':
+//   {t:'bid', p, r, v}       p bids v in hand r (0 = nil; blind: true for a blind nil)
+//   {t:'tricks', r, v}       tricks taken, one entry per side number (null = not yet)
+//   {t:'nil', p, r, made}    whether p's nil held
+//   {t:'clear', r}           empty the whole hand
 function apply(def, game, event) {
   if (event.t === 'end') return isEnded(game) ? game : {...game, events: [...game.events, {t: 'end'}]};
   if (def.type === 'rounds') return applyRounds(def, game, event);
@@ -1095,6 +1157,7 @@ function applyRounds(def, game, event) {
     if ((state.target ?? 0) === event.v) return game;
     return {...game, events: [...game.events, {t: 'target', v: event.v}]};
   }
+  if (def.bidding && event.t !== 'dealer') return applyBidding(def, game, state, event);
   const {p, r} = event;
   if (!Number.isInteger(p) || p < 0 || p >= game.players.length) throw new RangeError('Bad player');
   if (event.t === 'dealer') {
@@ -1118,6 +1181,30 @@ function applyRounds(def, game, event) {
     if (game.players.every((_, q) => state.hands[r]?.[q] === (q === p ? event.v : event.o))) return game;
   } else throw new RangeError(`Unknown event ${event.t}`);
   return {...game, events: [...game.events, {...event}]};
+}
+
+function applyBidding(def, game, state, event) {
+  const {t, p, r, v} = event;
+  if (!Number.isInteger(r) || r < 0 || r > state.rounds || r >= def.maxRounds) throw new RangeError('Bad round');
+  const whole = (x) => isValidScore(x, 0, def.maxBid);
+  const add = () => ({...game, events: [...game.events, {...event}]});
+  if (t === 'clear') return state.bids[r] || state.tricks[r] ? add() : game;
+  if (t === 'tricks') {
+    if (!Array.isArray(v) || v.length !== state.sides.length || !v.every((x) => x === null || whole(x))) throw new RangeError(`Tricks are whole numbers from 0 to ${def.maxBid}`);
+    if (v.every((x, i) => x === (state.tricks[r]?.[i] ?? null))) return game;
+    return {...game, events: [...game.events, {...event, v: v.slice()}]};
+  }
+  if (!Number.isInteger(p) || p < 0 || p >= game.players.length) throw new RangeError('Bad player');
+  const bid = state.bids[r]?.[p];
+  if (t === 'bid') {
+    if (!whole(v) || (event.blind !== undefined && !(event.blind === true && v === 0))) throw new RangeError(`Bids are whole numbers from 0 to ${def.maxBid}`);
+    return bid && bid.v === v && bid.blind === !!event.blind ? game : add();
+  }
+  if (t === 'nil') {
+    if (bid?.v !== 0 || typeof event.made !== 'boolean') throw new RangeError('No nil bid here');
+    return bid.made === event.made ? game : add();
+  }
+  throw new RangeError(`Unknown event ${t}`);
 }
 
 const isEnded = (game) => game.events.some((e) => e.t === 'end');
@@ -1227,8 +1314,10 @@ function deriveRounds(def, game) {
     else if (e.t === 'target') target = e.v || null;
     else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;
     else if (e.t === 'moon') hands[e.r] = Array.from({length: n}, (_, q) => (q === e.p ? e.v : e.o));
-    else if (e.t === 'clear' && hands[e.r]) hands[e.r][e.p] = undefined;
+    else if (e.t === 'clear' && !def.bidding && hands[e.r]) hands[e.r][e.p] = undefined;
   }
+  const bidding = def.bidding ? deriveBidding(def, game) : null;
+  if (bidding) hands.push(...bidding.hands);
   for (let r = 0; r < hands.length; r++) hands[r] ??= Array(n).fill(undefined);
   while (hands.length && hands.at(-1).every((v) => v === undefined)) hands.pop();
   const running = [];
@@ -1283,7 +1372,71 @@ function deriveRounds(def, game) {
     ended,
     complete,
     winners: complete ? winnersOf(def, acc) : [],
+    ...bidding?.state,
   };
+}
+
+// Bidding games: fold bids, tricks and nils into a score per hand. hands[r][p] is the
+// score of p's side (partners have the same number), or undefined until every bid of
+// that side, its tricks and the outcome of any nil are in. `state` adds to deriveRounds:
+//   sides           see sidesOf
+//   bids[r][p]      {v, blind, made} (made: a nil that held; undefined = not said)
+//   tricks[r][id]   tricks the side took (null = not entered)
+//   results[r][id]  a scored hand: {bid, took, made, bags, nil, penalty, score}, where
+//                   bid = the partners' bids together, nil = points from nils
+//   bags[id]        the side's bags so far, counting towards the next penalty
+function deriveBidding(def, game) {
+  const sc = def.scoring;
+  const n = game.players.length;
+  const sides = sidesOf(game);
+  const bids = [], tricks = [], results = [], hands = [];
+  for (const e of game.events) {
+    if (e.t === 'bid') (bids[e.r] ??= Array(n).fill(undefined))[e.p] = {v: e.v, blind: !!e.blind, made: undefined};
+    else if (e.t === 'nil') bids[e.r][e.p] = {...bids[e.r][e.p], made: e.made};
+    else if (e.t === 'tricks') tricks[e.r] = e.v.slice();
+    else if (e.t === 'clear') delete bids[e.r], delete tricks[e.r];
+  }
+  const bags = sides.map(() => 0);
+  for (let r = 0; r < Math.max(bids.length, tricks.length); r++) {
+    hands[r] = Array(n).fill(undefined);
+    results[r] = sides.map(() => null);
+    for (const {id, ps} of sides) {
+      const mine = ps.map((p) => bids[r]?.[p]);
+      const took = tricks[r]?.[id] ?? null;
+      if (took === null || mine.some((b) => !b || (b.v === 0 && b.made === undefined))) continue;
+      const bid = mine.reduce((a, b) => a + b.v, 0);
+      const made = took >= bid;
+      const over = made ? took - bid : 0;
+      const nil = mine.reduce((a, b) => (b.v ? a : a + (b.made ? 1 : -1) * (b.blind ? sc.blindNil : sc.nil)), 0);
+      const total = bags[id] + over;
+      const penalty = Math.floor(total / sc.bagLimit) * sc.bagPenalty;
+      bags[id] = total % sc.bagLimit;
+      const score = (made ? bid * sc.trick + over * sc.bag : -bid * sc.trick) + nil - penalty;
+      results[r][id] = {bid, took, made, bags: over, nil, penalty, score};
+      for (const p of ps) hands[r][p] = score;
+    }
+  }
+  return {hands, state: {sides, bids, tricks, results, bags}};
+}
+
+// The order players bid in hand r: from the dealer's left around to the dealer (column
+// order when the dealer isn't tracked).
+function biddingOrder(st, n, r) {
+  const d = st.dealerOf(r);
+  return Array.from({length: n}, (_, i) => ((d ?? -1) + 1 + i) % n);
+}
+// Tricks after entering v for one side: with one other side left to fill (or only one
+// other side at all) that side gets the rest of the hand's tricks.
+function fillTricks(def, st, n, r, id, v) {
+  const out = st.sides.map((_, i) => st.tricks[r]?.[i] ?? null);
+  out[id] = v;
+  const others = out.flatMap((x, i) => (i === id ? [] : [i]));
+  const open = others.length === 1 ? others : others.filter((i) => out[i] === null);
+  if (open.length === 1) {
+    const rest = def.tricks[n] - out.reduce((a, x, i) => a + (i === open[0] ? 0 : x), 0);
+    if (rest >= 0) out[open[0]] = rest;
+  }
+  return out;
 }
 
 // ---- src/session.js ----
@@ -1299,8 +1452,7 @@ const defOf = (g) => GAMES[g.gameId];
 function isValidGame(g) {
   try {
     const def = defOf(g);
-    let x = {gameId: g.gameId, players: g.players.slice(), events: [], startTarget: g.startTarget};
-    if (!def || g.players.length < def.minPlayers || g.players.length > def.maxPlayers) return false;
+    let x = {...newGame(def, g.players, g.teams), startTarget: g.startTarget};
     for (const e of g.events) x = apply(def, x, e);
     return true;
   } catch {
@@ -1316,6 +1468,7 @@ const historyKey = (g) => `${g.gameId}:${g.startedAt}`;
 function gameRecord(g) {
   const r = {gameId: g.gameId, players: g.players.slice(), events: g.events.map((e) => ({...e})), startedAt: g.startedAt, updatedAt: g.updatedAt};
   if (g.startTarget !== undefined) r.startTarget = g.startTarget;
+  if (g.teams) r.teams = g.teams.slice();
   return r;
 }
 function historyRow(g, finished) {
@@ -1363,6 +1516,49 @@ function forgetGames({history, game, prevGame}, deletes) {
   if (gone(game) && deriveState(defOf(game), game).complete) game = null;
   if (gone(prevGame)) prevGame = null;
   return {history, game, prevGame};
+}
+
+// ---- Sides: what a result means when partners share it ----
+// The players of a history row's single winning side: one player, or both partners.
+// Empty for a tie between sides, an unfinished game, or a game with no one to beat.
+function outrightWinners(row) {
+  if (!row.finished || row.players.length < 2 || !row.winners.length) return [];
+  return new Set(row.winners.map((p) => sideOf(row.game, p))).size === 1 ? row.winners : [];
+}
+// One entry per side, in column order, for lists of scores: {ps, name ("Ann & Bob"),
+// total, won}. Takes a history row, or a game with its derived state.
+function standings({players, totals, winners, teams}) {
+  return sidesOf({players, teams}).map(({ps}) => ({ps, name: ps.map((p) => players[p]).join(' & '), total: totals[ps[0]], won: winners.includes(ps[0])}));
+}
+const gameStandings = (g, st) => standings({players: g.players, teams: g.teams, totals: st.totals, winners: st.winners});
+const rowStandings = (row) => standings({...row, teams: row.game?.teams});
+
+// The ways to pair up four players, as [the first player's partner, or null for no
+// partners]. Default: the partners these four had last time, else the first and third.
+function defaultPartner(names, games) {
+  const keys = names.map(nameKey);
+  for (const g of games) {
+    if (!g?.teams || g.players.length !== 4 || sidesOf(g).length !== 2) continue;
+    const old = g.players.map(nameKey);
+    if (!keys.every((k) => old.includes(k)) || new Set(keys).size !== 4) continue;
+    const side = keys.map((k) => sideOf(g, old.indexOf(k)));
+    const q = [1, 2, 3].filter((i) => side[i] === side[0]);
+    if (q.length === 1) return q[0];
+  }
+  return 2;
+}
+// "Ann & Cat vs Bob & Dan" for the first player's partner q.
+function pairing(names, q) {
+  if (q === null) return 'No partners';
+  const [a, b] = [1, 2, 3].filter((i) => i !== q);
+  return `${names[0]} & ${names[q]} vs ${names[a]} & ${names[b]}`;
+}
+// Seat four players so partners sit across from each other: the first player, then the
+// next opponent, the partner, the other opponent. partner null = everyone for themselves.
+function seatPartners(names, partner) {
+  if (partner === null) return {players: names.slice(), teams: [0, 1, 2, 3]};
+  const [a, b] = [1, 2, 3].filter((i) => i !== partner);
+  return {players: [0, a, partner, b].map((i) => names[i]), teams: [0, 1, 0, 1]};
 }
 
 // Name suggestions while typing a player name: everyone who played in the last month
@@ -1417,15 +1613,17 @@ function leaderboard(history, range, now, top = 3) {
   const by = new Map();
   let oldest = Infinity;
   for (const h of history) {
-    if (!h.finished || h.players.length < 2 || h.winners.length !== 1 || h.endedAt >= next || (start !== null && h.endedAt < start)) continue;
-    const name = h.players[h.winners[0]];
-    const k = nameKey(name);
-    if (!k || /^player \d$/.test(k)) continue;
-    oldest = Math.min(oldest, h.endedAt);
-    const e = by.get(k) ?? {name: name.trim().replace(/\s+/g, ' '), wins: 0, last: 0};
-    e.wins++;
-    if (h.endedAt >= e.last) Object.assign(e, {last: h.endedAt, name: name.trim().replace(/\s+/g, ' ')});
-    by.set(k, e);
+    if (h.endedAt >= next || (start !== null && h.endedAt < start)) continue;
+    for (const p of outrightWinners(h)) { // both partners of a winning side
+      const name = h.players[p];
+      const k = nameKey(name);
+      if (!k || /^player \d$/.test(k)) continue;
+      oldest = Math.min(oldest, h.endedAt);
+      const e = by.get(k) ?? {name: name.trim().replace(/\s+/g, ' '), wins: 0, last: 0};
+      e.wins++;
+      if (h.endedAt >= e.last) Object.assign(e, {last: h.endedAt, name: name.trim().replace(/\s+/g, ' ')});
+      by.set(k, e);
+    }
   }
   if (start === null && by.size) start = new Date(oldest).setHours(0, 0, 0, 0);
   const leaders = [...by.values()].sort((a, b) => b.wins - a.wins || b.last - a.last).slice(0, top).map(({name, wins}) => ({name, wins}));
@@ -1443,7 +1641,7 @@ function playerRecord(history, key) {
     const p = h.players.findIndex((n) => nameKey(n) === key);
     if (p < 0) continue;
     const g = (byGame[h.gameId] ??= blank());
-    const res = !h.winners.includes(p) ? 'losses' : h.winners.length === 1 ? 'wins' : 'ties';
+    const res = !h.winners.includes(p) ? 'losses' : outrightWinners(h).length ? 'wins' : 'ties';
     for (const r of [all, g]) {
       r.games++;
       r[res]++;
@@ -1479,6 +1677,7 @@ function reorderPlayers(game, order) {
     players: order.map((o) => game.players[o]),
     events: game.events.map((e) => (e.p === undefined ? e : {...e, p: inv[e.p]})),
   };
+  if (game.teams) g.teams = order.map((o) => game.teams[o]); // sides stay with their players
   if (old.dealerOf && old.dealer !== null)
     for (let r = 0; r < old.round; r++) {
       const want = inv[old.dealerOf(r)];
@@ -1495,6 +1694,12 @@ function describeEvent(e, g) {
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
   if (e.t === 'moon') return `${who} shot the moon, ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
+  if (def.bidding) {
+    const hand = `${def.roundLabel.toLowerCase()} ${e.r + 1}`;
+    if (e.t === 'bid') return `${who}, ${hand}: bid ${e.v || (e.blind ? 'blind nil' : 'nil')}`;
+    if (e.t === 'nil') return `${who}, ${hand}: nil ${e.made ? 'made' : 'broken'}`;
+    return e.t === 'tricks' ? `tricks for ${hand}` : `cleared ${hand}`;
+  }
   if (def.type === 'rounds')
     return e.t === 'score' ? `${who}, ${def.roundLabel.toLowerCase()} ${e.r + 1}: ${e.v}` : `${who}, cleared ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
@@ -1709,6 +1914,7 @@ const DEFAULT_PROFILE = 'e1003flat';
 
 
 
+
 // Logical screen size and device profile; see profiles.js. setProfile() switches both.
 let W = 800;
 let H = 480;
@@ -1776,6 +1982,10 @@ function painter(ctx, fonts) {
   return {fonts, box, white, frame, text, vmid, fit, dotted, ring, dialog, measure};
 }
 
+// The sides ahead on points (one entry for partners), as gameStandings gives them.
+const leadersOf = (def, game, st) => gameStandings(game, {totals: st.totals, winners: winnersOf(def, st.totals)}).filter((s) => s.won);
+const winVerb = (list) => (list.length > 1 ? 'tie' : list[0].ps.length > 1 ? 'win' : 'wins');
+
 function clear(ctx) {
   ctx.setTransform(P.scale, 0, 0, P.scale, 0, 0);
   ctx.fillStyle = '#fff';
@@ -1817,9 +2027,9 @@ function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
     text(fonts.r16, g.fit(fonts.r16, game.players.join(', '), 480), 32, y + ls[2]);
     const where = st.complete ? 'finished' : def.type === 'rounds' ? `${def.roundLabel} ${st.round + 1}` : `round ${st.round} of ${def.categories.length}`;
     text(fonts.r16, g.fit(fonts.r16, `${describeDate(game.updatedAt || game.startedAt)} · ${where}`, 480), 32, y + ls[3]);
-    const lead = st.complete ? st.winners : winnersOf(def, st.totals);
-    const names = lead.map((p) => game.players[p]);
-    const best = st.totals[lead[0]];
+    const lead = leadersOf(def, game, st);
+    const names = lead.map((s) => s.name);
+    const best = lead[0].total;
     if (game.events.length)
       text(fonts.r16, g.fit(fonts.r16, `${st.complete ? 'Won' : def.lowWins ? 'Low' : 'High'}: ${names.length > 2 ? `${names.length} tied` : names.join(' & ')} ${best}`, 480), 32, y + ls[4]);
     homeButton(g, out, W - 16 - 16 - 220, y + (cardH - 64) / 2, 220, 64, st.complete ? 'View' : 'Resume', {type: 'resume'}, {selected: !st.complete, prefer: !st.complete});
@@ -1830,9 +2040,10 @@ function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
   const games = Object.values(GAMES);
   const startPref = !recent || recent.st.complete;
   if (H > W) {
-    // Portrait: one big button per game, stacked.
-    games.forEach((d, i) => homeButton(g, out, 16, y + i * 76, W - 32, 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
-    y += games.length * 76 + 8;
+    // Portrait: big buttons, three to a row.
+    const bw = Math.floor((W - 32 - 2 * 16) / 3);
+    games.forEach((d, i) => homeButton(g, out, 16 + (i % 3) * (bw + 16), y + Math.floor(i / 3) * 76, bw, 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
+    y += Math.ceil(games.length / 3) * 76 + 8;
   } else {
     const bw = Math.floor((W - 32 - (games.length - 1) * 16) / games.length);
     games.forEach((d, i) => homeButton(g, out, 16 + i * (bw + 16), y, bw, tight ? 52 : 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
@@ -1893,14 +2104,14 @@ function drawHistory(g, out, history, ui, y0, y1) {
     const d = new Date(h.endedAt);
     text(fonts.r16, d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}), 20, vmid(fonts.r16, ry, rh));
     text(fonts.r16, g.fit(fonts.r16, (GAMES[h.gameId]?.name ?? h.gameId) + (h.finished ? '' : ' *'), gameW - 8), 16 + dateW, vmid(fonts.r16, ry, rh));
-    h.players.forEach((name, p) => {
-      const x = px0 + p * cellW;
+    rowStandings(h).forEach(({name, ps, total, won}, i) => {
+      // Partners share one entry, as wide as their two columns.
+      const x = px0 + i * ps.length * cellW, w = ps.length * cellW;
       // Winners in bold with a box; everyone else regular.
-      const won = (h.winners || []).includes(p);
       const f = won ? fonts.b16 : fonts.r16;
-      if (won) frame(x + 2, ry + 2, cellW - 4, rh - 4, 2);
-      const sw = text(f, String(h.totals[p]), x + cellW - 8, vmid(f, ry, rh), 'right');
-      text(f, g.fit(f, name, cellW - 22 - sw), x + 8, vmid(f, ry, rh));
+      if (won) frame(x + 2, ry + 2, w - 4, rh - 4, 2);
+      const sw = text(f, String(total), x + w - 8, vmid(f, ry, rh), 'right');
+      text(f, g.fit(f, name, w - 22 - sw), x + 8, vmid(f, ry, rh));
     });
     g.dotted(ry + rh - 1);
     // Tap a game to open it read only (or to delete it).
@@ -1926,7 +2137,7 @@ function renderSetup(ctx, fonts, setup, ui) {
     const r = {x: 16, y, w: W - 32, h: 64};
     button(g, out, r.x, r.y, r.w, r.h, '', '', {type: 'setupSame'}, {prefer: true});
     text(fonts.b20, 'Same players as last game', r.x + 20, r.y + 10);
-    text(fonts.r16, g.fit(fonts.r16, `${setup.last.length} · ${setup.last.join(', ')}`, r.w - 40), r.x + 20, r.y + 36);
+    text(fonts.r16, g.fit(fonts.r16, setup.lastPairing ?? `${setup.last.length} · ${setup.last.join(', ')}`, r.w - 40), r.x + 20, r.y + 36);
     y += 64 + 18;
     text(fonts.b20, 'Or choose players', 16, y);
   } else text(fonts.b20, 'Players', 16, y);
@@ -1951,6 +2162,17 @@ function renderSetup(ctx, fonts, setup, ui) {
     text(fonts.r12, 'edit', x + nw - 10, vmid(fonts.r12, yy, 46), 'right');
     out.hits.push(t);
     out.focusables.push(t);
+  }
+  if (setup.pair !== undefined) {
+    // Partnerships: who plays with the first player.
+    const py = y + 2 * 54 - 4;
+    const bw = Math.floor((W - 32 - 3 * 8) / 4);
+    const h = H < 600 ? 40 : 46;
+    [1, 2, 3, null].forEach((q, i) => {
+      const [label, small] = pairing(setup.names, q).split(' vs ');
+      const font = g.measure(fonts.b20, label) > bw - 12 ? fonts.b16 : fonts.b20;
+      button(g, out, 16 + i * (bw + 8), py, bw, h, g.fit(font, label, bw - 12), small ? g.fit(fonts.r12, `vs ${small}`, bw - 12) : '', {type: 'partner', q}, {selected: q === setup.pair, font});
+    });
   }
   const by = H - FOOT_H - 56;
   button(g, out, W - 16 - 240, by, 240, 50, 'Start game', '', {type: 'setupStart'}, {selected: true, prefer: !setup.last});
@@ -2028,7 +2250,7 @@ function render(ctx, fonts, def, game, st, ui) {
   sleepBadge(g, ui);
   box(0, HEAD_H - 2, W, 2);
 
-  const table = def.type === 'rounds' ? drawRounds(g, def, game, st, ui, out) : drawSheet(g, def, game, st, ui, out);
+  const table = def.bidding ? drawBids(g, def, game, st, ui, out) : def.type === 'rounds' ? drawRounds(g, def, game, st, ui, out) : drawSheet(g, def, game, st, ui, out);
   if (ro) return readOnlyFooter(g, def, game, ui, out, home);
 
   const footY = footer(g, ui);
@@ -2111,9 +2333,8 @@ function drawConfirmEnd(g, def, game, st, out) {
   const rect = g.dialog(560, 190);
   const {x: px, y: py, w: PW, h: PH} = rect;
   text(fonts.b20, `End this ${def.name} game?`, px + 16, py + 12);
-  const lead = winnersOf(def, st.totals);
-  const names = lead.map((p) => game.players[p]);
-  const who = lead.length > 2 ? `${lead.length}-way tie at ${st.totals[lead[0]]}` : `${names.join(' & ')} ${lead.length > 1 ? 'tie' : 'wins'} with ${st.totals[lead[0]]}`;
+  const lead = leadersOf(def, game, st);
+  const who = lead.length > 2 ? `${lead.length}-way tie at ${lead[0].total}` : `${lead.map((s) => s.name).join(' & ')} ${winVerb(lead)} with ${lead[0].total}`;
   text(fonts.r16, g.fit(fonts.r16, `${who}.`, PW - 32), px + 16, py + 50);
   text(fonts.r14, 'It goes into the game history and you return to the menu.', px + 16, py + 78);
   const bw = Math.floor((PW - 40) / 2), ay = py + PH - 64;
@@ -2126,11 +2347,10 @@ function drawConfirmEnd(g, def, game, st, out) {
 
 function statusLine(def, game, st) {
   if (st.complete) {
-    const best = st.totals[st.winners[0]];
-    const names = st.winners.map((p) => game.players[p]).join(' & ');
-    return st.winners.length > 2
-      ? `Game over · ${st.winners.length}-way tie at ${best}`
-      : `Game over · ${names} ${st.winners.length > 1 ? 'tie' : 'wins'} with ${best}`;
+    const won = leadersOf(def, game, st);
+    return won.length > 2
+      ? `Game over · ${won.length}-way tie at ${won[0].total}`
+      : `Game over · ${won.map((s) => s.name).join(' & ')} ${winVerb(won)} with ${won[0].total}`;
   }
   if (def.type === 'rounds') {
     const way = passFor(def, game.players.length, st.round);
@@ -2140,14 +2360,14 @@ function statusLine(def, game, st) {
       const last = st.lastTurn.p === st.final.p ? '' : ` · last turn: ${game.players[st.lastTurn.p]}`;
       return `Final round: ${game.players[st.final.p]} reached ${st.target}${last}`;
     }
-    if (st.reached.length) {
+    if (st.reached.length && !def.bidding) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
     }
     if (!st.rounds) return `${def.roundLabel} 1${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}${pass}${st.target ? ` · target ${st.target}` : ''}`;
-    const lead = winnersOf(def, st.totals);
-    const best = st.totals[lead[0]];
-    const leaders = lead.map((p) => game.players[p]);
+    const lead = leadersOf(def, game, st);
+    const best = lead[0].total;
+    const leaders = lead.map((s) => s.name);
     const deals = st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : '';
     return `${def.roundLabel} ${st.round + 1}${deals}${pass} · ${def.lowWins ? 'low' : 'high'}: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
   }
@@ -2410,15 +2630,163 @@ function drawRounds(g, def, game, st, ui, out) {
   return {column: cells.filter((c) => c.p === ui.focusCol), extras: [...extras, targetRect]};
 }
 
+// ---- Bids and tricks sheet (Spades): one column per side, one row per hand ----
+// A cell reads "bids · tricks taken", then the hand's score and the running total.
+const bidMark = (b) => (!b ? '–' : b.v ? String(b.v) : `${b.blind ? 'blind' : 'nil'}${b.made === undefined ? '' : b.made ? '+' : '−'}`);
+function drawBids(g, def, game, st, ui, out) {
+  const {fonts, box, text, vmid} = g;
+  const LABEL_W = 110;
+  const RH = P.roundRowH;
+  const sides = st.sides;
+  const colW = Math.floor((W - LABEL_W) / sides.length);
+  const colX = (i) => LABEL_W + i * colW;
+  const dealer = st.complete ? null : st.dealer;
+  sides.forEach(({ps}, i) => {
+    const w = Math.floor(colW / ps.length);
+    ps.forEach((p, k) => {
+      const x = colX(i) + k * w, deals = p === dealer;
+      const label = g.fit(fonts.b20, (st.winners.includes(p) ? '* ' : '') + game.players[p], w - (deals ? 56 : 10));
+      text(fonts.b20, label, x + w / 2 + (deals ? 12 : 0), vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
+      if (deals) dealerBadge(g, x + (k ? 14 : 6), HEAD_H + Math.floor((NAMES_H - 20) / 2), 20);
+      if (k) text(fonts.b20, '&', x, vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
+      if (!st.complete) out.hits.push({x, y: HEAD_H, w, h: NAMES_H, action: {type: 'playerMenu', p}});
+    });
+  });
+  box(0, HEAD_H + NAMES_H - 1, W, 2);
+  const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
+  text(fonts.r12, 'target', 8, HEAD_H + 2);
+  text(fonts.b16, st.target ? String(st.target) : 'none', 8, HEAD_H + 13);
+  if (!ui.readOnly && (!st.target || st.target < 10000)) text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right');
+  out.hits.push(targetRect);
+  const win = roundsWindow(st, ui.page);
+  let y = HEAD_H + NAMES_H + 1;
+  const cells = [], extras = [], pagers = [];
+  const pager = (label, action) => {
+    const r = {x: 0, y, w: W, h: RH, action, label};
+    pagers.push(r);
+    out.hits.push(r);
+    extras.push(r);
+    y += RH;
+    g.dotted(y - 1);
+  };
+  if (win.up) pager(`▲ earlier hands (${win.start} above) · or swipe down`, {type: 'page', dir: -1});
+  for (let r = win.start; r < win.start + win.count; r++) {
+    const lw = text(r >= st.rounds ? fonts.r14 : fonts.r16, `${def.roundLabel} ${r + 1}`, 10, vmid(fonts.r16, y, RH));
+    const d = st.dealerOf(r);
+    if (d !== null) text(fonts.r12, g.fit(fonts.r12, `D ${game.players[d]}`, LABEL_W - lw - 20), LABEL_W - 5, vmid(fonts.r12, y, RH) + 1, 'right');
+    out.hits.push({x: 0, y, w: LABEL_W, h: RH, action: {type: 'bidHand', r, id: sides[0].id}});
+    sides.forEach(({id, ps}, i) => {
+      const x = colX(i);
+      const row = ps.map((p) => st.bids[r]?.[p]);
+      const took = st.tricks[r]?.[id] ?? null;
+      const res = st.results[r]?.[id];
+      if (row.some(Boolean)) {
+        const roomy = colW > 280;
+        const bid = row.map(bidMark).join(roomy ? ' & ' : '&');
+        const t = took === null ? '' : roomy ? ` · took ${took}` : `/${took}`;
+        text(fonts.r16, `${roomy ? 'bid ' : ''}${bid}${t}`, x + 10, vmid(fonts.r16, y, RH));
+      }
+      if (res) {
+        text(fonts.b20, String(res.score), x + colW - 58, vmid(fonts.b20, y, RH), 'right');
+        text(fonts.r16, String(st.running[r][ps[0]]), x + colW - 8, vmid(fonts.r16, y, RH) + 1, 'right');
+      }
+      const cell = {ps, r, x, y, w: colW, h: RH, action: {type: 'bidHand', r, id}};
+      out.hits.push(cell);
+      cells.push(cell);
+    });
+    y += RH;
+    g.dotted(y - 1);
+  }
+  if (win.down) pager('▼ later hands · or swipe up', {type: 'page', dir: 1});
+  const ty = H - FOOT_H - TOTAL_H;
+  box(0, ty - 1, W, 2);
+  text(fonts.b20, 'TOTAL', 10, vmid(fonts.b20, ty, TOTAL_H));
+  sides.forEach(({id, ps}, i) => {
+    const x = colX(i);
+    const reached = st.reached.includes(ps[0]);
+    if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
+    text(fonts.b20, String(st.totals[ps[0]]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
+    text(fonts.r12, `${st.bags[id]} bag${st.bags[id] === 1 ? '' : 's'}`, x + 8, vmid(fonts.r12, ty, TOTAL_H), 'left', reached);
+  });
+  box(0, ty + TOTAL_H - 1, W, 2);
+  sides.forEach((_, i) => box(colX(i), HEAD_H, 1, ty + TOTAL_H - HEAD_H));
+  for (const r of pagers) {
+    g.white(0, r.y, W, r.h - 1);
+    text(fonts.b16, r.label, W / 2, vmid(fonts.b16, r.y, r.h), 'center');
+  }
+  return {column: cells.filter((c) => c.ps.includes(ui.focusCol)), extras: [...extras, targetRect]};
+}
+
+// Entry for a hand: each player's bid in turn (one tap each) ...
+function drawBidPicker(g, def, game, st, ui, out) {
+  const {fonts, text} = g;
+  const {p, r, seq} = ui.picker;
+  const n = game.players.length;
+  const order = biddingOrder(st, n, r);
+  const row = st.bids[r] ?? [];
+  const cur = row[p];
+  const rect = g.dialog(640, 316, Math.max(6, Math.min(110, W - 640 - 6)));
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, g.fit(fonts.b20, `${game.players[p]} · ${def.roundLabel} ${r + 1} bid`, 330), px + 16, py + 12);
+  const sofar = row.filter(Boolean).reduce((a, b) => a + b.v, 0);
+  text(fonts.r14, `${seq ? `${order.indexOf(p) + 1} of ${n} · ` : ''}${sofar} of ${def.tricks[n]} tricks bid`, px + PW - 16, py + 16, 'right');
+  const is = (v, blind) => !!cur && cur.v === v && cur.blind === blind;
+  const half = (PW - 40) / 2;
+  button(g, out, px + 16, py + 46, half, 46, 'Nil', '', {type: 'bidSet', v: 0}, {selected: is(0, false)});
+  button(g, out, px + 24 + half, py + 46, half, 46, 'Blind nil', '', {type: 'bidSet', v: 0, blind: true}, {selected: is(0, true)});
+  const bw = Math.floor((PW - 32 - 6 * 8) / 7);
+  for (let v = 1; v <= def.tricks[n]; v++)
+    button(g, out, px + 16 + ((v - 1) % 7) * (bw + 8), py + 100 + Math.floor((v - 1) / 7) * 52, bw, 46, String(v), '', {type: 'bidSet', v}, {selected: is(v, false), prefer: cur ? is(v, false) : v === 3});
+  const ay = py + PH - 52;
+  if (row.some(Boolean)) button(g, out, px + 16, ay, 140, 40, 'Clear hand', '', {type: 'handClear'});
+  if (seq) button(g, out, px + PW - 16 - 288, ay, 140, 40, '◀ Back', '', {type: 'bidBack'}, {disabled: order[0] === p});
+  button(g, out, px + PW - 16 - 140, ay, 140, 40, 'Close', '', {type: 'cancel'});
+  return rect;
+}
+// ... then the tricks each side took (the last side gets the rest) and how nils went.
+function drawTookPicker(g, def, game, st, ui, out) {
+  const {fonts, text, vmid} = g;
+  const {r, id: cur} = ui.picker;
+  const n = game.players.length;
+  const row = st.bids[r] ?? [];
+  const nils = row.flatMap((b, p) => (b?.v === 0 ? [p] : []));
+  const nilRows = Math.ceil(nils.length / 2);
+  const rect = g.dialog(640, 278 + nilRows * 46, Math.max(6, Math.min(110, W - 640 - 6)));
+  const {x: px, y: py, w: PW, h: PH} = rect;
+  text(fonts.b20, `${def.roundLabel} ${r + 1} · tricks taken`, px + 16, py + 12);
+  text(fonts.r14, 'Pick a side, then its tricks', px + PW - 16, py + 16, 'right');
+  const sw = Math.floor((PW - 32 - (st.sides.length - 1) * 8) / st.sides.length);
+  const tookOf = (id) => st.tricks[r]?.[id] ?? null;
+  st.sides.forEach(({id, ps}, i) => {
+    const name = `${ps.map((p) => game.players[p]).join(' & ')}: ${tookOf(id) ?? '–'}`;
+    button(g, out, px + 16 + i * (sw + 8), py + 44, sw, 52, g.fit(fonts.b20, name, sw - 12), `bid ${ps.map((p) => bidMark(row[p])).join(' & ')}`, {type: 'tookSide', id}, {selected: id === cur, font: fonts.b20});
+  });
+  const count = def.tricks[n] + 1, cols = 9;
+  const bw = Math.floor((PW - 32 - (cols - 1) * 6) / cols);
+  for (let v = 0; v < count; v++)
+    button(g, out, px + 16 + (v % cols) * (bw + 6), py + 108 + Math.floor(v / cols) * 52, bw, 46, String(v), '', {type: 'tookSet', v}, {selected: tookOf(cur) === v, prefer: tookOf(cur) === null ? v === 6 : tookOf(cur) === v});
+  nils.forEach((p, i) => {
+    const x = px + 16 + (i % 2) * ((PW - 32) / 2), y = py + 214 + Math.floor(i / 2) * 46;
+    text(fonts.r14, g.fit(fonts.r14, `${game.players[p]}'s nil`, 116), x, vmid(fonts.r14, y, 40));
+    button(g, out, x + 120, y, 84, 40, 'Made', '', {type: 'nilSet', p, made: true}, {selected: row[p].made === true});
+    button(g, out, x + 210, y, 84, 40, 'Lost', '', {type: 'nilSet', p, made: false}, {selected: row[p].made === false});
+  });
+  const ay = py + PH - 52;
+  button(g, out, px + 16, ay, 140, 40, 'Clear hand', '', {type: 'handClear'});
+  button(g, out, px + 164, ay, 150, 40, 'Change bids', '', {type: 'editBids'});
+  button(g, out, px + PW - 16 - 140, ay, 140, 40, 'Done', '', {type: 'cancel'}, {selected: true});
+  return rect;
+}
+
 // ---- Overlays ----
-function button(g, out, x, y, w, h, label, small, action, {selected = false, disabled = false, prefer = false} = {}) {
+function button(g, out, x, y, w, h, label, small, action, {selected = false, disabled = false, prefer = false, font} = {}) {
   const {fonts, box, text, vmid} = g;
   if (disabled) {
     for (let i = 0; i < w; i += 4) box(x + i, y, 2, 1), box(x + i, y + h - 1, 2, 1);
     for (let i = 0; i < h; i += 4) box(x, y + i, 1, 2), box(x + w - 1, y + i, 1, 2);
   } else if (selected) box(x, y, w, h);
   else g.frame(x, y, w, h, 2);
-  const f = h >= 46 ? fonts.b24 : fonts.b20;
+  const f = font ?? (h >= 46 ? fonts.b24 : fonts.b20);
   const ly = small ? vmid(f, y, h) - 6 : vmid(f, y, h);
   text(f, label, x + w / 2, ly, 'center', selected);
   if (small) text(fonts.r12, small, x + w / 2, ly + f.height - 1, 'center', selected);
@@ -2460,6 +2828,12 @@ function drawPicker(g, def, game, st, ui, out) {
   out.hits = [];
   out.focusables = [];
   const {fonts, text, vmid, frame} = g;
+  const own = {bid: drawBidPicker, took: drawTookPicker}[ui.picker.kind];
+  if (own) {
+    out.hits.push({...own(g, def, game, st, ui, out), action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'cancel'}});
+    if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
+    return out;
+  }
   const spec = pickerSpec(def, game, st, ui.picker);
   const small = !!spec.counter || !spec.keypad;
   // Rounds games: the dialog sits over the first player column, near the cells being
@@ -2553,6 +2927,7 @@ const ALL_GAMES = GAMES;
 // Yahtzee is played out with real dice and real scoring (a simple greedy player);
 // Rummy hands are random but shaped like real ones (one player goes out per hand,
 // others can go negative).
+
 
 const FACE = {ones: 1, twos: 2, threes: 3, fours: 4, fives: 5, sixes: 6};
 const roll = (rng) => 1 + Math.floor(rng() * 6);
@@ -2685,6 +3060,30 @@ function sampleFarkle(def, nPlayers, rng = Math.random, target = def.defaultTarg
   return events;
 }
 
+// Spades hands (the usual partners with four players) until a side reaches the target:
+// bids near what is taken, now and then a nil.
+function sampleSpades(def, nPlayers, rng = Math.random, target = def.defaultTarget ?? 500) {
+  const events = target === def.defaultTarget ? [] : [{t: 'target', v: target}];
+  events.push({t: 'dealer', p: Math.floor(rng() * nPlayers), r: 0});
+  const teams = def.teams[nPlayers] ?? Array.from({length: nPlayers}, (_, p) => p);
+  let game = events.reduce((g, e) => apply(def, g, e), newGame(def, Array.from({length: nPlayers}, (_, p) => `P${p}`)));
+  const add = (e) => {
+    events.push(e);
+    game = apply(def, game, e);
+  };
+  for (let r = 0; r < def.maxRounds && !deriveState(def, game).complete; r++) {
+    const took = Array(nPlayers).fill(0);
+    for (let i = 0; i < def.tricks[nPlayers]; i++) took[Math.floor(rng() * nPlayers)]++;
+    const bids = took.map((t) => (t <= 1 && rng() < 0.4 ? 0 : Math.max(1, t - (rng() < 0.6 ? 1 : 0) + (rng() < 0.15 ? 1 : 0))));
+    bids.forEach((v, p) => add({t: 'bid', p, r, v}));
+    const sides = Array(new Set(teams).size).fill(0);
+    took.forEach((t, p) => (sides[teams[p]] += t));
+    bids.forEach((v, p) => v === 0 && add({t: 'nil', p, r, made: took[p] === 0}));
+    add({t: 'tricks', r, v: sides});
+  }
+  return events;
+}
+
 // ---- src/app.js ----
 // Browser shell: owns UI state, input (touch, simulated buttons, keyboard), power and
 // standby, persistence, and drives the simulated e-paper panel. On the real device this
@@ -2721,16 +3120,6 @@ for (const [k, id] of Object.entries(HI_IDS)) fonts[k].hi = parseBdf(window.FONT
 // ---- Persistent state ----
 // One current game (any type) plus the previous one, so Undo right after starting a
 // new game brings the old one back. Games carry startedAt/updatedAt (ms) for the menu.
-const valid = (g) => {
-  try {
-    const def = GAMES[g?.gameId];
-    let x = newGame(def, g.players);
-    for (const e of g.events) x = apply(def, x, e);
-    return true;
-  } catch {
-    return false;
-  }
-};
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE));
@@ -2741,8 +3130,8 @@ function load() {
   return null;
 }
 const saved = load();
-let game = valid(saved?.game) ? saved.game : null;
-let prevGame = valid(saved?.prevGame) ? saved.prevGame : null;
+let game = isValidGame(saved?.game) ? saved.game : null;
+let prevGame = isValidGame(saved?.prevGame) ? saved.prevGame : null;
 // Game history (src/session.js): one row per game, newest first, capped at 200. Each row
 // keeps the whole game, so a finished game can be opened read only. Kept in step with
 // the current game: a finished (or ended) game has a row; if Undo reopens it, the row
@@ -2777,9 +3166,9 @@ function save() {
     localStorage.setItem(STORE, JSON.stringify({v: 2, game, prevGame, settings, history}));
   } catch {}
 }
-function fresh(id, players) {
+function fresh(id, players, teams) {
   const now = Date.now();
-  return {...newGame(GAMES[id], players.slice(0, GAMES[id].maxPlayers)), startedAt: now, updatedAt: now};
+  return {...newGame(GAMES[id], players.slice(0, GAMES[id].maxPlayers), teams), startedAt: now, updatedAt: now};
 }
 function describeDate(ms) {
   if (!ms) return 'Date unknown';
@@ -2901,6 +3290,11 @@ function redraw({full = false} = {}) {
   } else if (ui.screen === 'setup') {
     if (ui.keyboard)
       ui.keyboard.suggestions = nameSuggestions({history, games: [game, prevGame], lineup: ui.setup.names.slice(0, ui.setup.count), typed: ui.keyboard.text, now: Date.now()});
+    const s = ui.setup;
+    const paired = (names) => GAMES[s.id].teams?.[names.length];
+    const names = s.names.slice(0, s.count);
+    s.pair = paired(names) ? (s.partner === undefined ? partnerOf(names) : s.partner) : undefined;
+    s.lastPairing = s.last && paired(s.last) ? pairing(s.last, partnerOf(s.last)) : undefined;
     layout = renderSetup(fctx, fonts, ui.setup, ui);
   } else {
     ui.screen = 'home';
@@ -2928,8 +3322,16 @@ function redraw({full = false} = {}) {
 }
 
 // ---- Actions ----
+const partnerOf = (names) => defaultPartner(names, [game, prevGame, ...history.map((h) => h.game)]);
+// Start a game from the setup screen; partners are seated across from each other.
+function startSeated(id, names, partner) {
+  if (!GAMES[id].teams?.[names.length]) return startNewGame(id, names);
+  const {players, teams} = seatPartners(names, partner);
+  startNewGame(id, players, teams);
+}
 function describe(e, g) {
   const def = defOf(g);
+  if (def.bidding) return describeEvent(e, g);
   const who = g.players[e.p];
   if (e.t === 'end') return 'game ended';
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel} ${e.r + 1}`;
@@ -2978,6 +3380,13 @@ function openPicker(pk) {
   ui.focusIndex = -1; // renderer picks the preferred target
 }
 
+// The next step of an open entry dialog: keeps where the sheet's cursor was.
+function reopenPicker(pk) {
+  const back = ui.tableFocus;
+  openPicker(pk);
+  ui.tableFocus = back;
+}
+
 // Completes a deal/turn order (see completeOrder) and starts play from it.
 function finishOrder() {
   const order = ui.dealerPick.order;
@@ -3024,6 +3433,55 @@ function doAction(a) {
       openPicker({p: a.p, r: a.r, seq});
       break;
     }
+    case 'bidHand': {
+      // Whatever the hand is missing first: bids in turn, then tricks.
+      const st = deriveState(defOf(game), game);
+      const next = biddingOrder(st, game.players.length, a.r).find((p) => !st.bids[a.r]?.[p]);
+      openPicker(next !== undefined ? {kind: 'bid', p: next, r: a.r, seq: true} : {kind: 'took', r: a.r, id: st.tricks[a.r] ? a.id : st.sides[0].id});
+      break;
+    }
+    case 'bidSet': {
+      commit({t: 'bid', p: pk.p, r: pk.r, v: a.v, ...(a.blind && {blind: true})});
+      const st = deriveState(defOf(game), game);
+      const order = biddingOrder(st, game.players.length, pk.r);
+      const at = order.indexOf(pk.p);
+      const next = pk.edit ? order[at + 1] : order.slice(at + 1).concat(order).find((p) => !st.bids[pk.r]?.[p]);
+      if (next !== undefined) reopenPicker({...pk, p: next});
+      else closePicker(true);
+      break;
+    }
+    case 'bidBack': {
+      const order = biddingOrder(deriveState(defOf(game), game), game.players.length, pk.r);
+      const at = order.indexOf(pk.p);
+      if (at > 0) reopenPicker({...pk, p: order[at - 1]});
+      break;
+    }
+    case 'editBids': // through everyone's bids again, from the first bidder
+      reopenPicker({kind: 'bid', p: biddingOrder(deriveState(defOf(game), game), game.players.length, pk.r)[0], r: pk.r, seq: true, edit: true});
+      break;
+    case 'tookSide':
+      reopenPicker({...pk, id: a.id});
+      break;
+    case 'tookSet': {
+      const n = game.players.length;
+      commit({t: 'tricks', r: pk.r, v: fillTricks(defOf(game), deriveState(defOf(game), game), n, pk.r, pk.id, a.v)});
+      const st = deriveState(defOf(game), game);
+      if (st.complete) closePicker(true);
+      else reopenPicker({...pk, id: st.sides.find(({id}) => st.tricks[pk.r][id] === null)?.id ?? pk.id});
+      break;
+    }
+    case 'nilSet':
+      commit({t: 'nil', p: a.p, r: pk.r, made: a.made});
+      if (deriveState(defOf(game), game).complete) closePicker(true);
+      break;
+    case 'handClear':
+      commit({t: 'clear', r: pk.r});
+      closePicker(true);
+      break;
+    case 'partner':
+      ui.setup.partner = a.q;
+      ui.focusIndex = Math.max(0, layout.focusables.findIndex((f) => f.action.type === 'partner' && f.action.q === a.q));
+      break;
     case 'seq': {
       // Save (dir 0) keeps a typed number and closes, so another box can be tapped out of order.
       if (a.dir === 0) {
@@ -3177,13 +3635,13 @@ function doAction(a) {
     case 'newGame':
       return openSetup(game.gameId);
     case 'setupSame':
-      return startNewGame(ui.setup.id, ui.setup.last);
+      return startSeated(ui.setup.id, ui.setup.last, partnerOf(ui.setup.last));
     case 'setupCount':
       ui.setup.count = a.n;
       ui.focusIndex = Math.max(0, layout.focusables.findIndex((f) => f.action.n === a.n));
       break;
     case 'setupStart':
-      return startNewGame(ui.setup.id, ui.setup.names.slice(0, ui.setup.count));
+      return startSeated(ui.setup.id, ui.setup.names.slice(0, ui.setup.count), ui.setup.pair);
     case 'editName':
       ui.keyboard = {i: a.i, text: ui.setup.names[a.i].startsWith('Player ') ? '' : ui.setup.names[a.i], from: ui.focusIndex};
       ui.focusIndex = -1;
@@ -3278,8 +3736,9 @@ function doAction(a) {
 }
 // New-game setup: count and names, with "same players as last game" one tap away.
 function openSetup(id) {
-  const last = settings.players ?? game?.players ?? null;
   const def = GAMES[id];
+  let last = settings.players ?? game?.players ?? null;
+  if (last && last.length < def.minPlayers) last = null; // too few to play this one again
   const names = Array.from({length: 4}, (_, i) => last?.[i] ?? `Player ${i + 1}`);
   ui.setup = {id, last: last ? last.slice(0, def.maxPlayers) : null, count: Math.min(last?.length ?? 2, def.maxPlayers), names};
   ui.screen = 'setup';
@@ -3326,7 +3785,7 @@ function doUndo() {
   } else ui.message = 'Nothing to undo.';
   redraw();
 }
-function startNewGame(id, players) {
+function startNewGame(id, players, teams) {
   settings.players = players.slice();
   ui.setup = null;
   ui.keyboard = null;
@@ -3334,7 +3793,7 @@ function startNewGame(id, players) {
     prevGame = game;
     if (!deriveState(defOf(game), game).complete) history = putHistory(history, historyRow(game, false));
   }
-  game = fresh(id, players);
+  game = fresh(id, players, teams);
   ui.screen = 'game';
   ui.picker = null;
   ui.page = null;
@@ -3515,7 +3974,7 @@ window.addEventListener('keydown', (ev) => {
   }
   const def = game && defOf(game);
   const pickerRow = ui.picker && def.type === 'sheet' && def.categories.find((c) => c.id === ui.picker.id);
-  const keypad = ui.picker && !(pickerRow?.keypad === false) && !def.counters?.some((c) => c.id === ui.picker.id);
+  const keypad = ui.picker && !['bid', 'took'].includes(ui.picker.kind) && !(pickerRow?.keypad === false) && !def.counters?.some((c) => c.id === ui.picker.id);
   if (keypad && !ui.sleeping && (/^[0-9]$/.test(ev.key) || ev.key === '-')) {
     bumpIdle();
     ui.focusIndex = 11; // OK key, so Enter commits
@@ -3671,10 +4130,11 @@ $('home').addEventListener('click', () => doAction({type: 'home'}));
 function fillSample(id) {
   const def = GAMES[id];
   const players = (game?.players ?? settings.players ?? DEFAULT_PLAYERS).slice(0, def.maxPlayers);
+  while (players.length < def.minPlayers) players.push(`Player ${players.length + 1}`);
   // Keep a target already chosen in the current game of this kind.
   const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
-  const sample = {rummy: sampleRummy, farkle: sampleFarkle, hearts: sampleHearts}[id];
+  const sample = {rummy: sampleRummy, farkle: sampleFarkle, hearts: sampleHearts, spades: sampleSpades}[id];
   const events = sample ? sample(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
   ui.dealerPick = false;
   for (const e of events) game = apply(def, game, e);
@@ -3688,6 +4148,7 @@ $('sampleYahtzee').addEventListener('click', () => fillSample('yahtzee'));
 $('sampleRummy').addEventListener('click', () => fillSample('rummy'));
 $('sampleFarkle').addEventListener('click', () => fillSample('farkle'));
 $('sampleHearts').addEventListener('click', () => fillSample('hearts'));
+$('sampleSpades').addEventListener('click', () => fillSample('spades'));
 $('clearHistory').addEventListener('click', (ev) => {
   const b = ev.currentTarget;
   if (!b.dataset.confirm) {
