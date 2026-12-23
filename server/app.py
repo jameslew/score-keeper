@@ -28,17 +28,21 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from server.gamedays import Schedule
+
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.getenv("DATABASE_PATH", str(ROOT / "data" / "score-keeper.db"))).expanduser()
 DIST = Path(os.getenv("STATIC_DIR", str(ROOT / "dist")))
 # Web pages on other addresses that may sync here (the GitHub Pages copy by default).
 # Family birthdays (see birthdays.example.csv). Kept in the data folder, never in the repo.
 BIRTHDAYS_PATH = Path(os.getenv("BIRTHDAYS_PATH", str(DB_PATH.parent / "birthdays.csv"))).expanduser()
-# Birthday background pictures (private photos/art), also only in the data folder:
+# Birthday and game day background pictures (private photos/art), also only in the data folder:
 # Media/<person>_001.jpg, <person>_002.png, ... The app shows one, faded, behind the sheet.
 MEDIA_DIR = Path(os.getenv("MEDIA_DIR", str(DB_PATH.parent / "Media"))).expanduser()
 MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 MEDIA_NAME = re.compile(r"^[\w][\w .-]{0,80}$")
+# Seahawks game days (server/gamedays.py), with pictures from Media/Seahawks_001.jpg, ...
+schedule = Schedule(DB_PATH.parent / "gamedays.json")
 
 
 # Achievements list (see src/achievements.json for the built-in one and its format). A copy
@@ -343,9 +347,17 @@ def birthdays(response: Response):
     return {"format": "score-keeper-birthdays", "v": 1, "birthdays": read_birthdays(BIRTHDAYS_PATH)}
 
 
+@app.get("/api/gamedays")
+def gamedays(response: Response):
+    """Kickoff times of this season's Seahawks games, playoffs included once they're set.
+    `games` is null when the schedule has never been read (apps use their built-in list)."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"format": "score-keeper-gamedays", "v": 1, "games": schedule.games(), "backgrounds": media_for("Seahawks")}
+
+
 @app.get("/api/media/{name}")
 def media(name: str):
-    """One birthday background picture from the data folder's Media/ (by exact file name)."""
+    """One background picture from the data folder's Media/ (by exact file name)."""
     match = next((p for p in media_files() if p.name == name), None)
     if match is None:
         raise HTTPException(404, "No such picture.")

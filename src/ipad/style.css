@@ -392,6 +392,8 @@ html.has-photo[data-theme] body { background-image: none; }
 html.has-photo body::before { content: ''; position: fixed; inset: calc(var(--safe-t) + 66px) 0 calc(var(--safe-b) + 62px); z-index: 0; pointer-events: none;
   background: var(--bday-photo) center / contain no-repeat; opacity: var(--photo-fade); filter: saturate(.55); }
 html.has-photo #app { position: relative; z-index: 1; }
+/* A game day picture replaces the yard lines, which would be drawn across it. */
+html.has-photo[data-theme="emerald-city"] main { background-image: none; }
 
 /* ---- Achievements ---- */
 #award { position: fixed; z-index: 45; inset: 0; display: grid; place-items: center; padding: 24px; background: rgb(10 14 24 / .55); }

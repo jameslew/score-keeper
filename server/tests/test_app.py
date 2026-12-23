@@ -204,6 +204,58 @@ def test_body_limit():
     assert r.status_code == 413
 
 
+def test_game_schedule():
+    from server.gamedays import RETRY_S, Schedule, season_of
+    from datetime import datetime
+    now = datetime(2027, 1, 12).timestamp()
+    asked = []
+    feeds = {
+        1: {"events": [{"date": "2026-08-16T00:00Z", "timeValid": True}]},
+        2: {"events": [
+            {"date": "2026-12-26T01:15Z", "timeValid": True, "competitions": [{"status": {"type": {"name": "STATUS_SCHEDULED"}}}]},
+            {"date": "2026-10-04T20:25Z", "competitions": [{"status": {"type": {"name": "STATUS_POSTPONED"}}}]},
+            {"date": "2027-01-10T05:00Z", "timeValid": False},
+        ]},
+        3: {"events": [{"date": "2027-01-17T21:30Z", "timeValid": True}]},
+    }
+
+    def fetch(url):
+        asked.append(url)
+        if not feeds:
+            raise OSError("down")
+        return feeds[int(url[-1])]
+
+    path = Path(tempfile.mkdtemp()) / "gamedays.json"
+    want = ["2026-08-16T00:00Z", "2026-12-26T01:15Z", "2027-01-17T21:30Z"]
+    s = Schedule(path, fetch)
+    assert s.games(now) == want
+    assert all("season=2026" in u for u in asked) and len(asked) == 3
+    assert s.games(now + 3600) == want and len(asked) == 3  # fresh: not asked again
+    feeds.clear()
+    later = now + 7 * 3600
+    assert s.games(later) == want and len(asked) == 4  # down: the last copy carries on
+    assert s.games(later + 60) == want and len(asked) == 4  # and it isn't asked right away
+    s.games(later + RETRY_S)
+    assert len(asked) == 5
+    assert Schedule(path, fetch).games(later) == want  # kept across a restart
+    assert Schedule(path.with_name("none.json"), fetch).games(now) is None
+    assert season_of(datetime(2027, 2, 14)) == 2026 and season_of(datetime(2027, 8, 1)) == 2027
+
+
+def test_gamedays_api():
+    import server.app as srv
+    d = Path(tempfile.mkdtemp())
+    (d / "Seahawks_001.png").write_bytes(b"x")
+    old = srv.schedule.fetch, srv.MEDIA_DIR
+    srv.schedule.fetch, srv.MEDIA_DIR = (lambda url: {"events": [{"date": "2026-12-26T01:15Z"}]}), d
+    try:
+        assert stranger.get("/api/gamedays").status_code == 401
+        r = client.get("/api/gamedays").json()
+        assert r["games"] == ["2026-12-26T01:15Z"] and r["backgrounds"] == ["Seahawks_001.png"]
+    finally:
+        srv.schedule.fetch, srv.MEDIA_DIR = old
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

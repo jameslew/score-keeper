@@ -12,6 +12,8 @@
 //                                                // 4th Thursday of November); see src/themes.js
 //   "default": true,                              // optional, one theme at most: Automatic
 //                                                 // shows it when no season is on
+//   "gameDay": true,                              // optional, one theme at most: Automatic
+//                                                 // shows it on game days (src/gamedays.js)
 //   "light": {"bg": "#...", "accent": "#...", ...}, // any of COLOR_KEYS
 //   "dark":  {...},                                 // same keys as light
 //   "header": {"light": {...}, "dark": {...}, "border": {"width": 4, "light": "#..", "dark": "#.."}},
@@ -79,10 +81,11 @@ export function compileTheme(id, theme, readArt) {
     }
   }
   if (theme.default === true) meta.isDefault = true;
+  if (theme.gameDay === true) meta.gameDay = true;
   const bday = id.startsWith('birthday-');
   if (bday !== !!theme.birthday) fail(id, 'birthday packs are folders named birthday-<pack> with a "birthday" block');
   if (bday) {
-    if (meta.season || meta.isDefault) fail(id, 'a birthday pack has no season and is never the default');
+    if (meta.season || meta.isDefault || meta.gameDay) fail(id, 'a birthday pack has no season and is never the default or the game day theme');
     const confetti = theme.birthday.confetti ?? 'paper';
     if (!['paper', 'stars', 'squares'].includes(confetti)) fail(id, 'birthday.confetti is paper, stars or squares');
     meta.birthday = true;
