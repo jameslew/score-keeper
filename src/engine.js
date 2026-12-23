@@ -108,7 +108,59 @@ export const FARKLE = {
   ],
 };
 
-export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE};
+// Spades: a rounds game whose boxes are worked out from bids and tricks instead of typed.
+// Each hand notes every player's bid (0 = nil) and the tricks each side took; the hand's
+// score, the running totals and the bags follow from `scoring`. Four players are two
+// partnerships (seats 1+3 and 2+4) unless the game says otherwise; two or three play
+// for themselves. Nothing is checked against the rules: bids and tricks may add up to
+// anything.
+export const SPADES = {
+  id: 'spades',
+  type: 'rounds',
+  name: 'Spades',
+  roundLabel: 'Hand',
+  minPlayers: 2,
+  maxPlayers: 4,
+  maxRounds: 200,
+  targetPresets: [200, 300, 500],
+  defaultTarget: 500,
+  maxTarget: 99999,
+  dealer: true,
+  teams: {4: [0, 1, 0, 1]}, // default sides by player count (see sidesOf)
+  bidding: true,
+  tricks: {2: 13, 3: 17, 4: 13}, // tricks in a hand, by player count
+  maxBid: 17,
+  scoring: {
+    trick: 10, // per trick bid: won if the side takes its bid, lost if it falls short
+    bag: 1, // per trick over the bid
+    bagLimit: 10, // every this many bags...
+    bagPenalty: 100, // ...costs this (0 = no penalty)
+    nil: 100, // bid 0: won if that player takes no trick, else lost
+    blindNil: 200,
+  },
+};
+
+export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, spades: SPADES};
+
+// ---- Sides (partnerships) ---------------------------------------------------------
+// A game may carry teams: one side number per player, in column order ([0, 1, 0, 1] =
+// first and third against second and fourth). The number stays with the player when the
+// columns are reordered. Without teams everyone plays for themselves. Partners share
+// one score: both have it in totals, and both are in winners.
+export const sideOf = (game, p) => game?.teams?.[p] ?? p;
+// [{id, ps: [player indexes]}], in the order the sides first appear in the columns.
+export function sidesOf(game) {
+  const by = new Map();
+  game.players.forEach((_, p) => {
+    const id = sideOf(game, p);
+    if (!by.has(id)) by.set(id, {id, ps: []});
+    by.get(id).ps.push(p);
+  });
+  return [...by.values()];
+}
+// Side numbers for n players: a whole number each, 0..n-1, at least two sides.
+const validTeams = (teams, n) =>
+  Array.isArray(teams) && teams.length === n && teams.every((t) => Number.isInteger(t) && t >= 0 && t < n) && new Set(teams).size > 1;
 
 // Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
 export const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
@@ -133,12 +185,17 @@ export function isValidScore(value, min = 0, max = MAX_SCORE) {
 
 // ---- Game lifecycle -------------------------------------------------------------
 
-export function newGame(def, players) {
+// teams: sides for a game that has them (def.teams); left out = the usual ones.
+export function newGame(def, players, teams) {
   if (players.length < def.minPlayers || players.length > def.maxPlayers)
     throw new RangeError(`${def.name} takes ${def.minPlayers}-${def.maxPlayers} players`);
   const game = {gameId: def.id, players: players.slice(), events: []};
   // Rounds games start with the default target; games saved before it existed have none.
   if (def.defaultTarget) game.startTarget = def.defaultTarget;
+  if (def.teams) {
+    game.teams = (teams ?? def.teams[players.length] ?? players.map((_, p) => p)).slice();
+    if (!validTeams(game.teams, players.length)) throw new RangeError('Bad teams');
+  }
   return game;
 }
 
@@ -153,6 +210,11 @@ export function newGame(def, players) {
 // apply() validates and returns a new game, or throws. Games are never mutated.
 // Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round), and
 // {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand).
+// Bidding games (Spades) use these instead of 'score':
+//   {t:'bid', p, r, v}       p bids v in hand r (0 = nil; blind: true for a blind nil)
+//   {t:'tricks', r, v}       tricks taken, one entry per side number (null = not yet)
+//   {t:'nil', p, r, made}    whether p's nil held
+//   {t:'clear', r}           empty the whole hand
 export function apply(def, game, event) {
   if (event.t === 'end') return isEnded(game) ? game : {...game, events: [...game.events, {t: 'end'}]};
   if (def.type === 'rounds') return applyRounds(def, game, event);
@@ -187,6 +249,7 @@ function applyRounds(def, game, event) {
     if ((state.target ?? 0) === event.v) return game;
     return {...game, events: [...game.events, {t: 'target', v: event.v}]};
   }
+  if (def.bidding && event.t !== 'dealer') return applyBidding(def, game, state, event);
   const {p, r} = event;
   if (!Number.isInteger(p) || p < 0 || p >= game.players.length) throw new RangeError('Bad player');
   if (event.t === 'dealer') {
@@ -206,6 +269,30 @@ function applyRounds(def, game, event) {
     if (cur === undefined) return game;
   } else throw new RangeError(`Unknown event ${event.t}`);
   return {...game, events: [...game.events, {...event}]};
+}
+
+function applyBidding(def, game, state, event) {
+  const {t, p, r, v} = event;
+  if (!Number.isInteger(r) || r < 0 || r > state.rounds || r >= def.maxRounds) throw new RangeError('Bad round');
+  const whole = (x) => isValidScore(x, 0, def.maxBid);
+  const add = () => ({...game, events: [...game.events, {...event}]});
+  if (t === 'clear') return state.bids[r] || state.tricks[r] ? add() : game;
+  if (t === 'tricks') {
+    if (!Array.isArray(v) || v.length !== state.sides.length || !v.every((x) => x === null || whole(x))) throw new RangeError(`Tricks are whole numbers from 0 to ${def.maxBid}`);
+    if (v.every((x, i) => x === (state.tricks[r]?.[i] ?? null))) return game;
+    return {...game, events: [...game.events, {...event, v: v.slice()}]};
+  }
+  if (!Number.isInteger(p) || p < 0 || p >= game.players.length) throw new RangeError('Bad player');
+  const bid = state.bids[r]?.[p];
+  if (t === 'bid') {
+    if (!whole(v) || (event.blind !== undefined && !(event.blind === true && v === 0))) throw new RangeError(`Bids are whole numbers from 0 to ${def.maxBid}`);
+    return bid && bid.v === v && bid.blind === !!event.blind ? game : add();
+  }
+  if (t === 'nil') {
+    if (bid?.v !== 0 || typeof event.made !== 'boolean') throw new RangeError('No nil bid here');
+    return bid.made === event.made ? game : add();
+  }
+  throw new RangeError(`Unknown event ${t}`);
 }
 
 export const isEnded = (game) => game.events.some((e) => e.t === 'end');
@@ -314,8 +401,10 @@ export function deriveRounds(def, game) {
     if (e.t === 'dealer') deals.set(e.r, e.p);
     else if (e.t === 'target') target = e.v || null;
     else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;
-    else if (e.t === 'clear' && hands[e.r]) hands[e.r][e.p] = undefined;
+    else if (e.t === 'clear' && !def.bidding && hands[e.r]) hands[e.r][e.p] = undefined;
   }
+  const bidding = def.bidding ? deriveBidding(def, game) : null;
+  if (bidding) hands.push(...bidding.hands);
   for (let r = 0; r < hands.length; r++) hands[r] ??= Array(n).fill(undefined);
   while (hands.length && hands.at(-1).every((v) => v === undefined)) hands.pop();
   const running = [];
@@ -370,5 +459,69 @@ export function deriveRounds(def, game) {
     ended,
     complete,
     winners: complete ? winnersOf(def, acc) : [],
+    ...bidding?.state,
   };
+}
+
+// Bidding games: fold bids, tricks and nils into a score per hand. hands[r][p] is the
+// score of p's side (partners have the same number), or undefined until every bid of
+// that side, its tricks and the outcome of any nil are in. `state` adds to deriveRounds:
+//   sides           see sidesOf
+//   bids[r][p]      {v, blind, made} (made: a nil that held; undefined = not said)
+//   tricks[r][id]   tricks the side took (null = not entered)
+//   results[r][id]  a scored hand: {bid, took, made, bags, nil, penalty, score}, where
+//                   bid = the partners' bids together, nil = points from nils
+//   bags[id]        the side's bags so far, counting towards the next penalty
+function deriveBidding(def, game) {
+  const sc = def.scoring;
+  const n = game.players.length;
+  const sides = sidesOf(game);
+  const bids = [], tricks = [], results = [], hands = [];
+  for (const e of game.events) {
+    if (e.t === 'bid') (bids[e.r] ??= Array(n).fill(undefined))[e.p] = {v: e.v, blind: !!e.blind, made: undefined};
+    else if (e.t === 'nil') bids[e.r][e.p] = {...bids[e.r][e.p], made: e.made};
+    else if (e.t === 'tricks') tricks[e.r] = e.v.slice();
+    else if (e.t === 'clear') delete bids[e.r], delete tricks[e.r];
+  }
+  const bags = sides.map(() => 0);
+  for (let r = 0; r < Math.max(bids.length, tricks.length); r++) {
+    hands[r] = Array(n).fill(undefined);
+    results[r] = sides.map(() => null);
+    for (const {id, ps} of sides) {
+      const mine = ps.map((p) => bids[r]?.[p]);
+      const took = tricks[r]?.[id] ?? null;
+      if (took === null || mine.some((b) => !b || (b.v === 0 && b.made === undefined))) continue;
+      const bid = mine.reduce((a, b) => a + b.v, 0);
+      const made = took >= bid;
+      const over = made ? took - bid : 0;
+      const nil = mine.reduce((a, b) => (b.v ? a : a + (b.made ? 1 : -1) * (b.blind ? sc.blindNil : sc.nil)), 0);
+      const total = bags[id] + over;
+      const penalty = Math.floor(total / sc.bagLimit) * sc.bagPenalty;
+      bags[id] = total % sc.bagLimit;
+      const score = (made ? bid * sc.trick + over * sc.bag : -bid * sc.trick) + nil - penalty;
+      results[r][id] = {bid, took, made, bags: over, nil, penalty, score};
+      for (const p of ps) hands[r][p] = score;
+    }
+  }
+  return {hands, state: {sides, bids, tricks, results, bags}};
+}
+
+// The order players bid in hand r: from the dealer's left around to the dealer (column
+// order when the dealer isn't tracked).
+export function biddingOrder(st, n, r) {
+  const d = st.dealerOf(r);
+  return Array.from({length: n}, (_, i) => ((d ?? -1) + 1 + i) % n);
+}
+// Tricks after entering v for one side: with one other side left to fill (or only one
+// other side at all) that side gets the rest of the hand's tricks.
+export function fillTricks(def, st, n, r, id, v) {
+  const out = st.sides.map((_, i) => st.tricks[r]?.[i] ?? null);
+  out[id] = v;
+  const others = out.flatMap((x, i) => (i === id ? [] : [i]));
+  const open = others.length === 1 ? others : others.filter((i) => out[i] === null);
+  if (open.length === 1) {
+    const rest = def.tricks[n] - out.reduce((a, x, i) => a + (i === open[0] ? 0 : x), 0);
+    if (rest >= 0) out[open[0]] = rest;
+  }
+  return out;
 }

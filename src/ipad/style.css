@@ -221,6 +221,35 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
   border: 1.5px solid var(--accent); border-radius: 6px; padding: 0 5px; line-height: 17px; }
 .pname .dealer { position: static; display: inline-block; vertical-align: 3px; margin-left: 8px; }
 .pname .nm { white-space: nowrap; }
+/* Spades: one column per side; bids, tricks and score of a hand in one cell */
+.side { display: flex; justify-content: center; }
+.side .pname { flex: 1; min-width: 0; }
+.side .pname::after { left: 12%; right: 12%; }
+.bidding tbody td { border-left: 1px solid var(--line); }
+.bidcell { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; min-height: 76px; padding: 6px 14px; cursor: pointer; }
+.bidcell:active { background: var(--accent-soft); }
+.bids { display: flex; gap: 8px; }
+.bid { min-width: 74px; min-height: 58px; padding: 4px 10px; border-radius: 12px; border: 1px solid var(--line); border-bottom: 3px solid var(--pc);
+  background: var(--bg); font-size: 20px; font-weight: 650; line-height: 1.15; white-space: nowrap; }
+.bid small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
+.bid.none { color: var(--faint); font-weight: 400; }
+.bid .dealer { position: static; margin-left: 5px; font-size: 10px; line-height: 13px; padding: 0 3px; }
+.res { flex: 1; text-align: right; white-space: nowrap; }
+.res small { display: block; color: var(--muted); font-size: 13px; min-height: 1.3em; }
+.picks.nums { grid-template-columns: repeat(4, 1fr); }
+.picks.nums button { min-height: 58px; }
+.picks .nils { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#panel .note { color: var(--muted); font-size: 15px; min-height: 1.4em; }
+.tsides { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.tsides button { display: grid; gap: 2px; padding: 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); text-align: center; }
+.tsides button.on { border: 2px solid var(--accent); padding: 9px; background: var(--accent-soft); }
+.tsides b { font: 600 17px var(--serif); }
+.tsides span { font-size: 34px; font-weight: 700; line-height: 1.1; }
+.tsides small { color: var(--muted); font-size: 14px; }
+.nilrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nilrow span { flex: 1 1 100%; font-weight: 600; }
+.nilrow .chip { flex: 1; justify-content: center; min-height: 48px; }
+#partners:empty { display: none; }
 .target { display: inline-flex; }
 .over { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 20px; margin-bottom: 16px;
   border-radius: 16px; background: var(--win); }
@@ -267,6 +296,8 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
   #panel .pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
   body.docked main, body.docked .bar, body.docked .top { padding-right: calc(var(--safe-r) + 24px); }
   body.docked main { padding-bottom: 62vh; }
+  .picks.nums { grid-template-columns: repeat(7, 1fr); }
+  .picks.nums button { min-height: 52px; }
   /* The bottom sheet already reserves its space; keep the row being entered above it and above the totals row that sticks just over it. */
   body.docked main[data-screen="game"] { scroll-padding-bottom: calc(62vh + 96px); }
   body.docked main[data-screen="game"]::after { height: 0; }
