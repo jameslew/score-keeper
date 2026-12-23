@@ -160,13 +160,27 @@
   .dlg h3 { font-size: 23px; }
   .dlg p { font-size: 15px; }
   .dlg > .acts { position: sticky; bottom: -18px; margin: 0 -18px -18px; padding: 8px 18px 18px; background: var(--paper); }
+  .dlg h3, .celcard { overflow-wrap: anywhere; } /* a long name breaks rather than spills */
+  .celcard { width: min(600px, 100%); max-height: 100%; overflow: auto; padding: 24px 18px 18px; border-radius: 24px; }
+  .celtop { font-size: 15px; }
+  .celcard h3, .celcard.win h3 { font-size: 34px; }
+  .celwho { font-size: 26px; }
+  .celcard p { font-size: 18px; }
+  .celrest { font-size: 18px; }
+  /* Arrows on their own line, so the button always has room for its words */
+  .celcard .acts { flex-direction: column; align-items: stretch; gap: 10px; margin-top: 10px; }
+  .celcard .acts .btn.primary { flex: none; min-height: 52px; font-size: 19px; }
+  .celnav { justify-content: space-between; font-size: 16px; }
+  .celnav .btn { min-width: 64px; min-height: 44px; }
   .order { gap: 8px; }
-  .order button { min-height: 54px; }
+  .order button { min-height: 54px; overflow-wrap: anywhere; }
+  .order button i { flex: none; }
   #toast { bottom: calc(var(--safe-b) + 66px); width: max-content; max-width: 90vw; }
 }
 
 /* ---- Upright ---- */
 @media (max-width: 600px) {
+  .bar .sub { display: none; } /* "Read only", beside Delete and Back */
   body.docked .top .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* A tall panel leaves room for little more than the row being entered: totals step aside. */
   body.docked.tight .sheet tfoot { display: none; }
@@ -222,6 +236,14 @@
 /* ---- On its side: the panel stays at the right, as on the iPad ---- */
 @media (max-height: 500px) and (orientation: landscape) {
   :root { --panel-w: 320px; }
+  .pair { grid-template-columns: 1fr; gap: 20px; }
+  .order { grid-template-columns: 1fr 1fr; }
+  .order button { font-size: 18px; line-height: 1.15; }
+  #toast { bottom: calc(var(--safe-b) + 4px); }
+  .celcard { padding: 16px 20px; gap: 8px; }
+  .celcard h3, .celcard.win h3 { font-size: 28px; }
+  .celcard .acts { flex-direction: row; align-items: center; }
+  .celcard .acts .btn.primary { flex: 1; min-height: 44px; }
   .starts { grid-template-columns: repeat(4, 1fr); }
   .top { min-height: calc(var(--safe-t) + 48px); padding-top: calc(var(--safe-t) + 2px); padding-bottom: 2px; }
   body.docked .top { padding-right: calc(var(--panel-w) + var(--safe-r) + 12px); }
