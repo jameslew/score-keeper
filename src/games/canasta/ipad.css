@@ -1,0 +1,40 @@
+/* Canasta: what a side's hand was made of, with its score, in one cell */
+.tallies .lab small { display: block; margin: 0; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
+.tallycell { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; width: 100%; min-height: 72px; padding: 6px 14px; text-align: left; }
+.tallycell:active { background: var(--accent-soft); }
+.tallycell .made { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 14px; }
+.tallycell .made span { white-space: nowrap; }
+.tallycell .res { flex: none; }
+/* Three or four columns: the score on its own line, so they all fit */
+.tallies.solo { table-layout: fixed; }
+.tallies.solo .tallycell { flex-direction: column; align-items: stretch; justify-content: center; padding: 6px 10px; }
+.tallies.solo .hand { font-size: 24px; }
+.tallies.solo .hv { gap: 6px; }
+.tallies.solo .made { font-size: 13px; }
+.tallies.solo .made span { white-space: normal; }
+.tallies.solo .pname .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tallies.solo tfoot small { text-align: center; }
+#panel .tally { display: grid; gap: 10px; }
+.tcol { display: grid; gap: 10px; align-content: start; }
+.tally .keys { gap: 8px; }
+.tally .keys button { min-height: 46px; font-size: 24px; }
+.tally .note { color: var(--muted); font-size: 13px; }
+.tfields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tfields button { display: grid; padding: 6px 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); text-align: right; }
+.tfields button.on { border-color: var(--accent); background: var(--accent-soft); }
+.tfields small { color: var(--muted); font-size: 14px; text-align: left; }
+.tfields b { font-size: 30px; line-height: 1.15; }
+.trow { display: grid; grid-template-columns: 1fr 48px 34px 48px; align-items: center; gap: 6px; font-weight: 600; }
+.trow small, .tline small { display: block; color: var(--muted); font-size: 13px; font-weight: 500; }
+.trow b { text-align: center; font-size: 24px; }
+.trow .step { min-height: 46px; border-radius: 12px; border: 1px solid var(--rule); background: var(--bg); font-size: 26px; font-weight: 600; line-height: 1; }
+.trow .step:active { background: var(--accent-soft); }
+.trow .step:disabled { opacity: .35; }
+.tline { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.tline > span { white-space: nowrap; }
+.tline small { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+.tchips { display: flex; gap: 5px; }
+.tchips .chip { min-width: 41px; min-height: 44px; justify-content: center; padding: 0 10px; }
+.tsum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.tsum small { color: var(--muted); font-size: 14px; }
+.tsum b { font-size: 28px; }

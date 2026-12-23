@@ -344,8 +344,7 @@ function doAction(a) {
   const pk = ui.picker;
   const own = ui.screen === 'game' && game && einkOf(defOf(game)).actions;
   if (own && Object.hasOwn(own, a.type)) {
-    own[a.type](a, gameApp);
-    return redraw();
+    if (own[a.type](a, gameApp) !== false) return redraw(); // false: carry on with the shared one
   }
   switch (a.type) {
     case 'none':

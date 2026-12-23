@@ -254,7 +254,7 @@ export function describeEvent(e, g) {
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
   const hand = `${def.roundLabel?.toLowerCase()} ${e.r + 1}`;
   if (def.events?.[e.t]) return `${def.events[e.t].describe(who)}, ${hand}`;
-  if (def.play) return def.play.describe(e, who, hand);
+  if (def.play) return def.play.describe(e, who, hand, g);
   if (def.type === 'rounds')
     return e.t === 'score' ? `${who}, ${hand}: ${e.v}` : `${who}, cleared ${hand}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;

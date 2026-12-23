@@ -23,6 +23,7 @@ import {YAHTZEE_NAMED_STATS, YAHTZEE_STATS} from './games/yahtzee/stats.js';
 import {FARKLE_FINAL_STATS, FARKLE_STATS} from './games/farkle/stats.js';
 import {HEARTS_STATS} from './games/hearts/stats.js';
 import {SPADES_STATS} from './games/spades/stats.js';
+import {CANASTA_STATS} from './games/canasta/stats.js';
 
 export const ACHIEVEMENTS_FORMAT = 'score-keeper-achievements';
 
@@ -68,6 +69,7 @@ export const GAME_STATS = {
   ...FARKLE_STATS,
   ...HEARTS_STATS,
   ...SPADES_STATS,
+  ...CANASTA_STATS,
 };
 // Stats named with a part after the colon: {ok: what may follow it, of(c, part)}.
 const NAMED_STATS = {

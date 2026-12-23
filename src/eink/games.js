@@ -8,12 +8,14 @@
 //   noKeypad(def, pk)                     true when that picker takes no typed digits
 //   nextBox(def, st)                      {col, index} for the button cursor, or null
 //   actions: {type: (a, app)}             handles taps on the game's own targets; a type
-//                                         here wins over the shared one in src/app.js.
+//                                         here wins over the shared one in src/app.js,
+//                                         which still runs if the handler returns false.
 //                                         app: {def, game, pk (the open picker), state(),
 //                                         commit, openPicker, reopenPicker, closePicker, say}
 import {YAHTZEE_EINK} from '../games/yahtzee/eink.js';
 import {HEARTS_EINK} from '../games/hearts/eink.js';
 import {SPADES_EINK} from '../games/spades/eink.js';
+import {CANASTA_EINK} from '../games/canasta/eink.js';
 
-const EINK = {yahtzee: YAHTZEE_EINK, hearts: HEARTS_EINK, spades: SPADES_EINK};
+const EINK = {yahtzee: YAHTZEE_EINK, hearts: HEARTS_EINK, spades: SPADES_EINK, canasta: CANASTA_EINK};
 export const einkOf = (def) => EINK[def.id] ?? {};

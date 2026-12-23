@@ -12,6 +12,7 @@ import {YAHTZEE_STATS} from '../src/games/yahtzee/stats.js';
 import {FARKLE_STATS} from '../src/games/farkle/stats.js';
 import {HEARTS_STATS} from '../src/games/hearts/stats.js';
 import {SPADES_STATS} from '../src/games/spades/stats.js';
+import {CANASTA_STATS} from '../src/games/canasta/stats.js';
 import {GAME_STATS} from '../src/achievements.js';
 import {bundle} from '../bundle.js';
 
@@ -27,7 +28,7 @@ test('every game is registered with both apps and has a sample', () => {
 });
 
 test("a game's stats don't replace another's", () => {
-  for (const stats of [YAHTZEE_STATS, FARKLE_STATS, HEARTS_STATS, SPADES_STATS])
+  for (const stats of [YAHTZEE_STATS, FARKLE_STATS, HEARTS_STATS, SPADES_STATS, CANASTA_STATS])
     for (const [name, stat] of Object.entries(stats)) assert.equal(GAME_STATS[name], stat, name);
 });
 

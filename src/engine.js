@@ -20,14 +20,15 @@ import {RUMMY} from './games/rummy/game.js';
 import {FARKLE} from './games/farkle/game.js';
 import {HEARTS} from './games/hearts/game.js';
 import {SPADES} from './games/spades/game.js';
+import {CANASTA} from './games/canasta/game.js';
 
 export * from './engine/core.js';
 export * from './engine/sheet.js';
 export * from './engine/rounds.js';
-export {YAHTZEE, RUMMY, FARKLE, HEARTS, SPADES};
+export {YAHTZEE, RUMMY, FARKLE, HEARTS, SPADES, CANASTA};
 
 // Every game, in menu order.
-export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS, spades: SPADES};
+export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS, spades: SPADES, canasta: CANASTA};
 
 // Add an event to a game: validates and returns a new game (the same one if nothing would
 // change), or throws. Games are never mutated. {t:'end'} works in any game: the players
