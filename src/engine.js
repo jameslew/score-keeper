@@ -108,6 +108,37 @@ export const FARKLE = {
   ],
 };
 
+// Hearts: one row per hand, each player's points taken; the lowest total wins once someone
+// reaches the target. A normal hand hands out 26 points (13 hearts and the queen of
+// spades), which only drives the "points left" hint: any number can be entered, so
+// variants (jack of diamonds -10, for example) work too.
+export const HEARTS = {
+  id: 'hearts',
+  type: 'rounds',
+  name: 'Hearts',
+  roundLabel: 'Hand',
+  minPlayers: 1,
+  maxPlayers: 4,
+  minScore: -MAX_SCORE,
+  maxScore: MAX_SCORE,
+  maxRounds: 200,
+  targetPresets: [50, 75, 100],
+  defaultTarget: 100,
+  maxTarget: 99999,
+  dealer: true,
+  lowWins: true,
+  // Which way to pass cards each hand, by number of players; repeats. Display only:
+  // remove this (or a player count) and the reminder is gone.
+  passes: {3: ['left', 'right', 'none'], 4: ['left', 'right', 'across', 'none']},
+  rowTotal: 26, // points in a normal hand (a hint, never checked)
+  quickPicks: [
+    {value: 0, text: '0', small: 'no points'},
+    {rest: true, small: 'the rest'}, // offered to the last player: what is left of rowTotal
+    // Shooting the moon fills the whole row at once: v for the shooter, o for each other player.
+    {moon: {v: 0, o: 26}, text: 'Shot the moon', short: 'Moon', small: 'others +26'},
+  ],
+};
+
 // Spades: a rounds game whose boxes are worked out from bids and tricks instead of typed.
 // Each hand notes every player's bid (0 = nil) and the tricks each side took; the hand's
 // score, the running totals and the bags follow from `scoring`. Four players are two
@@ -140,7 +171,7 @@ export const SPADES = {
   },
 };
 
-export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, spades: SPADES};
+export const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS, spades: SPADES};
 
 // ---- Sides (partnerships) ---------------------------------------------------------
 // A game may carry teams: one side number per player, in column order ([0, 1, 0, 1] =
@@ -164,6 +195,37 @@ const validTeams = (teams, n) =>
 
 // Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
 export const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
+
+// The pass reminder for hand r ('Pass left', 'No passing'), or null when there is none.
+export function passFor(def, n, r) {
+  const turns = def.passes?.[n];
+  if (!turns) return null;
+  const way = turns[r % turns.length];
+  return way === 'none' ? 'No passing' : `Pass ${way}`;
+}
+
+// Games with a usual row total (Hearts): the points not yet given to the other players in
+// row r, or null when that says nothing (nobody else entered, or a moon or variant row).
+export function rowLeft(def, st, r, p) {
+  if (!def.rowTotal) return null;
+  const others = (st.hands[r] ?? []).filter((v, q) => q !== p && v !== undefined);
+  const left = def.rowTotal - others.reduce((a, v) => a + v, 0);
+  return others.length && left >= 0 && left <= def.rowTotal ? left : null;
+}
+
+// The one-tap entries to show for player p in row r. `rest` becomes a plain value, and
+// only when p is the only one left to enter.
+export function quickPicksFor(def, st, r, p) {
+  const row = st.hands[r] ?? [];
+  const n = st.totals.length;
+  return (def.quickPicks ?? []).flatMap((q) => {
+    if (q.moon) return n > 1 ? [q] : [];
+    if (!q.rest) return [q];
+    const left = rowLeft(def, st, r, p);
+    const last = Array.from({length: n}, (_, i) => i).every((i) => i === p || row[i] !== undefined);
+    return last && left ? [{value: left, text: `Rest: ${left}`, short: String(left), small: q.small}] : [];
+  });
+}
 
 // ---- Choices --------------------------------------------------------------------
 
@@ -209,7 +271,9 @@ export function newGame(def, players, teams) {
 //                            Scores can still be corrected after it.
 // apply() validates and returns a new game, or throws. Games are never mutated.
 // Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round), and
-// {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand).
+// {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand). Hearts adds
+// {t:'moon', p, r, v, o}: p shot the moon in hand r, so p gets v and everyone else o (one
+// event, so one Undo; the values are kept so a later house rule never rewrites old games).
 // Bidding games (Spades) use these instead of 'score':
 //   {t:'bid', p, r, v}       p bids v in hand r (0 = nil; blind: true for a blind nil)
 //   {t:'tricks', r, v}       tricks taken, one entry per side number (null = not yet)
@@ -267,6 +331,10 @@ function applyRounds(def, game, event) {
     if (cur === event.v) return game;
   } else if (event.t === 'clear') {
     if (cur === undefined) return game;
+  } else if (event.t === 'moon') {
+    if (![event.v, event.o].every((v) => isValidScore(v, def.minScore, def.maxScore)))
+      throw new RangeError(`Scores are whole numbers from ${def.minScore} to ${def.maxScore}`);
+    if (game.players.every((_, q) => state.hands[r]?.[q] === (q === p ? event.v : event.o))) return game;
   } else throw new RangeError(`Unknown event ${event.t}`);
   return {...game, events: [...game.events, {...event}]};
 }
@@ -297,7 +365,7 @@ function applyBidding(def, game, state, event) {
 
 export const isEnded = (game) => game.events.some((e) => e.t === 'end');
 
-// Winners: highest total (all tied players). A game definition may set lowWins.
+// Winners: highest total, or lowest when the game sets lowWins (all tied players).
 export function winnersOf(def, totals) {
   const best = def.lowWins ? Math.min(...totals) : Math.max(...totals);
   return totals.flatMap((t, p) => (t === best ? [p] : []));
@@ -401,6 +469,7 @@ export function deriveRounds(def, game) {
     if (e.t === 'dealer') deals.set(e.r, e.p);
     else if (e.t === 'target') target = e.v || null;
     else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;
+    else if (e.t === 'moon') hands[e.r] = Array.from({length: n}, (_, q) => (q === e.p ? e.v : e.o));
     else if (e.t === 'clear' && !def.bidding && hands[e.r]) hands[e.r][e.p] = undefined;
   }
   const bidding = def.bidding ? deriveBidding(def, game) : null;

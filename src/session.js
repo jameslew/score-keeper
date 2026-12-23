@@ -252,6 +252,7 @@ export function describeEvent(e, g) {
   if (e.t === 'end') return 'game ended';
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
+  if (e.t === 'moon') return `${who} shot the moon, ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   if (def.bidding) {
     const hand = `${def.roundLabel.toLowerCase()} ${e.r + 1}`;
     if (e.t === 'bid') return `${who}, ${hand}: bid ${e.v || (e.blind ? 'blind nil' : 'nil')}`;

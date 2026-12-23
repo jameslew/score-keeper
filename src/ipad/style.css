@@ -286,7 +286,7 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
 .acts .btn { flex: 1; }
 .presets { display: flex; flex-wrap: wrap; gap: 8px; }
 .presets.quick { flex-wrap: nowrap; }
-.presets.quick .chip { flex: 1; min-height: 52px; font-size: 18px; justify-content: center; white-space: nowrap; }
+.presets.quick .chip { flex: 1 0 auto; padding: 0 12px; min-height: 52px; font-size: 18px; justify-content: center; white-space: nowrap; }
 .steps { display: flex; gap: 6px; }
 .steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
 .steps i.on { background: var(--accent); }

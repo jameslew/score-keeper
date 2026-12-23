@@ -306,7 +306,7 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
 .acts .btn { flex: 1; }
 .presets { display: flex; flex-wrap: wrap; gap: 8px; }
 .presets.quick { flex-wrap: nowrap; }
-.presets.quick .chip { flex: 1; min-height: 52px; font-size: 18px; justify-content: center; white-space: nowrap; }
+.presets.quick .chip { flex: 1 0 auto; padding: 0 12px; min-height: 52px; font-size: 18px; justify-content: center; white-space: nowrap; }
 .steps { display: flex; gap: 6px; }
 .steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
 .steps i.on { background: var(--accent); }
@@ -961,7 +961,7 @@ html[data-theme="valentines"] .top h1.brand::after { content: ''; display: inlin
 // ---- themes (generated from src/ipad/themes/) ----
 const THEMES = [{"id":"birthday-astronomy","name":"Birthday: Astronomy","description":"Night sky, ringed planet and stars.","birthday":true,"confetti":"stars","bar":{"light":"#161a3d","dark":"#05071a"}},{"id":"birthday-blocks","name":"Birthday: Blocks","description":"A blocky pixel world: grass, dirt and sky.","birthday":true,"confetti":"squares","bar":{"light":"#5b8f2e","dark":"#203512"}},{"id":"birthday-case-file","name":"Birthday: Case File","description":"Manila folders, red string and a magnifying glass.","birthday":true,"confetti":"paper","bar":{"light":"#232b3e","dark":"#090b10"}},{"id":"birthday-hollywood","name":"Birthday: Hollywood","description":"Spotlights, a film strip and props from the movies.","birthday":true,"confetti":"stars","bar":{"light":"#111013","dark":"#050405"}},{"id":"birthday-party","name":"Birthday","description":"Balloons and cake: for any birthday without its own pack.","birthday":true,"confetti":"paper","bar":{"light":"#fbf8fd","dark":"#120f19"}},{"id":"birthday-western","name":"Birthday: Western","description":"Saddle leather, turquoise and a horse on the open range.","birthday":true,"confetti":"paper","bar":{"light":"#5a3418","dark":"#2a180c"}},{"id":"christmas","name":"Christmas","description":"Cranberry, evergreen and gold, with a little snow.","season":{"from":"12-01","to":"12-31"},"bar":{"light":"#1e4d2b","dark":"#0f2a18"}},{"id":"emerald-city","name":"Emerald City","description":"Navy, action green and wolf gray. Shown whenever no holiday theme is on.","isDefault":true,"bar":{"light":"#002244","dark":"#000d1a"}},{"id":"fourth-of-july","name":"Fourth of July","description":"Red, white and blue, with fireworks.","season":{"until":"07-04","days":14},"bar":{"light":"#1c2a55","dark":"#070d1c"}},{"id":"halloween","name":"Halloween","description":"Pumpkin orange and midnight purple.","season":{"until":"10-31","days":14},"bar":{"light":"#2a1f33","dark":"#0b080d"}},{"id":"thanksgiving","name":"Thanksgiving","description":"Harvest rust, olive and gold, with falling leaves.","season":{"until":"11-thu-4","days":14},"bar":{"light":"#5a2e14","dark":"#22130a"}},{"id":"valentines","name":"Valentine's Day","description":"Rose, berry and blush, with hearts.","season":{"until":"02-14","days":14},"bar":{"light":"#8e1243","dark":"#3a0d20"}}];
 // ---- built-in achievements (src/achievements.json) ----
-const BUILTIN_ACHIEVEMENTS = {"format":"score-keeper-achievements","v":1,"since":"2026-12-17","achievements":[{"id":"y-yahtzee","game":"yahtzee","name":"Yahtzee!","desc":"Score the 50","when":[{"stat":"box:yahtzee","min":1}]},{"id":"y-double","game":"yahtzee","name":"Seeing Double","desc":"2 Yahtzees in one game","when":[{"stat":"yahtzees","min":2}]},{"id":"y-triple","game":"yahtzee","name":"Somebody Check Those Dice","desc":"3 or more Yahtzees in one game","when":[{"stat":"yahtzees","min":3}]},{"id":"y-ones","game":"yahtzee","name":"Lamest Yahtzee Ever","desc":"A Yahtzee of 1s","when":[{"stat":"yahtzeesOf:1","min":1}]},{"id":"y-sixes","game":"yahtzee","name":"The Big One","desc":"A Yahtzee of 6s","when":[{"stat":"yahtzeesOf:6","min":1}]},{"id":"y-chance-low","game":"yahtzee","name":"Scraping the Bottom of the Barrel, Eh?","desc":"Chance of less than 10","when":[{"stat":"box:chance","max":9}]},{"id":"y-chance-30","game":"yahtzee","name":"Chance of a Lifetime","desc":"Chance of 29 or more","when":[{"stat":"box:chance","min":29}]},{"id":"y-so-close","game":"yahtzee","name":"So Close","desc":"Finish the upper section 1 to 3 short of the bonus","when":[{"stat":"filled","min":13},{"stat":"upperTotal","min":60,"max":62}]},{"id":"y-top-heavy","game":"yahtzee","name":"Top Heavy","desc":"Upper section of 80 or more","when":[{"stat":"upperTotal","min":80}]},{"id":"y-slam","game":"yahtzee","name":"Grand Slam","desc":"Full house, both straights and a Yahtzee in one game","when":[{"stat":"box:fullHouse","min":1},{"stat":"box:smStraight","min":1},{"stat":"box:lgStraight","min":1},{"stat":"box:yahtzee","min":1}]},{"id":"y-clean","game":"yahtzee","name":"Clean Sheet","desc":"All 13 boxes filled without a single 0","when":[{"stat":"filled","min":13},{"stat":"scratches","eq":0}]},{"id":"y-scratch","game":"yahtzee","name":"Demolition Derby","desc":"5 or more scratched boxes in one game","when":[{"stat":"scratches","min":5}]},{"id":"y-300","game":"yahtzee","name":"300 Club","desc":"Finish with 300 or more","final":true,"when":[{"stat":"total","min":300}]},{"id":"y-400","game":"yahtzee","name":"400 Club","desc":"Finish with 400 or more","final":true,"when":[{"stat":"total","min":400}]},{"id":"y-participation","game":"yahtzee","name":"Participation Trophy","desc":"Fill the whole sheet and finish under 150","when":[{"stat":"filled","min":13},{"stat":"total","max":149}]},{"id":"y-photo","game":"yahtzee","name":"Photo Finish","desc":"Win by 5 points or fewer","when":[{"stat":"margin","max":5}]},{"id":"r-175","game":"rummy","name":"Monster Hand","desc":"A hand of more than 175 points","when":[{"stat":"bestRow","min":176}]},{"id":"r-250","game":"rummy","name":"Legendary Hand","desc":"A hand of more than 250 points","when":[{"stat":"bestRow","min":251}]},{"id":"r-goose","game":"rummy","name":"Goose Egg","desc":"A hand of exactly 0","when":[{"stat":"zeroRun","min":1}]},{"id":"r-ouch","game":"rummy","name":"Caught Holding the Bag","desc":"A hand below zero","when":[{"stat":"worstRow","max":-1}]},{"id":"r-hot","game":"rummy","name":"On Fire","desc":"Top score 3 hands in a row","when":[{"stat":"topRun","min":3}]},{"id":"r-hole","game":"rummy","name":"In the Hole","desc":"Finish the game below zero","final":true,"when":[{"stat":"total","max":-1}]},{"id":"r-wire","game":"rummy","name":"Wire to Wire","desc":"Lead after every hand and win","when":[{"stat":"ledAll"}]},{"id":"r-comeback","game":"rummy","name":"Never Count Me Out","desc":"Win after trailing by 150 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":150}]},{"id":"r-photo","game":"rummy","name":"Photo Finish","desc":"Win by 10 points or fewer","when":[{"stat":"margin","max":10}]},{"id":"f-2000","game":"farkle","name":"Big Turn","desc":"Bank 2,000 or more in one turn","when":[{"stat":"bestRow","min":2000}]},{"id":"f-4000","game":"farkle","name":"Let It Ride","desc":"Bank 4,000 or more in one turn","when":[{"stat":"bestRow","min":4000}]},{"id":"f-cold","game":"farkle","name":"Cold Dice","desc":"Farkle 3 turns in a row","when":[{"stat":"zeroRun","min":3}]},{"id":"f-ice","game":"farkle","name":"Ice Cold","desc":"Farkle 5 turns in a row","when":[{"stat":"zeroRun","min":5}]},{"id":"f-parking","game":"farkle","name":"Still in the Parking Lot","desc":"Never get on the board","when":[{"stat":"notOnBoard"}]},{"id":"f-steal","game":"farkle","name":"Snatched It","desc":"Win after someone else started the final round","when":[{"stat":"stole"}]},{"id":"f-wire","game":"farkle","name":"Wire to Wire","desc":"Lead after every round and win","when":[{"stat":"ledAll"}]},{"id":"f-comeback","game":"farkle","name":"Never Count Me Out","desc":"Win after trailing by 3,000 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":3000}]},{"id":"f-photo","game":"farkle","name":"Photo Finish","desc":"Win by 250 points or fewer","when":[{"stat":"margin","max":250}]},{"id":"s-nil","game":"spades","name":"Much Ado About Nothing","desc":"Make a nil bid","when":[{"stat":"nils","min":1}]},{"id":"s-blind","game":"spades","name":"Look Ma, No Eyes","desc":"Make a blind nil","when":[{"stat":"blindNils","min":1}]},{"id":"s-oops","game":"spades","name":"Nil and Void","desc":"Bid nil and take a trick","when":[{"stat":"nilsBroken","min":1}]},{"id":"s-bags","game":"spades","name":"Excess Baggage","desc":"Get the 10-bag penalty","when":[{"stat":"bagPenalties","min":1}]},{"id":"s-sandbag","game":"spades","name":"Sandbagger","desc":"Take 5 or more bags in one hand","when":[{"stat":"handBags","min":5}]},{"id":"s-nose","game":"spades","name":"On the Nose","desc":"Make exactly what you bid 3 hands in a row","when":[{"stat":"exactRun","min":3}]},{"id":"s-ten","game":"spades","name":"Perfect Ten","desc":"Bid 10 or more and make it","when":[{"stat":"topMade","min":10}]},{"id":"s-set3","game":"spades","name":"Eyes Bigger Than Your Hand","desc":"Fall short of the bid 3 times in one game","when":[{"stat":"sets","min":3}]},{"id":"s-comeback","game":"spades","name":"Never Count Me Out","desc":"Win after trailing by 150 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":150}]},{"id":"s-photo","game":"spades","name":"Photo Finish","desc":"Win by 20 points or fewer","when":[{"stat":"margin","max":20}]},{"id":"c-win1","game":"all","name":"First Win","desc":"Win a game","when":[{"stat":"wins","min":1}]},{"id":"c-win10","game":"all","name":"Double Digits","desc":"Win 10 games","when":[{"stat":"wins","min":10}]},{"id":"c-win50","game":"all","name":"Fifty Wins","desc":"Win 50 games","when":[{"stat":"wins","min":50}]},{"id":"c-games10","game":"all","name":"Regular","desc":"Finish 10 games","when":[{"stat":"games","min":10}]},{"id":"c-games100","game":"all","name":"Centurion","desc":"Finish 100 games","when":[{"stat":"games","min":100}]},{"id":"c-streak3","game":"all","name":"Hat Trick","desc":"Win 3 games in a row","when":[{"stat":"winStreak","min":3}]},{"id":"c-streak5","game":"all","name":"Unstoppable","desc":"Win 5 games in a row","when":[{"stat":"winStreak","min":5}]},{"id":"c-slump","game":"all","name":"Character Building","desc":"Lose 5 games in a row","when":[{"stat":"lossStreak","min":5}]},{"id":"c-night","game":"all","name":"Big Night","desc":"Win 3 games on the same day","when":[{"stat":"winsInADay","min":3}]},{"id":"c-marathon","game":"all","name":"Marathon","desc":"Finish 6 games on the same day","when":[{"stat":"gamesInADay","min":6}]},{"id":"c-triple","game":"all","name":"Triple Threat","desc":"Win at least 3 different games","when":[{"stat":"gameTypesWon","min":3}]},{"id":"c-yahtzee-hunter","game":"all","name":"Yahtzee Hunter","desc":"Roll a Yahtzee in 10 different games","when":[{"stat":"earned:y-yahtzee","min":10}]}]};
+const BUILTIN_ACHIEVEMENTS = {"format":"score-keeper-achievements","v":1,"since":"2026-12-17","achievements":[{"id":"y-yahtzee","game":"yahtzee","name":"Yahtzee!","desc":"Score the 50","when":[{"stat":"box:yahtzee","min":1}]},{"id":"y-double","game":"yahtzee","name":"Seeing Double","desc":"2 Yahtzees in one game","when":[{"stat":"yahtzees","min":2}]},{"id":"y-triple","game":"yahtzee","name":"Somebody Check Those Dice","desc":"3 or more Yahtzees in one game","when":[{"stat":"yahtzees","min":3}]},{"id":"y-ones","game":"yahtzee","name":"Lamest Yahtzee Ever","desc":"A Yahtzee of 1s","when":[{"stat":"yahtzeesOf:1","min":1}]},{"id":"y-sixes","game":"yahtzee","name":"The Big One","desc":"A Yahtzee of 6s","when":[{"stat":"yahtzeesOf:6","min":1}]},{"id":"y-chance-low","game":"yahtzee","name":"Scraping the Bottom of the Barrel, Eh?","desc":"Chance of less than 10","when":[{"stat":"box:chance","max":9}]},{"id":"y-chance-30","game":"yahtzee","name":"Chance of a Lifetime","desc":"Chance of 29 or more","when":[{"stat":"box:chance","min":29}]},{"id":"y-so-close","game":"yahtzee","name":"So Close","desc":"Finish the upper section 1 to 3 short of the bonus","when":[{"stat":"filled","min":13},{"stat":"upperTotal","min":60,"max":62}]},{"id":"y-top-heavy","game":"yahtzee","name":"Top Heavy","desc":"Upper section of 80 or more","when":[{"stat":"upperTotal","min":80}]},{"id":"y-slam","game":"yahtzee","name":"Grand Slam","desc":"Full house, both straights and a Yahtzee in one game","when":[{"stat":"box:fullHouse","min":1},{"stat":"box:smStraight","min":1},{"stat":"box:lgStraight","min":1},{"stat":"box:yahtzee","min":1}]},{"id":"y-clean","game":"yahtzee","name":"Clean Sheet","desc":"All 13 boxes filled without a single 0","when":[{"stat":"filled","min":13},{"stat":"scratches","eq":0}]},{"id":"y-scratch","game":"yahtzee","name":"Demolition Derby","desc":"5 or more scratched boxes in one game","when":[{"stat":"scratches","min":5}]},{"id":"y-300","game":"yahtzee","name":"300 Club","desc":"Finish with 300 or more","final":true,"when":[{"stat":"total","min":300}]},{"id":"y-400","game":"yahtzee","name":"400 Club","desc":"Finish with 400 or more","final":true,"when":[{"stat":"total","min":400}]},{"id":"y-participation","game":"yahtzee","name":"Participation Trophy","desc":"Fill the whole sheet and finish under 150","when":[{"stat":"filled","min":13},{"stat":"total","max":149}]},{"id":"y-photo","game":"yahtzee","name":"Photo Finish","desc":"Win by 5 points or fewer","when":[{"stat":"margin","max":5}]},{"id":"r-175","game":"rummy","name":"Monster Hand","desc":"A hand of more than 175 points","when":[{"stat":"bestRow","min":176}]},{"id":"r-250","game":"rummy","name":"Legendary Hand","desc":"A hand of more than 250 points","when":[{"stat":"bestRow","min":251}]},{"id":"r-goose","game":"rummy","name":"Goose Egg","desc":"A hand of exactly 0","when":[{"stat":"zeroRun","min":1}]},{"id":"r-ouch","game":"rummy","name":"Caught Holding the Bag","desc":"A hand below zero","when":[{"stat":"worstRow","max":-1}]},{"id":"r-hot","game":"rummy","name":"On Fire","desc":"Top score 3 hands in a row","when":[{"stat":"topRun","min":3}]},{"id":"r-hole","game":"rummy","name":"In the Hole","desc":"Finish the game below zero","final":true,"when":[{"stat":"total","max":-1}]},{"id":"r-wire","game":"rummy","name":"Wire to Wire","desc":"Lead after every hand and win","when":[{"stat":"ledAll"}]},{"id":"r-comeback","game":"rummy","name":"Never Count Me Out","desc":"Win after trailing by 150 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":150}]},{"id":"r-photo","game":"rummy","name":"Photo Finish","desc":"Win by 10 points or fewer","when":[{"stat":"margin","max":10}]},{"id":"f-2000","game":"farkle","name":"Big Turn","desc":"Bank 2,000 or more in one turn","when":[{"stat":"bestRow","min":2000}]},{"id":"f-4000","game":"farkle","name":"Let It Ride","desc":"Bank 4,000 or more in one turn","when":[{"stat":"bestRow","min":4000}]},{"id":"f-cold","game":"farkle","name":"Cold Dice","desc":"Farkle 3 turns in a row","when":[{"stat":"zeroRun","min":3}]},{"id":"f-ice","game":"farkle","name":"Ice Cold","desc":"Farkle 5 turns in a row","when":[{"stat":"zeroRun","min":5}]},{"id":"f-parking","game":"farkle","name":"Still in the Parking Lot","desc":"Never get on the board","when":[{"stat":"notOnBoard"}]},{"id":"f-steal","game":"farkle","name":"Snatched It","desc":"Win after someone else started the final round","when":[{"stat":"stole"}]},{"id":"f-wire","game":"farkle","name":"Wire to Wire","desc":"Lead after every round and win","when":[{"stat":"ledAll"}]},{"id":"f-comeback","game":"farkle","name":"Never Count Me Out","desc":"Win after trailing by 3,000 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":3000}]},{"id":"f-photo","game":"farkle","name":"Photo Finish","desc":"Win by 250 points or fewer","when":[{"stat":"margin","max":250}]},{"id":"h-moon","game":"hearts","name":"To the Moon!","desc":"Shoot the moon","when":[{"stat":"moons","min":1}]},{"id":"h-moon2","game":"hearts","name":"Frequent Flyer","desc":"Shoot the moon twice in one game","when":[{"stat":"moons","min":2}]},{"id":"h-25","game":"hearts","name":"One Small Step Short","desc":"Take 25 points in a hand, one short of the moon","when":[{"stat":"rowOf:25","min":1}]},{"id":"h-dodge","game":"hearts","name":"Heartless","desc":"No points 3 hands in a row","when":[{"stat":"zeroRun","min":3}]},{"id":"h-gold","game":"hearts","name":"Heart of Gold","desc":"Win with fewer than 30 points after at least 5 hands","when":[{"stat":"won"},{"stat":"total","max":29},{"stat":"rows","min":5}]},{"id":"h-broken","game":"hearts","name":"Broken Heart","desc":"Finish with 100 points or more","final":true,"when":[{"stat":"total","min":100}]},{"id":"h-wire","game":"hearts","name":"Wire to Wire","desc":"Lead after every hand and win","when":[{"stat":"ledAll"}]},{"id":"h-comeback","game":"hearts","name":"Change of Heart","desc":"Win after trailing by 30 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":30}]},{"id":"h-photo","game":"hearts","name":"Photo Finish","desc":"Win by 3 points or fewer","when":[{"stat":"margin","max":3}]},{"id":"s-nil","game":"spades","name":"Much Ado About Nothing","desc":"Make a nil bid","when":[{"stat":"nils","min":1}]},{"id":"s-blind","game":"spades","name":"Look Ma, No Eyes","desc":"Make a blind nil","when":[{"stat":"blindNils","min":1}]},{"id":"s-oops","game":"spades","name":"Nil and Void","desc":"Bid nil and take a trick","when":[{"stat":"nilsBroken","min":1}]},{"id":"s-bags","game":"spades","name":"Excess Baggage","desc":"Get the 10-bag penalty","when":[{"stat":"bagPenalties","min":1}]},{"id":"s-sandbag","game":"spades","name":"Sandbagger","desc":"Take 5 or more bags in one hand","when":[{"stat":"handBags","min":5}]},{"id":"s-nose","game":"spades","name":"On the Nose","desc":"Make exactly what you bid 3 hands in a row","when":[{"stat":"exactRun","min":3}]},{"id":"s-ten","game":"spades","name":"Perfect Ten","desc":"Bid 10 or more and make it","when":[{"stat":"topMade","min":10}]},{"id":"s-set3","game":"spades","name":"Eyes Bigger Than Your Hand","desc":"Fall short of the bid 3 times in one game","when":[{"stat":"sets","min":3}]},{"id":"s-comeback","game":"spades","name":"Never Count Me Out","desc":"Win after trailing by 150 or more","when":[{"stat":"won"},{"stat":"maxDeficit","min":150}]},{"id":"s-photo","game":"spades","name":"Photo Finish","desc":"Win by 20 points or fewer","when":[{"stat":"margin","max":20}]},{"id":"c-win1","game":"all","name":"First Win","desc":"Win a game","when":[{"stat":"wins","min":1}]},{"id":"c-win10","game":"all","name":"Double Digits","desc":"Win 10 games","when":[{"stat":"wins","min":10}]},{"id":"c-win50","game":"all","name":"Fifty Wins","desc":"Win 50 games","when":[{"stat":"wins","min":50}]},{"id":"c-games10","game":"all","name":"Regular","desc":"Finish 10 games","when":[{"stat":"games","min":10}]},{"id":"c-games100","game":"all","name":"Centurion","desc":"Finish 100 games","when":[{"stat":"games","min":100}]},{"id":"c-streak3","game":"all","name":"Hat Trick","desc":"Win 3 games in a row","when":[{"stat":"winStreak","min":3}]},{"id":"c-streak5","game":"all","name":"Unstoppable","desc":"Win 5 games in a row","when":[{"stat":"winStreak","min":5}]},{"id":"c-slump","game":"all","name":"Character Building","desc":"Lose 5 games in a row","when":[{"stat":"lossStreak","min":5}]},{"id":"c-night","game":"all","name":"Big Night","desc":"Win 3 games on the same day","when":[{"stat":"winsInADay","min":3}]},{"id":"c-marathon","game":"all","name":"Marathon","desc":"Finish 6 games on the same day","when":[{"stat":"gamesInADay","min":6}]},{"id":"c-triple","game":"all","name":"Triple Threat","desc":"Win at least 3 different games","when":[{"stat":"gameTypesWon","min":3}]},{"id":"c-yahtzee-hunter","game":"all","name":"Yahtzee Hunter","desc":"Roll a Yahtzee in 10 different games","when":[{"stat":"earned:y-yahtzee","min":10}]}]};
 // ---- src/engine.js ----
 // Scoring engine: pure functions, no DOM, no storage, no clock.
 // Design principle: like a paper sheet, the engine does not enforce game rules. Any
@@ -1073,6 +1073,37 @@ const FARKLE = {
   ],
 };
 
+// Hearts: one row per hand, each player's points taken; the lowest total wins once someone
+// reaches the target. A normal hand hands out 26 points (13 hearts and the queen of
+// spades), which only drives the "points left" hint: any number can be entered, so
+// variants (jack of diamonds -10, for example) work too.
+const HEARTS = {
+  id: 'hearts',
+  type: 'rounds',
+  name: 'Hearts',
+  roundLabel: 'Hand',
+  minPlayers: 1,
+  maxPlayers: 4,
+  minScore: -MAX_SCORE,
+  maxScore: MAX_SCORE,
+  maxRounds: 200,
+  targetPresets: [50, 75, 100],
+  defaultTarget: 100,
+  maxTarget: 99999,
+  dealer: true,
+  lowWins: true,
+  // Which way to pass cards each hand, by number of players; repeats. Display only:
+  // remove this (or a player count) and the reminder is gone.
+  passes: {3: ['left', 'right', 'none'], 4: ['left', 'right', 'across', 'none']},
+  rowTotal: 26, // points in a normal hand (a hint, never checked)
+  quickPicks: [
+    {value: 0, text: '0', small: 'no points'},
+    {rest: true, small: 'the rest'}, // offered to the last player: what is left of rowTotal
+    // Shooting the moon fills the whole row at once: v for the shooter, o for each other player.
+    {moon: {v: 0, o: 26}, text: 'Shot the moon', short: 'Moon', small: 'others +26'},
+  ],
+};
+
 // Spades: a rounds game whose boxes are worked out from bids and tricks instead of typed.
 // Each hand notes every player's bid (0 = nil) and the tricks each side took; the hand's
 // score, the running totals and the bags follow from `scoring`. Four players are two
@@ -1105,7 +1136,7 @@ const SPADES = {
   },
 };
 
-const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, spades: SPADES};
+const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS, spades: SPADES};
 
 // ---- Sides (partnerships) ---------------------------------------------------------
 // A game may carry teams: one side number per player, in column order ([0, 1, 0, 1] =
@@ -1129,6 +1160,37 @@ const validTeams = (teams, n) =>
 
 // Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
 const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
+
+// The pass reminder for hand r ('Pass left', 'No passing'), or null when there is none.
+function passFor(def, n, r) {
+  const turns = def.passes?.[n];
+  if (!turns) return null;
+  const way = turns[r % turns.length];
+  return way === 'none' ? 'No passing' : `Pass ${way}`;
+}
+
+// Games with a usual row total (Hearts): the points not yet given to the other players in
+// row r, or null when that says nothing (nobody else entered, or a moon or variant row).
+function rowLeft(def, st, r, p) {
+  if (!def.rowTotal) return null;
+  const others = (st.hands[r] ?? []).filter((v, q) => q !== p && v !== undefined);
+  const left = def.rowTotal - others.reduce((a, v) => a + v, 0);
+  return others.length && left >= 0 && left <= def.rowTotal ? left : null;
+}
+
+// The one-tap entries to show for player p in row r. `rest` becomes a plain value, and
+// only when p is the only one left to enter.
+function quickPicksFor(def, st, r, p) {
+  const row = st.hands[r] ?? [];
+  const n = st.totals.length;
+  return (def.quickPicks ?? []).flatMap((q) => {
+    if (q.moon) return n > 1 ? [q] : [];
+    if (!q.rest) return [q];
+    const left = rowLeft(def, st, r, p);
+    const last = Array.from({length: n}, (_, i) => i).every((i) => i === p || row[i] !== undefined);
+    return last && left ? [{value: left, text: `Rest: ${left}`, short: String(left), small: q.small}] : [];
+  });
+}
 
 // ---- Choices --------------------------------------------------------------------
 
@@ -1174,7 +1236,9 @@ function newGame(def, players, teams) {
 //                            Scores can still be corrected after it.
 // apply() validates and returns a new game, or throws. Games are never mutated.
 // Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round), and
-// {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand).
+// {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand). Hearts adds
+// {t:'moon', p, r, v, o}: p shot the moon in hand r, so p gets v and everyone else o (one
+// event, so one Undo; the values are kept so a later house rule never rewrites old games).
 // Bidding games (Spades) use these instead of 'score':
 //   {t:'bid', p, r, v}       p bids v in hand r (0 = nil; blind: true for a blind nil)
 //   {t:'tricks', r, v}       tricks taken, one entry per side number (null = not yet)
@@ -1232,6 +1296,10 @@ function applyRounds(def, game, event) {
     if (cur === event.v) return game;
   } else if (event.t === 'clear') {
     if (cur === undefined) return game;
+  } else if (event.t === 'moon') {
+    if (![event.v, event.o].every((v) => isValidScore(v, def.minScore, def.maxScore)))
+      throw new RangeError(`Scores are whole numbers from ${def.minScore} to ${def.maxScore}`);
+    if (game.players.every((_, q) => state.hands[r]?.[q] === (q === p ? event.v : event.o))) return game;
   } else throw new RangeError(`Unknown event ${event.t}`);
   return {...game, events: [...game.events, {...event}]};
 }
@@ -1262,7 +1330,7 @@ function applyBidding(def, game, state, event) {
 
 const isEnded = (game) => game.events.some((e) => e.t === 'end');
 
-// Winners: highest total (all tied players). A game definition may set lowWins.
+// Winners: highest total, or lowest when the game sets lowWins (all tied players).
 function winnersOf(def, totals) {
   const best = def.lowWins ? Math.min(...totals) : Math.max(...totals);
   return totals.flatMap((t, p) => (t === best ? [p] : []));
@@ -1366,6 +1434,7 @@ function deriveRounds(def, game) {
     if (e.t === 'dealer') deals.set(e.r, e.p);
     else if (e.t === 'target') target = e.v || null;
     else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;
+    else if (e.t === 'moon') hands[e.r] = Array.from({length: n}, (_, q) => (q === e.p ? e.v : e.o));
     else if (e.t === 'clear' && !def.bidding && hands[e.r]) hands[e.r][e.p] = undefined;
   }
   const bidding = def.bidding ? deriveBidding(def, game) : null;
@@ -1745,6 +1814,7 @@ function describeEvent(e, g) {
   if (e.t === 'end') return 'game ended';
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
+  if (e.t === 'moon') return `${who} shot the moon, ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   if (def.bidding) {
     const hand = `${def.roundLabel.toLowerCase()} ${e.r + 1}`;
     if (e.t === 'bid') return `${who}, ${hand}: bid ${e.v || (e.blind ? 'blind nil' : 'nil')}`;
@@ -1843,6 +1913,8 @@ const longest = (list, test) => {
   return best;
 };
 // Stats that need the game over: an achievement using one waits for the end.
+// How well a number does in this game: bigger is better, unless the lowest score wins.
+const good = (c, v) => (c.def.lowWins ? -v : v);
 const FINAL_STATS = new Set(['won', 'margin', 'lastPlace', 'ledAll', 'maxDeficit', 'stole', 'notOnBoard']);
 
 const GAME_STATS = {
@@ -1851,9 +1923,9 @@ const GAME_STATS = {
   margin: (c) => {
     // how far the outright winner finished ahead of second place
     if (!wonAlone(c) || c.n < 2) return undefined;
-    return c.st.totals[c.p] - Math.max(...c.st.totals.filter((_, q) => !mate(c, q)));
+    return good(c, c.st.totals[c.p]) - Math.max(...c.st.totals.filter((_, q) => !mate(c, q)).map((t) => good(c, t)));
   },
-  lastPlace: (c) => (c.st.complete && c.n >= 2 ? +c.st.totals.every((t, q) => mate(c, q) || t > c.st.totals[c.p]) : undefined),
+  lastPlace: (c) => (c.st.complete && c.n >= 2 ? +c.st.totals.every((t, q) => mate(c, q) || good(c, t) > good(c, c.st.totals[c.p])) : undefined),
   total: (c) => c.st.totals[c.p],
   players: (c) => c.n,
   // Yahtzee (sheet games): 'box:<category>' is the number in that box
@@ -1861,24 +1933,26 @@ const GAME_STATS = {
   upperTotal: (c) => c.st.derived?.[c.p].upperTotal,
   scratches: (c) => (c.sheet ? c.def.categories.filter((k) => c.st.scores[c.p][k.id] === 0).length : undefined),
   filled: (c) => (c.sheet ? c.st.filled[c.p] : undefined),
-  // Rounds games (Rummy hands, Farkle turns): one number per player per row
-  bestRow: (c) => (c.rows.length ? Math.max(...c.rows) : undefined),
-  worstRow: (c) => (c.rows.length ? Math.min(...c.rows) : undefined),
+  // Rounds games (Rummy and Hearts hands, Farkle turns): one number per player per row.
+  // Best and worst follow the game: in Hearts the best hand is the lowest.
+  bestRow: (c) => (c.rows.length ? (c.def.lowWins ? Math.min : Math.max)(...c.rows) : undefined),
+  worstRow: (c) => (c.rows.length ? (c.def.lowWins ? Math.max : Math.min)(...c.rows) : undefined),
   rows: (c) => (c.sheet ? undefined : c.rows.length),
   zeroRun: (c) => (c.sheet ? undefined : longest(c.rows, (v) => v === 0)), // most 0s in a row (Farkle: farkles)
   negativeRun: (c) => (c.sheet ? undefined : longest(c.rows, (v) => v < 0)),
   topRun: (c) => {
     // most rows in a row with the outright top score of the row
     if (c.sheet || c.n < 2) return undefined;
-    return longest(fullRows(c.st), (r) => c.st.hands[r].every((v, q) => mate(c, q) || v < c.st.hands[r][c.p]));
+    return longest(fullRows(c.st), (r) => c.st.hands[r].every((v, q) => mate(c, q) || good(c, v) < good(c, c.st.hands[r][c.p])));
   },
   ledAll: (c) => {
     // won after leading outright after every full row (3 rows at least)
     if (c.sheet || !wonAlone(c) || c.n < 2) return c.sheet ? undefined : 0;
     const rows = fullRows(c.st);
-    return +(rows.length >= 3 && rows.every((r) => c.st.running[r].every((t, q) => mate(c, q) || t < c.st.running[r][c.p])));
+    return +(rows.length >= 3 && rows.every((r) => c.st.running[r].every((t, q) => mate(c, q) || good(c, t) < good(c, c.st.running[r][c.p]))));
   },
-  maxDeficit: (c) => (c.sheet ? undefined : Math.max(0, ...fullRows(c.st).map((r) => Math.max(...c.st.running[r]) - c.st.running[r][c.p]))),
+  maxDeficit: (c) => (c.sheet ? undefined : Math.max(0, ...fullRows(c.st).map((r) => Math.max(...c.st.running[r].map((t) => good(c, t))) - good(c, c.st.running[r][c.p])))),
+  moons: (c) => (c.def.rowTotal && c.n >= 2 ? fullRows(c.st).filter((r) => shotMoon(c, c.st.hands[r])).length : undefined), // Hearts
   stole: (c) => (c.st.final && c.st.complete ? +(wonAlone(c) && c.st.final.p !== c.p) : undefined), // Farkle final round
   notOnBoard: (c) => (c.st.onBoard && c.st.complete ? +!c.st.onBoard[c.p] : undefined),
   // Bidding games (Spades). A player's own bids:
@@ -1893,6 +1967,12 @@ const GAME_STATS = {
   handBags: (c) => c.st.bids && Math.max(0, ...sideHands(c).map((h) => h.bags)), // most bags in one hand
   bagPenalties: (c) => sideHands(c)?.filter((h) => h.penalty).length,
 };
+// Shot the moon, however it was entered: all the points went to the others (or came off p).
+const shotMoon = (c, row) => {
+  const all = c.def.rowTotal;
+  const is = (own, rest) => row.every((v, q) => v === (q === c.p ? own : rest));
+  return is(0, all) || is(-all, 0);
+};
 const ownBids = (c) => c.st.bids?.map((row) => row?.[c.p]).filter(Boolean);
 const sideHands = (c) => c.st.results?.map((row) => row?.[sideOf(c.g, c.p)]).filter(Boolean);
 // Faces noted for a player's Yahtzees: the Yahtzee box (if 50) and each bonus check.
@@ -1901,6 +1981,8 @@ function gameStat(name, c) {
   if (name.startsWith('box:')) return c.sheet ? c.st.scores[c.p][name.slice(4)] : undefined;
   // 'yahtzeesOf:<face>': Yahtzees of that face in the game (box and bonus), where the face was noted
   if (name.startsWith('yahtzeesOf:')) return c.sheet ? yahtzeeFaces(c).filter((f) => f === Number(name.slice(11))).length : undefined;
+  // 'rowOf:<n>': hands or turns of exactly n points
+  if (name.startsWith('rowOf:')) return c.sheet ? undefined : c.rows.filter((v) => v === Number(name.slice(6))).length;
   return GAME_STATS[name]?.(c);
 }
 
@@ -1939,7 +2021,7 @@ const holds = (cond, v) =>
 
 const knownStat = (name, career) => {
   if (career) return name in CAREER_STATS || /^(games|wins|earned):[\w-]+$/.test(name);
-  return name in GAME_STATS || /^box:\w+$/.test(name) || /^yahtzeesOf:[1-6]$/.test(name);
+  return name in GAME_STATS || /^box:\w+$/.test(name) || /^yahtzeesOf:[1-6]$/.test(name) || /^rowOf:-?\d+$/.test(name);
 };
 const optNumber = (x) => x === undefined || Number.isFinite(x);
 // "since": "YYYY-MM-DD" in the file: only games finished on or after that day (local
@@ -2373,6 +2455,13 @@ const ART = {
     <g transform="rotate(16 48 66)"><rect x="32" y="6" width="38" height="54" rx="6" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
       <text x="38" y="24" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="var(--accent-ink)">A</text>
       <path d="M51 34c-4 5-8 7-8 11a4 4 0 0 0 7 2l-1 5h4l-1-5a4 4 0 0 0 7-2c0-4-4-6-8-11Z" fill="var(--accent-ink)"/></g></svg>`,
+  // A fanned hand with a heart in front of the queen of spades.
+  hearts: `<svg viewBox="0 0 96 72" aria-hidden="true">
+    <g transform="rotate(-12 48 66)"><rect x="24" y="6" width="38" height="54" rx="6" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
+      <text x="30" y="24" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="var(--ink)">Q</text>
+      <path d="M33 29c-3 4-6 5-6 8a3 3 0 0 0 5 1.5l-1 3.5h4l-1-3.5a3 3 0 0 0 5-1.5c0-3-3-4-6-8Z" fill="var(--ink)"/></g>
+    <g transform="rotate(12 48 66)"><rect x="34" y="6" width="38" height="54" rx="6" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
+      <path d="M53 46c-9-7-13-11-13-17a7 7 0 0 1 13-3.5a7 7 0 0 1 13 3.5c0 6-4 10-13 17Z" fill="var(--accent-ink)"/></g></svg>`,
   // Three dice showing the scoring faces: 1, 5, 1.
   farkle: `<svg viewBox="0 0 96 72" aria-hidden="true">
     <g transform="rotate(-8 22 46)"><rect x="4" y="30" width="34" height="34" rx="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
@@ -2494,6 +2583,7 @@ function homeView() {
         <button class="start" data-act="start" data-id="yahtzee">${ART.yahtzee}<div><b>Yahtzee</b><span>13 boxes each, bonuses added for you</span></div></button>
         <button class="start" data-act="start" data-id="rummy">${ART.rummy}<div><b>Rummy</b><span>Hand by hand, running totals, dealer and target</span></div></button>
         <button class="start" data-act="start" data-id="farkle">${ART.farkle}<div><b>Farkle</b><span>Turn by turn, one-tap Farkle, playing to 10,000</span></div></button>
+        <button class="start" data-act="start" data-id="hearts">${ART.hearts}<div><b>Hearts</b><span>Low score wins, one-tap shooting the moon, playing to 100</span></div></button>
         <button class="start" data-act="start" data-id="spades">${ART.spades}<div><b>Spades</b><span>Bids and tricks, nils and bags, partners or solo</span></div></button>
       </div></section>
       ${pair(leaderSection(), awardsSection())}
@@ -2558,13 +2648,16 @@ function gameView() {
         : `${def.roundLabel} ${st.round + 1}${st.dealer !== null ? ` · ${G.players[st.dealer]} deals` : ''}${def.bidding ? bidStatus(def, st) : ''}`
       : `Round ${st.round} of ${def.categories.length}`;
   const target = rounds ? `<button class="chip target" data-act="target">${I.flag} ${st.target ? `Target ${st.target}` : 'No target'}</button>` : '';
+  // Which way to pass cards this hand (Hearts): a reminder only.
+  const way = rounds && !st.complete ? passFor(def, G.players.length, st.round) : null;
+  const pass = way ? `<span class="chip static">${esc(way)}</span>` : '';
   let over = '';
   if (st.complete) {
     const best = st.totals[st.winners[0]];
     const won = gameStandings(G, st).filter((s) => s.won);
     const who = won.map((s) => s.name);
     const line = who.length === 1 ? `${who[0]} ${won[0].ps.length > 1 ? 'win' : 'wins'} with ${num(best)}` : `${joinNames(who)} tie at ${num(best)}`;
-    const why = st.ended ? 'Game ended.' : st.final ? 'Final round played.' : `Reached the ${st.target} target.`;
+    const why = st.ended ? 'Game ended.' : st.final ? 'Final round played.' : def.lowWins ? `${joinNames(st.reached.map((p) => G.players[p]))} reached ${st.target}, lowest total wins.` : `Reached the ${st.target} target.`;
     over = `<div class="over"><h2>${esc(line)}</h2><span class="grow"></span><span class="sub">${why}${ui.view ? '' : ' Undo reopens it.'}</span>${earnedChips(G)}</div>`;
   }
   if (ui.view) {
@@ -2577,7 +2670,7 @@ function gameView() {
       <footer class="bar"><button class="btn danger" data-act="deleteAsk" data-key="${esc(ui.view.key)}">Delete game</button><span class="sub">From the history. Read only.</span><span class="grow"></span><button class="btn" data-act="viewBack">Back to history</button></footer>`;
   }
   return `<header class="top"><button class="btn quiet" data-act="home">${I.back} Menu</button>
-      <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${target}</header>
+      <div><h1>${esc(def.name)}</h1><div class="sub">${esc(status)}</div></div><span class="grow"></span>${pass}${target}</header>
     <main data-screen="game">${over}${def.bidding ? bidsSheet(def, st) : rounds ? roundsSheet(def, st) : yahtzeeSheet(def, st)}</main>
     <footer class="bar"><button class="btn" data-act="undo" ${G.events.length || prevGame ? '' : 'disabled'}>${I.undo} Undo</button><span class="grow"></span>
       ${st.complete ? '<button class="btn" data-act="home">Menu</button><button class="btn primary" data-act="newGame">New game</button>' : '<button class="btn" data-act="end">End game</button>'}</footer>`;
@@ -2661,7 +2754,7 @@ function roundsSheet(def, st) {
     .map((_, p) => {
       const t = st.totals[p];
       // Farkle: not on the board until one turn banks entryMin (display only).
-      const note = st.onBoard && !st.onBoard[p] ? `not on the board (${num(def.entryMin)})` : st.target ? (t >= st.target ? 'reached target' : `${st.target - t} to go`) : '';
+      const note = st.onBoard && !st.onBoard[p] ? `not on the board (${num(def.entryMin)})` : st.target ? (t >= st.target ? (def.lowWins ? `reached ${st.target}` : 'reached target') : def.lowWins ? `${st.target - t} below ${st.target}` : `${st.target - t} to go`) : '';
       return `<td class="${st.winners.includes(p) ? 'won-col' : ''}"><div class="cell">${num(t)}<small>${note}</small></div></td>`;
     })
     .join('');
@@ -2816,7 +2909,8 @@ function renderPanel() {
     const n = game.players.length;
     const steps = pk.seq ? `<div class="steps">${game.players.map((_, p) => `<i class="${p <= pk.p ? 'on' : ''}"></i>`).join('')}</div>` : '';
     const what = `${def.roundLabel} ${pk.r + 1}${pk.seq ? ` · player ${pk.p + 1} of ${n}` : ' · correction'}`;
-    const head = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(what)}</div></div>${close}</div>`;
+    const left = pk.seq ? rowLeft(def, st, pk.r, pk.p) : null;
+    const head = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(what)}${left === null ? '' : ` · ${left} of ${def.rowTotal} left`}</div></div>${close}</div>`;
     const ph = v !== undefined ? num(v) : '0';
     let acts;
     if (pk.seq) {
@@ -2825,9 +2919,10 @@ function renderPanel() {
     } else {
       acts = `${v !== undefined ? '<button class="btn danger" data-act="clear">Clear</button>' : ''}<button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>OK</button>`;
     }
-    // One-tap row (Farkle): a value that saves at once, or digits added to the entry.
-    const quick = (def.quickPicks ?? [])
-      .map((q) => (q.append ? `<button class="chip" data-act="key" data-k="${q.append}">+${q.append}</button>` : `<button class="chip ${v === q.value ? 'on' : ''}" data-act="choose" data-v="${q.value}">${esc(q.text)}</button>`))
+    // One-tap row (Farkle, Hearts): a value that saves at once, digits added to the entry,
+    // or a shot moon, which fills the whole row.
+    const quick = quickPicksFor(def, st, pk.r, pk.p)
+      .map((q) => (q.moon ? `<button class="chip" data-act="moon" data-v="${q.moon.v}" data-o="${q.moon.o}">${esc(q.text)}</button>` : q.append ? `<button class="chip" data-act="key" data-k="${q.append}">+${q.append}</button>` : `<button class="chip ${v === q.value ? 'on' : ''}" data-act="choose" data-v="${q.value}">${esc(q.text)}</button>`))
       .join('');
     html = `${head}${steps}${quick ? `<div class="presets quick">${quick}</div>` : ''}<div class="pgrid"><div>${display(ph)}</div>${keypad(true)}</div><div class="acts">${acts}</div>`;
   } else if (pk.kind === 'bonus') {
@@ -2837,7 +2932,7 @@ function renderPanel() {
       <div class="picks faces">${faces}</div><div class="acts"><button class="btn" data-act="close">Cancel</button></div>`;
   } else if (pk.kind === 'target') {
     const presets = def.targetPresets.map((t) => `<button class="chip ${st.target === t ? 'on' : ''}" data-act="choose" data-v="${t}">${t}</button>`).join('');
-    html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full ${esc(def.roundLabel.toLowerCase())} leaves someone at or past it.</div></div>${close}</div>
+    html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full ${esc(def.roundLabel.toLowerCase())} leaves someone at or past it.${def.lowWins ? ' The lowest total wins.' : ''}</div></div>${close}</div>
       <div class="presets">${presets}<button class="chip ${st.target ? '' : 'on'}" data-act="choose" data-v="0">None</button></div>
       <div class="pgrid"><div>${display(st.target ? String(st.target) : 'None')}</div>${keypad(false)}</div>
       <div class="acts"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>Set</button></div>`;
@@ -2920,7 +3015,7 @@ function renderDialog() {
   } else if (d.kind === 'end') {
     const st = deriveState(defOf(game), game);
     const line = gameStandings(game, st).map((s) => `${esc(s.name)} ${num(s.total)}`).join(' · ');
-    html = `<div class="dlg"><h3>End this game?</h3><p>${line}</p><p>It goes into the history with the highest total as the winner. Undo reopens it.</p>
+    html = `<div class="dlg"><h3>End this game?</h3><p>${line}</p><p>It goes into the history with the ${defOf(game).lowWins ? 'lowest' : 'highest'} total as the winner. Undo reopens it.</p>
       <div class="acts"><button class="btn" data-act="dclose">Keep playing</button><button class="btn primary" data-act="confirmEnd">End game</button></div></div>`;
   }
   el.innerHTML = html;
@@ -3226,6 +3321,12 @@ function act(a) {
     case 'choose':
       choose(Number(a.v), a.face ? Number(a.face) : undefined);
       break;
+    case 'moon': {
+      const pk = ui.panel;
+      commit({t: 'moon', p: pk.p, r: pk.r, v: Number(a.v), o: Number(a.o)});
+      closePanel(pk.seq);
+      break;
+    }
     case 'save': {
       // Save and close: keeps a typed number (or leaves the box as it is) so the next
       // player's box can be tapped out of order.
@@ -3944,7 +4045,7 @@ function winCard(g) {
     title,
     pc: w.length === 1 ? pc(w[0].ps[0]) : 'var(--ink)',
     score: `${num((w[0] ?? sides[0]).total)} points`,
-    rest: sides.filter((s) => !s.won).sort((a, b) => b.total - a.total).map((s) => ({name: s.name, score: num(s.total), pc: pc(s.ps[0])})),
+    rest: sides.filter((s) => !s.won).sort((a, b) => (def.lowWins ? a.total - b.total : b.total - a.total)).map((s) => ({name: s.name, score: num(s.total), pc: pc(s.ps[0])})),
   };
 }
 function celebrationTap(ev) {

@@ -62,7 +62,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
 <main>
 <div class="wrap">
   <h1>Score Keeper</h1>
-  <p class="sub">Prototype 0.7 (Yahtzee, Rummy, Farkle and Spades, with game history): an e-ink tabletop scorer on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
+  <p class="sub">Prototype 0.7 (Yahtzee, Rummy, Farkle, Hearts and Spades, with game history): an e-ink tabletop scorer on a simulated <span id="deviceName">10.3″</span> monochrome e-paper panel. “Fit window” sizes it to your screen; pick a zoom for more detail.</p>
   <div class="device">
     <button class="hw power" data-btn="power" aria-label="Power / standby"></button>
     <span class="led" id="led" title="Power LED"></span>
@@ -124,7 +124,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:1
   </section>
   <section>
     <h2>Testing</h2>
-    <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="sampleFarkle">Sample Farkle</button><button class="ctl" id="sampleSpades">Sample Spades</button><button class="ctl" id="clearHistory">Clear history</button></div>
+    <div class="btns"><button class="ctl" id="sampleYahtzee">Sample Yahtzee</button><button class="ctl" id="sampleRummy">Sample Rummy</button><button class="ctl" id="sampleFarkle">Sample Farkle</button><button class="ctl" id="sampleHearts">Sample Hearts</button><button class="ctl" id="sampleSpades">Sample Spades</button><button class="ctl" id="clearHistory">Clear history</button></div>
     <p class="small">Sample games replace the current game with the same players. Yahtzee is played out with real dice and scoring for 12 of 13 rounds; Rummy plays random hands until someone passes the target (the current game's, or 500), which ends the game. New game (or Undo, entry by entry) leaves it. Finish or end one to see it in the history.</p>
   </section>
   <section>
@@ -952,6 +952,37 @@ const FARKLE = {
   ],
 };
 
+// Hearts: one row per hand, each player's points taken; the lowest total wins once someone
+// reaches the target. A normal hand hands out 26 points (13 hearts and the queen of
+// spades), which only drives the "points left" hint: any number can be entered, so
+// variants (jack of diamonds -10, for example) work too.
+const HEARTS = {
+  id: 'hearts',
+  type: 'rounds',
+  name: 'Hearts',
+  roundLabel: 'Hand',
+  minPlayers: 1,
+  maxPlayers: 4,
+  minScore: -MAX_SCORE,
+  maxScore: MAX_SCORE,
+  maxRounds: 200,
+  targetPresets: [50, 75, 100],
+  defaultTarget: 100,
+  maxTarget: 99999,
+  dealer: true,
+  lowWins: true,
+  // Which way to pass cards each hand, by number of players; repeats. Display only:
+  // remove this (or a player count) and the reminder is gone.
+  passes: {3: ['left', 'right', 'none'], 4: ['left', 'right', 'across', 'none']},
+  rowTotal: 26, // points in a normal hand (a hint, never checked)
+  quickPicks: [
+    {value: 0, text: '0', small: 'no points'},
+    {rest: true, small: 'the rest'}, // offered to the last player: what is left of rowTotal
+    // Shooting the moon fills the whole row at once: v for the shooter, o for each other player.
+    {moon: {v: 0, o: 26}, text: 'Shot the moon', short: 'Moon', small: 'others +26'},
+  ],
+};
+
 // Spades: a rounds game whose boxes are worked out from bids and tricks instead of typed.
 // Each hand notes every player's bid (0 = nil) and the tricks each side took; the hand's
 // score, the running totals and the bags follow from `scoring`. Four players are two
@@ -984,7 +1015,7 @@ const SPADES = {
   },
 };
 
-const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, spades: SPADES};
+const GAMES = {yahtzee: YAHTZEE, rummy: RUMMY, farkle: FARKLE, hearts: HEARTS, spades: SPADES};
 
 // ---- Sides (partnerships) ---------------------------------------------------------
 // A game may carry teams: one side number per player, in column order ([0, 1, 0, 1] =
@@ -1008,6 +1039,37 @@ const validTeams = (teams, n) =>
 
 // Longest number (digits, no sign) the keypad accepts for a rounds game's boxes.
 const maxDigits = (def) => String(Math.max(Math.abs(def.minScore ?? 0), def.maxScore ?? MAX_SCORE)).length;
+
+// The pass reminder for hand r ('Pass left', 'No passing'), or null when there is none.
+function passFor(def, n, r) {
+  const turns = def.passes?.[n];
+  if (!turns) return null;
+  const way = turns[r % turns.length];
+  return way === 'none' ? 'No passing' : `Pass ${way}`;
+}
+
+// Games with a usual row total (Hearts): the points not yet given to the other players in
+// row r, or null when that says nothing (nobody else entered, or a moon or variant row).
+function rowLeft(def, st, r, p) {
+  if (!def.rowTotal) return null;
+  const others = (st.hands[r] ?? []).filter((v, q) => q !== p && v !== undefined);
+  const left = def.rowTotal - others.reduce((a, v) => a + v, 0);
+  return others.length && left >= 0 && left <= def.rowTotal ? left : null;
+}
+
+// The one-tap entries to show for player p in row r. `rest` becomes a plain value, and
+// only when p is the only one left to enter.
+function quickPicksFor(def, st, r, p) {
+  const row = st.hands[r] ?? [];
+  const n = st.totals.length;
+  return (def.quickPicks ?? []).flatMap((q) => {
+    if (q.moon) return n > 1 ? [q] : [];
+    if (!q.rest) return [q];
+    const left = rowLeft(def, st, r, p);
+    const last = Array.from({length: n}, (_, i) => i).every((i) => i === p || row[i] !== undefined);
+    return last && left ? [{value: left, text: `Rest: ${left}`, short: String(left), small: q.small}] : [];
+  });
+}
 
 // ---- Choices --------------------------------------------------------------------
 
@@ -1053,7 +1115,9 @@ function newGame(def, players, teams) {
 //                            Scores can still be corrected after it.
 // apply() validates and returns a new game, or throws. Games are never mutated.
 // Rounds games use {t:'score', p, r, v} and {t:'clear', p, r} (r = 0-based round), and
-// {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand).
+// {t:'dealer', p, r} (p deals hand r; the deal then rotates one seat per hand). Hearts adds
+// {t:'moon', p, r, v, o}: p shot the moon in hand r, so p gets v and everyone else o (one
+// event, so one Undo; the values are kept so a later house rule never rewrites old games).
 // Bidding games (Spades) use these instead of 'score':
 //   {t:'bid', p, r, v}       p bids v in hand r (0 = nil; blind: true for a blind nil)
 //   {t:'tricks', r, v}       tricks taken, one entry per side number (null = not yet)
@@ -1111,6 +1175,10 @@ function applyRounds(def, game, event) {
     if (cur === event.v) return game;
   } else if (event.t === 'clear') {
     if (cur === undefined) return game;
+  } else if (event.t === 'moon') {
+    if (![event.v, event.o].every((v) => isValidScore(v, def.minScore, def.maxScore)))
+      throw new RangeError(`Scores are whole numbers from ${def.minScore} to ${def.maxScore}`);
+    if (game.players.every((_, q) => state.hands[r]?.[q] === (q === p ? event.v : event.o))) return game;
   } else throw new RangeError(`Unknown event ${event.t}`);
   return {...game, events: [...game.events, {...event}]};
 }
@@ -1141,7 +1209,7 @@ function applyBidding(def, game, state, event) {
 
 const isEnded = (game) => game.events.some((e) => e.t === 'end');
 
-// Winners: highest total (all tied players). A game definition may set lowWins.
+// Winners: highest total, or lowest when the game sets lowWins (all tied players).
 function winnersOf(def, totals) {
   const best = def.lowWins ? Math.min(...totals) : Math.max(...totals);
   return totals.flatMap((t, p) => (t === best ? [p] : []));
@@ -1245,6 +1313,7 @@ function deriveRounds(def, game) {
     if (e.t === 'dealer') deals.set(e.r, e.p);
     else if (e.t === 'target') target = e.v || null;
     else if (e.t === 'score') (hands[e.r] ??= Array(n).fill(undefined))[e.p] = e.v;
+    else if (e.t === 'moon') hands[e.r] = Array.from({length: n}, (_, q) => (q === e.p ? e.v : e.o));
     else if (e.t === 'clear' && !def.bidding && hands[e.r]) hands[e.r][e.p] = undefined;
   }
   const bidding = def.bidding ? deriveBidding(def, game) : null;
@@ -1624,6 +1693,7 @@ function describeEvent(e, g) {
   if (e.t === 'end') return 'game ended';
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
+  if (e.t === 'moon') return `${who} shot the moon, ${def.roundLabel.toLowerCase()} ${e.r + 1}`;
   if (def.bidding) {
     const hand = `${def.roundLabel.toLowerCase()} ${e.r + 1}`;
     if (e.t === 'bid') return `${who}, ${hand}: bid ${e.v || (e.blind ? 'blind nil' : 'nil')}`;
@@ -1961,7 +2031,7 @@ function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
     const names = lead.map((s) => s.name);
     const best = lead[0].total;
     if (game.events.length)
-      text(fonts.r16, g.fit(fonts.r16, `${st.complete ? 'Won' : 'High'}: ${names.length > 2 ? `${names.length} tied` : names.join(' & ')} ${best}`, 480), 32, y + ls[4]);
+      text(fonts.r16, g.fit(fonts.r16, `${st.complete ? 'Won' : def.lowWins ? 'Low' : 'High'}: ${names.length > 2 ? `${names.length} tied` : names.join(' & ')} ${best}`, 480), 32, y + ls[4]);
     homeButton(g, out, W - 16 - 16 - 220, y + (cardH - 64) / 2, 220, 64, st.complete ? 'View' : 'Resume', {type: 'resume'}, {selected: !st.complete, prefer: !st.complete});
     y += cardH + (tight ? 12 : 22);
   }
@@ -2283,7 +2353,9 @@ function statusLine(def, game, st) {
       : `Game over · ${won.map((s) => s.name).join(' & ')} ${winVerb(won)} with ${won[0].total}`;
   }
   if (def.type === 'rounds') {
-    const target = st.target ? ` / ${st.target}` : '';
+    const way = passFor(def, game.players.length, st.round);
+    const pass = way ? ` · ${way.toLowerCase()}` : '';
+    const target = st.target && !pass ? ` / ${st.target}` : '';
     if (st.final) {
       const last = st.lastTurn.p === st.final.p ? '' : ` · last turn: ${game.players[st.lastTurn.p]}`;
       return `Final round: ${game.players[st.final.p]} reached ${st.target}${last}`;
@@ -2292,12 +2364,12 @@ function statusLine(def, game, st) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
     }
-    if (!st.rounds) return `${def.roundLabel} 1${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}${st.target ? ` · target ${st.target}` : ''}`;
+    if (!st.rounds) return `${def.roundLabel} 1${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}${pass}${st.target ? ` · target ${st.target}` : ''}`;
     const lead = leadersOf(def, game, st);
     const best = lead[0].total;
     const leaders = lead.map((s) => s.name);
     const deals = st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : '';
-    return `${def.roundLabel} ${st.round + 1}${deals} · high: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
+    return `${def.roundLabel} ${st.round + 1}${deals}${pass} · ${def.lowWins ? 'low' : 'high'}: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
   }
   return `Round ${st.round} of ${def.categories.length} · ${game.players[st.current]} to play`;
 }
@@ -2484,7 +2556,9 @@ function drawRounds(g, def, game, st, ui, out) {
   const n = game.players.length;
   const colW = Math.floor((W - LABEL_W) / n);
   const colX = (p) => LABEL_W + p * colW;
-  playerHeader(g, game, st, LABEL_W, colW, st.reached, st.complete ? null : st.dealer);
+  // Marked players: at or past the target; once a low-wins game is over, its winners.
+  const marked = def.lowWins && st.complete ? st.winners : st.reached;
+  playerHeader(g, game, st, LABEL_W, colW, marked, st.complete ? null : st.dealer);
   // Tapping a player's name: make them the dealer of this hand, or change the seating.
   if (!st.complete && n > 1)
     for (let p = 0; p < n; p++) out.hits.push({x: colX(p), y: HEAD_H, w: colW, h: NAMES_H, action: {type: 'playerMenu', p}});
@@ -2539,7 +2613,7 @@ function drawRounds(g, def, game, st, ui, out) {
   box(0, ty - 1, W, 2);
   text(fonts.b20, 'TOTAL', 10, vmid(fonts.b20, ty, TOTAL_H));
   for (let p = 0; p < n; p++) {
-    const reached = st.reached.includes(p);
+    const reached = marked.includes(p);
     const x = colX(p);
     if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
     text(fonts.b20, String(st.totals[p]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
@@ -2734,9 +2808,10 @@ function pickerSpec(def, game, st, pk) {
     const current = st.hands[pk.r]?.[pk.p];
     const n = game.players.length;
     const sub = pk.seq ? `Player ${pk.p + 1} of ${n}${current === undefined ? '' : ` · now ${current}`}` : current === undefined ? `Enter the score for this ${def.roundLabel.toLowerCase()}` : `Now ${current}`;
+    const left = pk.seq ? rowLeft(def, st, pk.r, pk.p) : null;
     // In a final round the last player still to go gets Done, not Next.
     const last = pk.p >= n - 1 || (st.lastTurn?.r === pk.r && st.lastTurn.p === pk.p);
-    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub, current, choices: [], quick: def.quickPicks ?? [], keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: last ? null : game.players[pk.p + 1]} : null};
+    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub: left === null ? sub : `${sub} · ${left} of ${def.rowTotal} left`, current, choices: [], quick: quickPicksFor(def, st, pk.r, pk.p), keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: last ? null : game.players[pk.p + 1]} : null};
   }
   const row = def.categories.find((c) => c.id === pk.id) || def.counters.find((c) => c.id === pk.id);
   if (def.counters.includes(row)) {
@@ -2820,8 +2895,8 @@ function drawPicker(g, def, game, st, ui, out) {
       const qn = spec.quick.length;
       const qw = Math.floor((rw - (qn - 1) * 8) / qn);
       spec.quick.forEach((o, i) => {
-        const action = o.append ? {type: 'key', k: o.append} : {type: 'choose', v: o.value};
-        button(g, out, rx + i * (qw + 8), ky + 54, qw, kh, o.text, o.small ?? (o.append ? 'add' : ''), action, {selected: !o.append && o.value === spec.current});
+        const action = o.append ? {type: 'key', k: o.append} : o.moon ? {type: 'moon', ...o.moon} : {type: 'choose', v: o.value};
+        button(g, out, rx + i * (qw + 8), ky + 54, qw, kh, o.short ?? o.text, o.small ?? (o.append ? 'add' : ''), action, {selected: o.value !== undefined && o.value === spec.current});
       });
     } else if (spec.signed) text(fonts.r14, 'Minus hand? Tap +/− any time.', rx, ky + 58);
     if (spec.seq) {
@@ -2940,6 +3015,30 @@ function sampleRummy(def, nPlayers, rng = Math.random, target = def.defaultTarge
       totals[p] += v;
       events.push({t: 'score', p, r, v});
     }
+  }
+  return events;
+}
+
+// Hearts hands to the target: 13 hearts and the queen (13) go to random players, and now
+// and then somebody shoots the moon.
+function sampleHearts(def, nPlayers, rng = Math.random, target = def.defaultTarget ?? 100) {
+  const events = target === def.defaultTarget ? [] : [{t: 'target', v: target}];
+  if (nPlayers > 1) events.push({t: 'dealer', p: Math.floor(rng() * nPlayers), r: 0});
+  const totals = Array(nPlayers).fill(0);
+  for (let r = 0; r < def.maxRounds && Math.max(...totals) < target; r++) {
+    if (nPlayers > 1 && rng() < 0.08) {
+      const p = Math.floor(rng() * nPlayers);
+      events.push({t: 'moon', p, r, v: 0, o: def.rowTotal});
+      totals.forEach((_, q) => q !== p && (totals[q] += def.rowTotal));
+      continue;
+    }
+    const row = Array(nPlayers).fill(0);
+    for (let i = 0; i < 13; i++) row[Math.floor(rng() * nPlayers)]++;
+    row[Math.floor(rng() * nPlayers)] += 13;
+    row.forEach((v, p) => {
+      totals[p] += v;
+      events.push({t: 'score', p, r, v});
+    });
   }
   return events;
 }
@@ -3237,6 +3336,7 @@ function describe(e, g) {
   if (e.t === 'end') return 'game ended';
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
+  if (e.t === 'moon') return `${who} shot the moon · ${def.roundLabel} ${e.r + 1}`;
   if (def.type === 'rounds') return e.t === 'score' ? `${who} · ${def.roundLabel} ${e.r + 1}: ${e.v}` : `${who} · cleared ${def.roundLabel} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
   if (e.t === 'score') return `${who} · ${label(e.cat)} ${e.v}`;
@@ -3428,6 +3528,13 @@ function doAction(a) {
         break;
       }
       closePicker((changed || pk.seq) && pk.kind !== 'target' && openRow);
+      break;
+    }
+    case 'moon': {
+      // Fills everyone's box for the hand, so entry is done.
+      const openRow = pk.r >= deriveState(defOf(game), game).round;
+      commit({t: 'moon', p: pk.p, r: pk.r, v: a.v, o: a.o});
+      closePicker(openRow);
       break;
     }
     case 'clear':
@@ -4027,7 +4134,7 @@ function fillSample(id) {
   // Keep a target already chosen in the current game of this kind.
   const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
-  const sample = {rummy: sampleRummy, farkle: sampleFarkle, spades: sampleSpades}[id];
+  const sample = {rummy: sampleRummy, farkle: sampleFarkle, hearts: sampleHearts, spades: sampleSpades}[id];
   const events = sample ? sample(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
   ui.dealerPick = false;
   for (const e of events) game = apply(def, game, e);
@@ -4040,6 +4147,7 @@ function fillSample(id) {
 $('sampleYahtzee').addEventListener('click', () => fillSample('yahtzee'));
 $('sampleRummy').addEventListener('click', () => fillSample('rummy'));
 $('sampleFarkle').addEventListener('click', () => fillSample('farkle'));
+$('sampleHearts').addEventListener('click', () => fillSample('hearts'));
 $('sampleSpades').addEventListener('click', () => fillSample('spades'));
 $('clearHistory').addEventListener('click', (ev) => {
   const b = ev.currentTarget;
