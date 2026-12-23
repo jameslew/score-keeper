@@ -111,8 +111,10 @@ because the build joins all files into one script; it stops with a message if tw
 - Pinochle: a new game asks which deck, single (the usual) or double, and with four players
   whether to play individually (the usual) or as partners; "Same players as last game" repeats
   the last Pinochle game's choices. Tapping a hand goes through who won the bid and at what,
-  each side's meld (tap melds to add them up, or type the total), and after the hand is played
-  the points in tricks, where the last side gets the rest. A bid made scores meld plus tricks;
+  each side's meld (type the total, or tap melds to add them up), and after the hand is played
+  the points in tricks, where the last side gets the rest. The iPad app asks one thing per
+  screen and ends with a summary of the hand (`src/games/pinochle/flow.js`); tapping a
+  finished hand shows it again, and Bid, Meld and Tricks at the top go back to correct it. A bid made scores meld plus tricks;
   a set bidder loses the bid. Taking no points in tricks loses the meld (not in a hand without
   a bid). "Threw it in" ends a hand unplayed: the bidder loses the bid, the others score their
   meld. If several sides pass the target together the bid winner wins. Two players need no

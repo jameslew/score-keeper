@@ -150,7 +150,7 @@
   #panel .pgrid { display: block; }
   #panel .pgrid > div:first-child > .disp { position: absolute; top: var(--disp-top); right: calc(var(--disp-right) + 46px); width: 112px; }
   #panel:has(.pgrid > div:first-child > .disp) .ph .grow { padding-right: 118px; min-height: 46px; }
-  .disp, .pinstop .disp { font-size: 30px; min-height: 46px; line-height: 42px; padding: 0 12px; border-radius: 12px; }
+  .disp { font-size: 30px; min-height: 46px; line-height: 42px; padding: 0 12px; border-radius: 12px; }
   .keys, .tally .keys, .pinstop .keys { gap: 6px; }
   .keys button, .tally .keys button, .pinstop .keys button { min-height: 50px; font-size: 24px; border-radius: 12px; }
   .picks { gap: 8px; grid-template-columns: repeat(3, 1fr); }
@@ -165,7 +165,6 @@
   .dlg > .acts .btn { flex: 1 0 auto; }
   #panel > .acts { position: sticky; bottom: calc(-10px - var(--safe-b)); margin: auto -12px calc(-10px - var(--safe-b));
     padding: 4px 12px calc(10px + var(--safe-b)); background: var(--paper); }
-  .pintabs button { min-height: 44px; }
 
   /* Dialogs and the celebration card stay clear of the camera and the home bar */
   #dialog, #award { padding: calc(var(--safe-t) + 10px) calc(var(--safe-r) + 12px) calc(var(--safe-b) + 10px) calc(var(--safe-l) + 12px); }
@@ -235,18 +234,11 @@
   .tsum { padding-top: 4px; }
   .tsum b { font-size: 24px; line-height: 1.1; }
 
-  /* Pinochle: melds across the full width, a two-line keypad under them */
-  .pinstop, .pinstop .pgrid { gap: 8px; }
-  .pinmelds { gap: 5px 12px; margin-bottom: 8px; }
-  .pinmelds small { font-size: 12px; }
+  /* Pinochle: names stacked, and the panel as tall on every screen, so buttons stay put */
+  #panel:has(.pinprog) { max-height: 78vh; min-height: min(78vh, 610px); }
+  .pinstop.typed { flex: 1; align-content: space-between; }
+  .pinmelds > div { grid-template-columns: 124px repeat(var(--times), 1fr); }
   .pinmelds button { min-height: 40px; }
-  .pinsum .keys { grid-template-columns: repeat(6, 1fr); }
-  .pinsum .keys span { display: none; }
-  .pinsum .keys button { min-height: 44px; }
-  .pinsum .keys button:last-child { grid-column: span 2; }
-  .pintook { grid-template-columns: 1fr 1fr; margin-bottom: 8px; }
-  .pinrest { grid-column: 1 / -1; }
-  .pinrest .chip { min-height: 44px; }
 }
 
 /* ---- On its side: the panel stays at the right, as on the iPad ---- */
@@ -286,19 +278,34 @@
   .boxes { grid-template-columns: repeat(auto-fit, 34px); }
   .picks.nums { grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .picks.nums button { min-height: 44px; }
-  /* These two panels keep their two columns, so they get more of the width. */
-  :root:has(#panel .pintabs) { --panel-w: 420px; }
+  /* These two panels keep two columns, so they get more of the width. */
+  :root:has(#panel .pinprog) { --panel-w: 480px; }
+  :root:has(#panel .pinmelds) { --panel-w: 600px; }
+  .pinprog button { min-height: 32px; margin: 0; font-size: 12px; }
+  .pinstop.typed { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pinask { gap: 8px; }
+  .pinwho { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pinwho button { min-height: 60px; }
+  .pinwho button:last-child { grid-column: 1 / -1; }
+  .pinmelds { grid-auto-flow: column; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows), auto); gap: 4px 14px; }
+  .pinmelds > .second { display: grid; }
+  .pinmelds > div { grid-template-columns: 74px repeat(var(--times), 1fr); }
+  .pinmelds span { font-size: 12px; }
+  .pinmelds button { min-height: 40px; font-size: 14px; }
+  .pinnum strong { font-size: 30px; }
+  .pinsum :is(th, td) { padding: 6px 2px; }
+  .pintook { grid-template-columns: 1fr; gap: 5px; }
+  .pintook button { min-height: 44px; }
+  .pintook strong { font-size: 22px; }
+  .pinrest .chip { font-size: 13px; line-height: 1.15; padding: 0 10px; white-space: normal; }
+  .pinrest .note { font-size: 12px; }
+  #panel:has(.pinmelds) { gap: 4px; }
+  #panel:has(.pinmelds, .pintook) .pinprog { display: none; }
+  .pinmelds :is(span, small) { line-height: 1.05; }
   :root:has(#panel .tally) { --panel-w: 540px; }
-  :root:has(#panel .pinmelds) { --panel-w: 560px; }
-  body:has(#panel .pinmelds) .sheet .run { display: none; }
+  body:has(#panel .pinprog) .sheet .run { display: none; }
   body:has(#panel .pinmelds) .top :is(.chip, .sub), body:has(#panel .tally) .top :is(.chip, .sub) { display: none; }
-  #panel .pgrid.tally, #panel .pgrid:has(.pinmelds) { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  #panel .pgrid:has(.pinmelds) { grid-template-columns: 1.8fr 1fr; }
-  .pinmelds.many button { font-size: 13px; }
-  .pinwho button { flex-basis: 30%; min-height: 44px; }
-  .pinwho + .pgrid .keys { grid-template-columns: repeat(6, 1fr); }
-  .pinwho + .pgrid .keys span { display: none; }
-  .pinwho + .pgrid .keys button:last-child { grid-column: span 2; }
+  #panel .pgrid.tally { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .tally .note { display: none; }
   .tline .tchips { gap: 3px; }
   .tchips .chip { min-width: 32px; padding: 0 7px; font-size: 14px; }
