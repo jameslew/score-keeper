@@ -3,10 +3,13 @@
 // is the firmware main loop; the engine and renderer are what carry over.
 import {createEpaperDisplay} from '../vendor/epaper-playground/src/display.js';
 import {parseBdf} from '../vendor/epaper-playground/src/bdf.js';
-import {GAMES, maxDigits, newGame, apply, undo, deriveState, biddingOrder, fillTricks} from './engine.js';
-import {render, renderHome, renderSetup, roundsWindow, historyWindow, historyBox, setProfile, W, H} from './render.js';
+import {GAMES, maxDigits, newGame, apply, undo, deriveState} from './engine.js';
+import {render, renderHome, renderSetup, historyWindow, historyBox} from './render.js';
+import {setProfile, W, H} from './eink/base.js';
+import {roundsWindow} from './eink/rounds.js';
+import {einkOf} from './eink/games.js';
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
-import {sampleYahtzee, sampleRummy, sampleFarkle, sampleHearts, sampleSpades} from './sample.js';
+import {SAMPLES} from './sample.js';
 import {isValidGame, describeEvent, defaultPartner, pairing, seatPartners, defOf, historyRow, putHistory, syncHistory, rowGame, deleteGame, forgetGames, nameSuggestions, reorderPlayers, completeOrder} from './session.js';
 import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from './sync.js';
 
@@ -245,12 +248,12 @@ function startSeated(id, names, partner) {
 }
 function describe(e, g) {
   const def = defOf(g);
-  if (def.bidding) return describeEvent(e, g);
+  if (def.play) return describeEvent(e, g);
   const who = g.players[e.p];
   if (e.t === 'end') return 'game ended';
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
-  if (e.t === 'moon') return `${who} shot the moon · ${def.roundLabel} ${e.r + 1}`;
+  if (def.events?.[e.t]) return `${def.events[e.t].describe(who)} · ${def.roundLabel} ${e.r + 1}`;
   if (def.type === 'rounds') return e.t === 'score' ? `${who} · ${def.roundLabel} ${e.r + 1}: ${e.v}` : `${who} · cleared ${def.roundLabel} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
   if (e.t === 'score') return `${who} · ${label(e.cat)} ${e.v}`;
@@ -269,10 +272,10 @@ function focusNext() {
     ui.focusIndex = -2; // resolved after render: the cell of the open row
     return;
   }
-  if (st.current < 0) return;
-  ui.focusCol = st.current;
-  const ids = def.sheet.filter((id) => def.categories.some((c) => c.id === id) || def.counters.some((c) => c.id === id));
-  ui.focusIndex = Math.max(0, ids.findIndex((id) => st.scores[st.current][id] === undefined && def.categories.some((c) => c.id === id)));
+  const next = einkOf(def).nextBox(def, st);
+  if (!next) return;
+  ui.focusCol = next.col;
+  ui.focusIndex = next.index;
 }
 function commit(event) {
   try {
@@ -324,74 +327,35 @@ function finishOrder() {
   focusNext();
 }
 
+// What a game's own actions (games/<game>/eink.js) can see and do.
+const gameApp = {
+  get game() { return game; },
+  get def() { return defOf(game); },
+  get pk() { return ui.picker; },
+  state: () => deriveState(defOf(game), game),
+  commit,
+  openPicker,
+  reopenPicker,
+  closePicker,
+  say: (message) => (ui.message = message),
+};
+
 function doAction(a) {
   const pk = ui.picker;
+  const own = ui.screen === 'game' && game && einkOf(defOf(game)).actions;
+  if (own && Object.hasOwn(own, a.type)) {
+    own[a.type](a, gameApp);
+    return redraw();
+  }
   switch (a.type) {
     case 'none':
       return;
-    case 'cell':
-    case 'counter':
-      openPicker({p: a.p, id: a.id});
-      break;
-    case 'bonusBox': {
-      // Tap an empty box: one more check. Tap a checked one: one fewer.
-      const ctr = defOf(game).counters.find((c) => c.id === a.id);
-      const count = deriveState(defOf(game), game).counters[a.p][a.id];
-      if (a.i >= ctr.max) ui.message = `${ctr.label}: all ${ctr.max} boxes are checked; tap one to remove a check.`;
-      else commit({t: 'count', p: a.p, id: a.id, d: a.i < count ? -1 : 1});
-      break;
-    }
     case 'hand': {
       // In the hand being played, entry runs player to player; older hands are single edits.
       const seq = a.r >= deriveState(defOf(game), game).round;
       openPicker({p: a.p, r: a.r, seq});
       break;
     }
-    case 'bidHand': {
-      // Whatever the hand is missing first: bids in turn, then tricks.
-      const st = deriveState(defOf(game), game);
-      const next = biddingOrder(st, game.players.length, a.r).find((p) => !st.bids[a.r]?.[p]);
-      openPicker(next !== undefined ? {kind: 'bid', p: next, r: a.r, seq: true} : {kind: 'took', r: a.r, id: st.tricks[a.r] ? a.id : st.sides[0].id});
-      break;
-    }
-    case 'bidSet': {
-      commit({t: 'bid', p: pk.p, r: pk.r, v: a.v, ...(a.blind && {blind: true})});
-      const st = deriveState(defOf(game), game);
-      const order = biddingOrder(st, game.players.length, pk.r);
-      const at = order.indexOf(pk.p);
-      const next = pk.edit ? order[at + 1] : order.slice(at + 1).concat(order).find((p) => !st.bids[pk.r]?.[p]);
-      if (next !== undefined) reopenPicker({...pk, p: next});
-      else closePicker(true);
-      break;
-    }
-    case 'bidBack': {
-      const order = biddingOrder(deriveState(defOf(game), game), game.players.length, pk.r);
-      const at = order.indexOf(pk.p);
-      if (at > 0) reopenPicker({...pk, p: order[at - 1]});
-      break;
-    }
-    case 'editBids': // through everyone's bids again, from the first bidder
-      reopenPicker({kind: 'bid', p: biddingOrder(deriveState(defOf(game), game), game.players.length, pk.r)[0], r: pk.r, seq: true, edit: true});
-      break;
-    case 'tookSide':
-      reopenPicker({...pk, id: a.id});
-      break;
-    case 'tookSet': {
-      const n = game.players.length;
-      commit({t: 'tricks', r: pk.r, v: fillTricks(defOf(game), deriveState(defOf(game), game), n, pk.r, pk.id, a.v)});
-      const st = deriveState(defOf(game), game);
-      if (st.complete) closePicker(true);
-      else reopenPicker({...pk, id: st.sides.find(({id}) => st.tricks[pk.r][id] === null)?.id ?? pk.id});
-      break;
-    }
-    case 'nilSet':
-      commit({t: 'nil', p: a.p, r: pk.r, made: a.made});
-      if (deriveState(defOf(game), game).complete) closePicker(true);
-      break;
-    case 'handClear':
-      commit({t: 'clear', r: pk.r});
-      closePicker(true);
-      break;
     case 'partner':
       ui.setup.partner = a.q;
       ui.focusIndex = Math.max(0, layout.focusables.findIndex((f) => f.action.type === 'partner' && f.action.q === a.q));
@@ -432,10 +396,9 @@ function doAction(a) {
     case 'choose': {
       let changed;
       // Correcting an earlier hand keeps the page; filling the open hand moves on.
-      const openRow = pk.r === undefined || pk.r >= deriveState(defOf(game), game).round;
+      const openRow = pk.kind === 'target' || pk.r >= deriveState(defOf(game), game).round;
       if (pk.kind === 'target') changed = commit({t: 'target', v: a.v});
-      else if (pk.r !== undefined) changed = commit({t: 'score', p: pk.p, r: pk.r, v: a.v});
-      else changed = commit({t: 'score', p: pk.p, cat: pk.id, v: a.v});
+      else changed = commit({t: 'score', p: pk.p, r: pk.r, v: a.v});
       // Back to back until the row is done, or a final round's last turn ends the game.
       if (pk.seq && pk.p + 1 < game.players.length && !deriveState(defOf(game), game).complete) {
         openPicker({...pk, p: pk.p + 1});
@@ -444,19 +407,8 @@ function doAction(a) {
       closePicker((changed || pk.seq) && pk.kind !== 'target' && openRow);
       break;
     }
-    case 'moon': {
-      // Fills everyone's box for the hand, so entry is done.
-      const openRow = pk.r >= deriveState(defOf(game), game).round;
-      commit({t: 'moon', p: pk.p, r: pk.r, v: a.v, o: a.o});
-      closePicker(openRow);
-      break;
-    }
     case 'clear':
-      commit(pk.r !== undefined ? {t: 'clear', p: pk.p, r: pk.r} : {t: 'clear', p: pk.p, cat: pk.id});
-      closePicker(false);
-      break;
-    case 'count':
-      commit({t: 'count', p: pk.p, id: pk.id, d: a.d});
+      commit({t: 'clear', p: pk.p, r: pk.r});
       closePicker(false);
       break;
     case 'cancel':
@@ -887,8 +839,7 @@ window.addEventListener('keydown', (ev) => {
     }
   }
   const def = game && defOf(game);
-  const pickerRow = ui.picker && def.type === 'sheet' && def.categories.find((c) => c.id === ui.picker.id);
-  const keypad = ui.picker && !['bid', 'took'].includes(ui.picker.kind) && !(pickerRow?.keypad === false) && !def.counters?.some((c) => c.id === ui.picker.id);
+  const keypad = ui.picker && !einkOf(def).noKeypad?.(def, ui.picker);
   if (keypad && !ui.sleeping && (/^[0-9]$/.test(ev.key) || ev.key === '-')) {
     bumpIdle();
     ui.focusIndex = 11; // OK key, so Enter commits
@@ -1048,8 +999,7 @@ function fillSample(id) {
   // Keep a target already chosen in the current game of this kind.
   const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
-  const sample = {rummy: sampleRummy, farkle: sampleFarkle, hearts: sampleHearts, spades: sampleSpades}[id];
-  const events = sample ? sample(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
+  const events = SAMPLES[id](def, players.length, Math.random, target || undefined);
   ui.dealerPick = false;
   for (const e of events) game = apply(def, game, e);
   game = {...game, updatedAt: Date.now()};
@@ -1058,11 +1008,14 @@ function fillSample(id) {
   focusNext();
   redraw({full: true});
 }
-$('sampleYahtzee').addEventListener('click', () => fillSample('yahtzee'));
-$('sampleRummy').addEventListener('click', () => fillSample('rummy'));
-$('sampleFarkle').addEventListener('click', () => fillSample('farkle'));
-$('sampleHearts').addEventListener('click', () => fillSample('hearts'));
-$('sampleSpades').addEventListener('click', () => fillSample('spades'));
+for (const [id, def] of Object.entries(GAMES)) {
+  const b = document.createElement('button');
+  b.className = 'ctl';
+  b.id = `sample${def.name}`;
+  b.textContent = `Sample ${def.name}`;
+  b.addEventListener('click', () => fillSample(id));
+  $('clearHistory').before(b);
+}
 $('clearHistory').addEventListener('click', (ev) => {
   const b = ev.currentTarget;
   if (!b.dataset.confirm) {
@@ -1235,4 +1188,3 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 addEventListener('online', () => scheduleSync(300));
 setInterval(() => document.visibilityState === 'visible' && scheduleSync(0), 5 * 60e3);
 if (sync.server) scheduleSync(300);
-

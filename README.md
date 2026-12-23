@@ -10,29 +10,54 @@ No login, no apps: the current game is always on screen.
 
 ## Try it
 
-Open `dist/index.html` in Chrome or Edge. Double-clicking it works: no server, network
-or install needed.
+Open https://jameslew.github.io/score-keeper/ in Chrome or Edge. To run your own copy,
+build it (below) and double-click `dist/index.html`: no server or network needed.
 
 ## Develop
 
 Requires Node.js 20 or newer. There are no npm dependencies.
 
 ```sh
-node build.js                  # rebuild dist/index.html after editing src/
-node --test test/*.test.js
+node build.js                  # build dist/index.html (the e-ink prototype)
+node build-ipad.js             # build dist/ipad/ (the iPad app)
+node --test                    # all tests
 ```
+
+`dist/` is not in the repository. On every push to `main` GitHub runs the tests, builds the
+apps and publishes them (Pages, and the home server's container).
 
 ## Layout
 
 | Path | What it is | Ports to ESP32? |
 | --- | --- | --- |
-| `src/engine.js` | Pure scoring engine. Game = data definition; game in progress = player list + event log; state is derived by replaying the log (undo = drop last event). | Yes: the logic and data shapes. |
+| `src/engine.js` | Front door of the pure scoring engine; apps and tests import from here. Game = data definition; game in progress = player list + event log; state is derived by replaying the log (undo = drop last event). | Yes: the logic and data shapes. |
+| `src/engine/` | What games share: `core.js` (players, sides, winners, undo), `sheet.js` (fixed boxes, like Yahtzee), `rounds.js` (rows of numbers with running totals). | Yes |
+| `src/games/<game>/` | Everything special to one game. `game.js` is its definition plus any scoring of its own; see "Adding a game". | `game.js`: yes, one game at a time. |
 | `src/profiles.js` | Device profiles: logical size, panel scale, rotation, key placement, double-size fonts, refresh timings (E1003 timings are estimates). | Yes |
-| `src/render.js` | Draws one 800x480 1-bit frame with bitmap fonts; returns touch hit regions and the button focus order. | Layout maths and fonts carry over (Terminus BDF → u8g2). |
+| `src/render.js`, `src/eink/` | Draws one 800x480 1-bit frame with bitmap fonts; returns touch hit regions and the button focus order. | Layout maths and fonts carry over (Terminus BDF → u8g2). |
 | `src/app.js` | Browser shell: input, standby, localStorage, drives the panel simulation. | No (becomes the firmware main loop). |
 | `vendor/epaper-playground/` | MIT-licensed e-paper simulator by Balazs Bajorics, unmodified (see `THIRD_PARTY_NOTICES.md`). Partial/full refresh, ghosting, texture, 7.5" preset. | No |
-| `test/engine.test.js` | Engine tests: `node --test test/engine.test.js` | |
-| `build.js` | Bundles everything into `dist/index.html`: `node build.js` | |
+| `test/` | Tests. `test/golden/<game>.json` holds sample games with the scores they must give, as plain data. | The sample games: yes, to check the port gives the same answers. |
+| `build.js`, `bundle.js` | Bundles everything into `dist/index.html`: `node build.js` | |
+
+### Adding a game
+
+Most of the work goes in a new folder, `src/games/<game>/`:
+
+| File | What it holds | Needed? |
+| --- | --- | --- |
+| `game.js` | The definition. A game where people type a number per hand is just settings (see `rummy/`). One whose score is worked out from something else adds `play` (see `spades/` and the notes in `src/engine/rounds.js`). | Yes |
+| `ipad.js` | The menu button, and any score sheet or entry panel of its own (`src/ipad/games.js` lists what it can bring) | Yes |
+| `ipad.css` | Styles only this game uses; the build picks the file up | If it has its own panels |
+| `eink.js` | The same for the e-ink screen (`src/eink/games.js`) | If it has its own screens |
+| `stats.js` | Achievement stats only this game has | If any |
+| `sample.js` | A random sample game, for testing | Yes |
+
+Then add it to the lists in `src/engine.js`, `src/ipad/games.js` and `src/sample.js` (plus
+`src/eink/games.js` and `src/achievements.js` if it has those files), its achievements to
+`src/achievements.json`, and run `node tools/golden.js <game>` to save its sample games.
+`test/build.test.js` says what is missing. Top-level names must be unique across `src/`,
+because the build joins all files into one script; it stops with a message if two clash.
 
 ## Design principles
 
@@ -73,7 +98,7 @@ node --test test/*.test.js
   who plays with whom, and remembers it), or "No partners"; two or three play for themselves.
   Tapping a hand asks for what it's missing: every player's bid, starting left of the dealer,
   then the tricks taken (one tap: the other side gets the rest of the 13) and whether each nil
-  held. Scoring (Jim's table, `SPADES.scoring` in `src/engine.js`): 10 per trick bid, lost if the
+  held. Scoring (Jim's table, `SPADES.scoring` in `src/games/spades/game.js`): 10 per trick bid, lost if the
   side falls short; 1 per extra trick (a bag); −100 at every 10 bags; nil ±100, blind nil ±200;
   to 500. A broken nil's tricks count towards the side's bid. Bids and tricks aren't checked.
 - Partners share one score. A game carries `teams` (a side number per player) and both partners
@@ -118,7 +143,7 @@ node --test test/*.test.js
 
 1. Product experience in the browser (this prototype): Yahtzee, then Rummy, Farkle, Hearts and Spades as data definitions.
 2. Display validation with the e-paper simulation: refresh strategy, ghosting, legibility.
-3. Firmware: port `engine.js` and the renderer to the ESP32; evaluate serialx/eink-qemu (its
+3. Firmware: port the engine (one game at a time, checked against `test/golden/`) and the renderer to the ESP32; evaluate serialx/eink-qemu (its
    X4 Pro model has an 800x480 UC8179-family panel) for emulated testing.
 
 ## License
@@ -135,20 +160,20 @@ product decisions as the e-ink prototype, with a touch layout, color and real fo
 (Inter for numbers with tabular figures, Fraunces for names and titles).
 
 ```sh
-node build-ipad.js                 # rebuild dist/ipad/ after editing src/
+node build-ipad.js                 # build dist/ipad/
 node --test test/session.test.js test/themes.test.js test/birthdays.test.js
 ```
 
 | Path | What it is |
 | --- | --- |
 | `src/session.js` | Pure helpers shared by UIs: history rows, name suggestions, seating changes, history export/import. |
-| `src/ipad/` | iPad UI (`app.js`), styles, HTML template, service worker, icons. |
+| `src/ipad/` | iPad UI (`app.js`), shared pieces (`parts.js`, `rounds.js`), styles, HTML template, service worker, icons. |
 | `build-ipad.js` | Builds `dist/ipad/`: a self-contained `index.html` plus `manifest.webmanifest`, `sw.js` and `icons/`. |
 | `vendor/fonts/` | Inter and Fraunces (SIL OFL 1.1, Latin subsets from Fontsource), inlined by the build. |
 
 To install it, open https://jameslew.github.io/score-keeper/ipad/ in Safari on the iPad,
-then Share > Add to Home Screen. `.github/workflows/pages.yml` publishes the committed
-`dist/` folder to GitHub Pages on every push to `main` (the e-ink prototype is at
+then Share > Add to Home Screen. `.github/workflows/pages.yml` builds and
+publishes the apps to GitHub Pages on every push to `main` (the e-ink prototype is at
 https://jameslew.github.io/score-keeper/). Opening `index.html` from disk works
 for trying it out, but without https there is no offline cache.
 
@@ -244,7 +269,7 @@ achievements show as they happen unless a condition needs the game over or `fina
 | --- | --- |
 | `won`, `margin`, `lastPlace` | won outright, alone or with a partner (vs at least one other side); winning margin; alone in last |
 | `total`, `players` | the player's total; number of players |
-| `box:<category>` | a Yahtzee box, e.g. `box:chance` (ids in `src/engine.js`) |
+| `box:<category>` | a Yahtzee box, e.g. `box:chance` (ids in `src/games/yahtzee/game.js`) |
 | `yahtzees`, `yahtzeesOf:<1-6>`, `upperTotal`, `scratches`, `filled` | Yahtzee: Yahtzees rolled (box + bonus checks), Yahtzees of one face, upper section, 0 boxes, boxes filled |
 | `bestRow`, `worstRow`, `rows` | Rummy/Farkle/Hearts: best and worst single hand or turn (in Hearts the best is the lowest), rows played |
 | `rowOf:<n>` | hands or turns of exactly n points, e.g. `rowOf:25` |
@@ -280,7 +305,7 @@ planned next.
 | `src/sync.js` | Pure sync logic used by the apps: what changed since the last sync, merging the server's answer, tombstones for reopened games. |
 | `server/app.py` | The server (Python, FastAPI, SQLite). `POST /api/history/sync`, `GET /api/history?since=N`, `DELETE /api/history/{key}`, `GET /api/health`. Also serves `dist/` (the iPad app at `/ipad/`). |
 | `Dockerfile`, `truenas/compose.yaml` | Container (runs as UID/GID 568, data in `/data`) and the TrueNAS Custom App YAML. |
-| `.github/workflows/publish-container.yml` | Builds `ghcr.io/jameslew/score-keeper` on pushes to `main` that touch the server or `dist/`. |
+| `.github/workflows/publish-container.yml` | Builds `ghcr.io/jameslew/score-keeper` on pushes to `main` that touch the server or the apps. |
 
 Access key: set `SYNC_TOKEN` on the server (any long random string, for example from
 `openssl rand -hex 16`) and every `/api/` call except `/api/health` needs

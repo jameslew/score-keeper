@@ -1,12 +1,12 @@
-# Build the sync server container (server/ + dist/) and publish it to GitHub Container
+# Build the sync server container (server/ + the apps, built in the Dockerfile) and publish it to GitHub Container
 # Registry as ghcr.io/jameslew/score-keeper. `latest` on every push to main that touches
-# the server or the built apps; version tags (v0.2.0) publish a versioned image too.
+# the server or the apps; version tags (v0.2.0) publish a versioned image too.
 name: Publish container
 
 on:
   push:
     branches: [main]
-    paths: [server/**, dist/**, Dockerfile, .github/workflows/publish-container.yml]
+    paths: [server/**, src/**, vendor/**, 'build*.js', bundle.js, package.json, Dockerfile, .dockerignore, .github/workflows/publish-container.yml]
     tags: ["v*.*.*"]
   workflow_dispatch:
 
@@ -23,6 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node --test
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Image name

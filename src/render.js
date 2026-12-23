@@ -2,81 +2,13 @@
 // any open picker) onto a 2D context with bitmap fonts, and returns the touch hit
 // regions and the ordered list of button-focusable targets. Pure drawing: it never
 // changes state. This is the layer that would be rewritten in C for the ESP32.
-import {drawText, measureText} from '../vendor/epaper-playground/src/bdf.js';
-import {GAMES, choicesFor, thresholdProgress, winnersOf, biddingOrder, rowLeft, quickPicksFor, passFor} from './engine.js';
-import {gameStandings, rowStandings, pairing} from './session.js';
-import {PROFILES} from './profiles.js';
-
-// Logical screen size and device profile; see profiles.js. setProfile() switches both.
-export let W = 800;
-export let H = 480;
-let P = PROFILES.e1001;
-export function setProfile(profile) {
-  P = profile;
-  W = profile.W;
-  H = profile.H;
-}
-const HEAD_H = 30;
-const NAMES_H = 30;
-const TOTAL_H = 28;
-const FOOT_H = 30;
-
-function painter(ctx, fonts) {
-  const box = (x, y, w, h) => ctx.fillRect(x, y, w, h);
-  const frame = (x, y, w, h, t = 1) => {
-    box(x, y, w, t);
-    box(x, y + h - t, w, t);
-    box(x, y, t, h);
-    box(x + w - t, y, t, h);
-  };
-  // On a 2x profile, fonts that have a native double-size version (font.hi) are drawn
-  // at panel resolution; the rest are pixel-doubled by the context transform.
-  const hi = (font) => (P.scale === 2 && font.hi ? font.hi : null);
-  const measure = (font, s) => (hi(font) ? measureText(font.hi, s) / 2 : measureText(font, s));
-  const text = (font, s, x, y, align = 'left', white = false) => {
-    const w = measure(font, s);
-    const dx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
-    if (white) ctx.fillStyle = '#fff';
-    if (hi(font)) {
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      drawText(ctx, font.hi, s, Math.round(dx * 2), Math.round(y * 2));
-      ctx.restore();
-    } else drawText(ctx, font, s, Math.round(dx), Math.round(y));
-    if (white) ctx.fillStyle = '#000';
-    return w;
-  };
-  const vmid = (font, y, h) => y + Math.floor((h - font.height) / 2);
-  const fit = (font, s, max) => {
-    if (measure(font, s) <= max) return s;
-    while (s.length > 1 && measure(font, s + '…') > max) s = s.slice(0, -1);
-    return s + '…';
-  };
-  const dotted = (y) => {
-    for (let x = 0; x < W; x += 2) box(x, y, 1, 1);
-  };
-  const ring = (r, inset) => frame(r.x - inset - 1, r.y - inset - 1, r.w + 2 * inset + 2, r.h + 2 * inset + 2, 3);
-  const dialog = (PW, PH, atX) => {
-    const px = atX ?? (W - PW) / 2;
-    const py = Math.max(36, Math.floor((H - PH) / 2));
-    box(px + 6, py + 6, PW, PH);
-    ctx.fillStyle = '#fff';
-    box(px, py, PW, PH);
-    ctx.fillStyle = '#000';
-    frame(px, py, PW, PH, 3);
-    return {x: px, y: py, w: PW, h: PH};
-  };
-  const white = (x, y, w, h) => {
-    ctx.fillStyle = '#fff';
-    box(x, y, w, h);
-    ctx.fillStyle = '#000';
-  };
-  return {fonts, box, white, frame, text, vmid, fit, dotted, ring, dialog, measure};
-}
-
-// The sides ahead on points (one entry for partners), as gameStandings gives them.
-const leadersOf = (def, game, st) => gameStandings(game, {totals: st.totals, winners: winnersOf(def, st.totals)}).filter((s) => s.won);
-const winVerb = (list) => (list.length > 1 ? 'tie' : list[0].ps.length > 1 ? 'win' : 'wins');
+// Shared basics are in eink/base.js, the rounds sheet in eink/rounds.js, and what is
+// special to one game in games/<game>/eink.js (listed in eink/games.js).
+import {GAMES, rowLeft, quickPicksFor, passFor} from './engine.js';
+import {rowStandings, pairing} from './session.js';
+import {FOOT_H, H, HEAD_H, W, button, leadersOf, painter, winVerb} from './eink/base.js';
+import {drawRounds} from './eink/rounds.js';
+import {einkOf} from './eink/games.js';
 
 function clear(ctx) {
   ctx.setTransform(P.scale, 0, 0, P.scale, 0, 0);
@@ -342,7 +274,7 @@ export function render(ctx, fonts, def, game, st, ui) {
   sleepBadge(g, ui);
   box(0, HEAD_H - 2, W, 2);
 
-  const table = def.bidding ? drawBids(g, def, game, st, ui, out) : def.type === 'rounds' ? drawRounds(g, def, game, st, ui, out) : drawSheet(g, def, game, st, ui, out);
+  const table = (einkOf(def).sheet ?? drawRounds)(g, def, game, st, ui, out);
   if (ro) return readOnlyFooter(g, def, game, ui, out, home);
 
   const footY = footer(g, ui);
@@ -452,7 +384,7 @@ function statusLine(def, game, st) {
       const last = st.lastTurn.p === st.final.p ? '' : ` · last turn: ${game.players[st.lastTurn.p]}`;
       return `Final round: ${game.players[st.final.p]} reached ${st.target}${last}`;
     }
-    if (st.reached.length && !def.bidding) {
+    if (st.reached.length && !def.play) {
       const names = st.reached.map((p) => game.players[p]);
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
     }
@@ -464,27 +396,6 @@ function statusLine(def, game, st) {
     return `${def.roundLabel} ${st.round + 1}${deals}${pass} · ${def.lowWins ? 'low' : 'high'}: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
   }
   return `Round ${st.round} of ${def.categories.length} · ${game.players[st.current]} to play`;
-}
-
-function playerHeader(g, game, st, labelW, colW, marked, dealer = null) {
-  const {fonts, box, text, vmid} = g;
-  for (let p = 0; p < game.players.length; p++) {
-    const x = labelW + p * colW;
-    const cur = p === st.current;
-    if (cur) box(x, HEAD_H, colW, NAMES_H);
-    const deals = p === dealer;
-    const label = g.fit(fonts.b20, (marked.includes(p) ? '* ' : '') + game.players[p], colW - (deals ? 56 : 10));
-    text(fonts.b20, label, x + colW / 2 + (deals ? 12 : 0), vmid(fonts.b20, HEAD_H, NAMES_H), 'center', cur);
-    if (deals) dealerBadge(g, x + 6, HEAD_H + Math.floor((NAMES_H - 20) / 2), 20);
-  }
-  box(0, HEAD_H + NAMES_H - 1, W, 2);
-}
-
-// The dealer mark: a small reversed "D".
-function dealerBadge(g, x, y, s) {
-  g.box(x, y, s, s);
-  const f = s >= 20 ? g.fonts.b16 : g.fonts.r12;
-  g.text(f, 'D', x + s / 2, g.vmid(f, y, s), 'center', true);
 }
 
 // Deal order for a new game that tracks the dealer: tap players in the order they deal
@@ -541,354 +452,7 @@ function drawPlayerMenu(g, game, st, ui, out) {
   return out;
 }
 
-// ---- Yahtzee-style fixed sheet ----
-function drawSheet(g, def, game, st, ui, out) {
-  const {fonts, box, text, vmid} = g;
-  const LABEL_W = Math.round(W * 0.295);
-  const rows = def.sheet.length;
-  const ROW_H = Math.min(P.sheetRowH, Math.floor((H - HEAD_H - NAMES_H - 1 - TOTAL_H - FOOT_H) / (rows - 1)));
-  const big = ROW_H >= 36; // roomy portrait rows get larger values and hints
-  const n = game.players.length;
-  const colW = Math.floor((W - LABEL_W) / n);
-  const colX = (p) => LABEL_W + p * colW;
-  playerHeader(g, game, st, LABEL_W, colW, st.winners);
-  text(fonts.r14, 'tap a box to score', 10, vmid(fonts.r14, HEAD_H, NAMES_H));
-  const byId = (id) =>
-    def.categories.find((c) => c.id === id) || def.counters.find((c) => c.id === id) || def.derived.find((c) => c.id === id);
-  let y = HEAD_H + NAMES_H + 1;
-  const cells = [];
-  for (const id of def.sheet) {
-    const row = byId(id);
-    const isCat = def.categories.includes(row);
-    const isCounter = def.counters.includes(row);
-    const isTotal = id === def.totalId;
-    const h = isTotal ? TOTAL_H : ROW_H;
-    const valueFont = isTotal || big ? fonts.b20 : fonts.b16;
-    const labelFont = isTotal ? fonts.b20 : isCat || isCounter ? fonts.r16 : fonts.b16;
-    const hintFont = big ? fonts.r14 : fonts.r12;
-    if (big && row.hint && !isTotal) {
-      // Two lines: label, hint underneath.
-      text(labelFont, row.label, 10, y + Math.floor(h / 2) - labelFont.height);
-      text(hintFont, row.hint, 10, y + Math.floor(h / 2) + 2);
-    } else {
-      text(labelFont, row.label, 10, vmid(labelFont, y, h));
-      if (row.hint) text(hintFont, row.hint, LABEL_W - 8, vmid(hintFont, y, h) + 1, 'right');
-    }
-    for (let p = 0; p < n; p++) {
-      const x = colX(p);
-      const cx = x + colW / 2;
-      if (isCat || isCounter) {
-        if (isCat) {
-          const v = st.scores[p][id];
-          // A scratch is a 0 in the same size as any other score.
-          if (v !== undefined) text(valueFont, String(v), cx, vmid(valueFont, y, h), 'center');
-        } else if (row.boxes) {
-          // Checkboxes, tapped directly (no dialog): each takes a quarter of the cell
-          // as its touch target; the drawn box is as big as the row allows.
-          const count = st.counters[p][id];
-          const slice = colW / row.max, inner = (colW - 20) / row.max;
-          const bh = Math.min(h - (h < 30 ? 6 : 10), 30), bw = Math.min(inner - 8, Math.round(bh * 1.4)), inset = bh < 20 ? 3 : 5;
-          for (let i = 0; i < row.max; i++) {
-            const sx = Math.round(x + i * slice);
-            const bx = Math.round(x + 10 + i * inner + (inner - bw) / 2), by = y + Math.floor((h - bh) / 2);
-            g.frame(bx, by, bw, bh, 2);
-            if (i < count) box(bx + inset, by + inset, bw - 2 * inset, bh - 2 * inset);
-            out.hits.push({x: sx, y, w: Math.round(slice), h, action: {type: 'bonusBox', p, id, i}});
-          }
-        } else {
-          const count = st.counters[p][id];
-          if (count) text(valueFont, `${count}× = ${count * row.per}`, cx, vmid(valueFont, y, h), 'center');
-        }
-        // Buttons: Select on a checkbox cell adds one check.
-        const r = {p, x, y, w: colW, h, action: isCat ? {type: 'cell', p, id} : row.boxes ? {type: 'bonusBox', p, id, i: st.counters[p][id]} : {type: 'counter', p, id}};
-        if (!row.boxes) out.hits.push(r);
-        cells.push(r);
-      } else {
-        const v = st.derived[p][id];
-        if (row.threshold) {
-          const prog = thresholdProgress(def, st.scores[p], id);
-          if (prog.reached) text(valueFont, String(v), cx, vmid(valueFont, y, h), 'center');
-          else text(hintFont, `need ${prog.need}`, cx, vmid(hintFont, y, h), 'center');
-        } else text(valueFont, String(v), cx, vmid(valueFont, y, h), 'center');
-      }
-    }
-    y += h;
-    const heavy = id === 'sixes' || id === 'upperBonus' || def.sheet[def.sheet.indexOf(id) + 1] === def.totalId;
-    if (heavy) box(0, y - 1, W, 2);
-    else g.dotted(y - 1);
-  }
-  for (let p = 0; p < n; p++) box(colX(p), HEAD_H, 1, y - HEAD_H);
-  return {column: cells.filter((c) => c.p === ui.focusCol), extras: []};
-}
-
-// ---- Rounds sheet (Rummy): one row per hand, paged to fit the screen ----
-// The window follows the newest hand. With more rows than fit, an "▲ earlier" row (and
-// "▼ later" when paged back) takes one row each. Swiping the table pages too. Paging,
-// not smooth scrolling: each page is one e-ink refresh.
-export function roundsWindow(st, page) {
-  const top = HEAD_H + NAMES_H + 1;
-  const bottom = H - FOOT_H - TOTAL_H;
-  const cap = Math.floor((bottom - top) / P.roundRowH);
-  // Filled rows plus the next new hand (none once the game has been ended).
-  const total = Math.max(1, st.rounds + (st.complete && st.round >= st.rounds ? 0 : 1));
-  if (total <= cap) return {start: 0, count: total, up: false, down: false, cap, total};
-  const maxStart = total - (cap - 1);
-  const start = Math.max(0, Math.min(page ?? maxStart, maxStart));
-  const up = start > 0;
-  let count = cap - (up ? 1 : 0);
-  const down = start + count < total;
-  if (down) count -= 1;
-  return {start, count, up, down, cap, total, page: start, step: Math.max(1, cap - 3), maxStart};
-}
-
-function drawRounds(g, def, game, st, ui, out) {
-  const {fonts, box, text, vmid} = g;
-  const LABEL_W = 110;
-  const ROUND_ROW_H = P.roundRowH;
-  const n = game.players.length;
-  const colW = Math.floor((W - LABEL_W) / n);
-  const colX = (p) => LABEL_W + p * colW;
-  // Marked players: at or past the target; once a low-wins game is over, its winners.
-  const marked = def.lowWins && st.complete ? st.winners : st.reached;
-  playerHeader(g, game, st, LABEL_W, colW, marked, st.complete ? null : st.dealer);
-  // Tapping a player's name: make them the dealer of this hand, or change the seating.
-  if (!st.complete && n > 1)
-    for (let p = 0; p < n; p++) out.hits.push({x: colX(p), y: HEAD_H, w: colW, h: NAMES_H, action: {type: 'playerMenu', p}});
-  // Target score (tap to set); shown, never enforced.
-  const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
-  text(fonts.r12, 'target', 8, HEAD_H + 2);
-  text(fonts.b16, st.target ? String(st.target) : 'none', 8, HEAD_H + 13);
-  if (!ui.readOnly && (!st.target || st.target < 10000)) text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right'); // no room beside 5 digits
-  out.hits.push(targetRect);
-  const win = roundsWindow(st, ui.page);
-  let y = HEAD_H + NAMES_H + 1;
-  const cells = [];
-  const extras = [];
-  const pagers = [];
-  const pager = (label, action) => {
-    const r = {x: 0, y, w: W, h: ROUND_ROW_H, action, label};
-    pagers.push(r);
-    out.hits.push(r);
-    extras.push(r);
-    y += ROUND_ROW_H;
-    g.dotted(y - 1);
-  };
-  const noun = def.roundLabel.toLowerCase();
-  if (win.up) pager(`▲ earlier ${noun}s (${win.start} above) · or swipe down`, {type: 'page', dir: -1});
-  for (let r = win.start; r < win.start + win.count; r++) {
-    const isNew = r >= st.rounds;
-    text(isNew ? fonts.r14 : fonts.r16, `${def.roundLabel} ${r + 1}${isNew ? '…' : ''}`, 10, vmid(fonts.r16, y, ROUND_ROW_H));
-    if (r === st.round) {
-      // Tapping the open hand's label enters everyone's score from the first empty box.
-      const first = Math.max(0, game.players.findIndex((_, p) => st.hands[r]?.[p] === undefined));
-      out.hits.push({x: 0, y, w: LABEL_W, h: ROUND_ROW_H, action: {type: 'hand', p: first, r}});
-    }
-    for (let p = 0; p < n; p++) {
-      const x = colX(p);
-      const v = st.hands[r]?.[p];
-      if (st.dealerOf(r) === p) dealerBadge(g, x + 6, y + Math.floor((ROUND_ROW_H - 14) / 2), 14);
-      if (v !== undefined) {
-        // Hand score large; running total smaller at the right (bigger on tall rows).
-        const run = ROUND_ROW_H >= 28 ? fonts.r16 : fonts.r12;
-        text(fonts.b20, String(v), x + colW / 2 + 8, vmid(fonts.b20, y, ROUND_ROW_H), 'right');
-        text(run, String(st.running[r][p]), x + colW - 8, vmid(run, y, ROUND_ROW_H) + 1, 'right');
-      }
-      const cell = {p, r, x, y, w: colW, h: ROUND_ROW_H, action: {type: 'hand', p, r}};
-      out.hits.push(cell);
-      cells.push(cell);
-    }
-    y += ROUND_ROW_H;
-    g.dotted(y - 1);
-  }
-  if (win.down) pager(`▼ later ${noun}s · or swipe up`, {type: 'page', dir: 1});
-  const ty = H - FOOT_H - TOTAL_H;
-  box(0, ty - 1, W, 2);
-  text(fonts.b20, 'TOTAL', 10, vmid(fonts.b20, ty, TOTAL_H));
-  for (let p = 0; p < n; p++) {
-    const reached = marked.includes(p);
-    const x = colX(p);
-    if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
-    text(fonts.b20, String(st.totals[p]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
-    // Farkle: not on the board yet (no single turn of entryMin or more). Display only.
-    if (st.onBoard && !st.onBoard[p]) text(fonts.r12, 'not on', x + 6, ty + 2), text(fonts.r12, 'board', x + 6, ty + 14);
-  }
-  box(0, ty + TOTAL_H - 1, W, 2);
-  for (let p = 0; p < n; p++) box(colX(p), HEAD_H, 1, ty + TOTAL_H - HEAD_H);
-  // Pager rows span the full width, over the column rules.
-  for (const r of pagers) {
-    g.white(0, r.y, W, r.h - 1);
-    text(fonts.b16, r.label, W / 2, vmid(fonts.b16, r.y, r.h), 'center');
-  }
-  return {column: cells.filter((c) => c.p === ui.focusCol), extras: [...extras, targetRect]};
-}
-
-// ---- Bids and tricks sheet (Spades): one column per side, one row per hand ----
-// A cell reads "bids · tricks taken", then the hand's score and the running total.
-const bidMark = (b) => (!b ? '–' : b.v ? String(b.v) : `${b.blind ? 'blind' : 'nil'}${b.made === undefined ? '' : b.made ? '+' : '−'}`);
-function drawBids(g, def, game, st, ui, out) {
-  const {fonts, box, text, vmid} = g;
-  const LABEL_W = 110;
-  const RH = P.roundRowH;
-  const sides = st.sides;
-  const colW = Math.floor((W - LABEL_W) / sides.length);
-  const colX = (i) => LABEL_W + i * colW;
-  const dealer = st.complete ? null : st.dealer;
-  sides.forEach(({ps}, i) => {
-    const w = Math.floor(colW / ps.length);
-    ps.forEach((p, k) => {
-      const x = colX(i) + k * w, deals = p === dealer;
-      const label = g.fit(fonts.b20, (st.winners.includes(p) ? '* ' : '') + game.players[p], w - (deals ? 56 : 10));
-      text(fonts.b20, label, x + w / 2 + (deals ? 12 : 0), vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
-      if (deals) dealerBadge(g, x + (k ? 14 : 6), HEAD_H + Math.floor((NAMES_H - 20) / 2), 20);
-      if (k) text(fonts.b20, '&', x, vmid(fonts.b20, HEAD_H, NAMES_H), 'center');
-      if (!st.complete) out.hits.push({x, y: HEAD_H, w, h: NAMES_H, action: {type: 'playerMenu', p}});
-    });
-  });
-  box(0, HEAD_H + NAMES_H - 1, W, 2);
-  const targetRect = {x: 0, y: HEAD_H, w: LABEL_W, h: NAMES_H, action: {type: 'target'}};
-  text(fonts.r12, 'target', 8, HEAD_H + 2);
-  text(fonts.b16, st.target ? String(st.target) : 'none', 8, HEAD_H + 13);
-  if (!ui.readOnly && (!st.target || st.target < 10000)) text(fonts.r12, 'tap', LABEL_W - 6, HEAD_H + 16, 'right');
-  out.hits.push(targetRect);
-  const win = roundsWindow(st, ui.page);
-  let y = HEAD_H + NAMES_H + 1;
-  const cells = [], extras = [], pagers = [];
-  const pager = (label, action) => {
-    const r = {x: 0, y, w: W, h: RH, action, label};
-    pagers.push(r);
-    out.hits.push(r);
-    extras.push(r);
-    y += RH;
-    g.dotted(y - 1);
-  };
-  if (win.up) pager(`▲ earlier hands (${win.start} above) · or swipe down`, {type: 'page', dir: -1});
-  for (let r = win.start; r < win.start + win.count; r++) {
-    const lw = text(r >= st.rounds ? fonts.r14 : fonts.r16, `${def.roundLabel} ${r + 1}`, 10, vmid(fonts.r16, y, RH));
-    const d = st.dealerOf(r);
-    if (d !== null) text(fonts.r12, g.fit(fonts.r12, `D ${game.players[d]}`, LABEL_W - lw - 20), LABEL_W - 5, vmid(fonts.r12, y, RH) + 1, 'right');
-    out.hits.push({x: 0, y, w: LABEL_W, h: RH, action: {type: 'bidHand', r, id: sides[0].id}});
-    sides.forEach(({id, ps}, i) => {
-      const x = colX(i);
-      const row = ps.map((p) => st.bids[r]?.[p]);
-      const took = st.tricks[r]?.[id] ?? null;
-      const res = st.results[r]?.[id];
-      if (row.some(Boolean)) {
-        const roomy = colW > 280;
-        const bid = row.map(bidMark).join(roomy ? ' & ' : '&');
-        const t = took === null ? '' : roomy ? ` · took ${took}` : `/${took}`;
-        text(fonts.r16, `${roomy ? 'bid ' : ''}${bid}${t}`, x + 10, vmid(fonts.r16, y, RH));
-      }
-      if (res) {
-        text(fonts.b20, String(res.score), x + colW - 58, vmid(fonts.b20, y, RH), 'right');
-        text(fonts.r16, String(st.running[r][ps[0]]), x + colW - 8, vmid(fonts.r16, y, RH) + 1, 'right');
-      }
-      const cell = {ps, r, x, y, w: colW, h: RH, action: {type: 'bidHand', r, id}};
-      out.hits.push(cell);
-      cells.push(cell);
-    });
-    y += RH;
-    g.dotted(y - 1);
-  }
-  if (win.down) pager('▼ later hands · or swipe up', {type: 'page', dir: 1});
-  const ty = H - FOOT_H - TOTAL_H;
-  box(0, ty - 1, W, 2);
-  text(fonts.b20, 'TOTAL', 10, vmid(fonts.b20, ty, TOTAL_H));
-  sides.forEach(({id, ps}, i) => {
-    const x = colX(i);
-    const reached = st.reached.includes(ps[0]);
-    if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
-    text(fonts.b20, String(st.totals[ps[0]]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
-    text(fonts.r12, `${st.bags[id]} bag${st.bags[id] === 1 ? '' : 's'}`, x + 8, vmid(fonts.r12, ty, TOTAL_H), 'left', reached);
-  });
-  box(0, ty + TOTAL_H - 1, W, 2);
-  sides.forEach((_, i) => box(colX(i), HEAD_H, 1, ty + TOTAL_H - HEAD_H));
-  for (const r of pagers) {
-    g.white(0, r.y, W, r.h - 1);
-    text(fonts.b16, r.label, W / 2, vmid(fonts.b16, r.y, r.h), 'center');
-  }
-  return {column: cells.filter((c) => c.ps.includes(ui.focusCol)), extras: [...extras, targetRect]};
-}
-
-// Entry for a hand: each player's bid in turn (one tap each) ...
-function drawBidPicker(g, def, game, st, ui, out) {
-  const {fonts, text} = g;
-  const {p, r, seq} = ui.picker;
-  const n = game.players.length;
-  const order = biddingOrder(st, n, r);
-  const row = st.bids[r] ?? [];
-  const cur = row[p];
-  const rect = g.dialog(640, 316, Math.max(6, Math.min(110, W - 640 - 6)));
-  const {x: px, y: py, w: PW, h: PH} = rect;
-  text(fonts.b20, g.fit(fonts.b20, `${game.players[p]} · ${def.roundLabel} ${r + 1} bid`, 330), px + 16, py + 12);
-  const sofar = row.filter(Boolean).reduce((a, b) => a + b.v, 0);
-  text(fonts.r14, `${seq ? `${order.indexOf(p) + 1} of ${n} · ` : ''}${sofar} of ${def.tricks[n]} tricks bid`, px + PW - 16, py + 16, 'right');
-  const is = (v, blind) => !!cur && cur.v === v && cur.blind === blind;
-  const half = (PW - 40) / 2;
-  button(g, out, px + 16, py + 46, half, 46, 'Nil', '', {type: 'bidSet', v: 0}, {selected: is(0, false)});
-  button(g, out, px + 24 + half, py + 46, half, 46, 'Blind nil', '', {type: 'bidSet', v: 0, blind: true}, {selected: is(0, true)});
-  const bw = Math.floor((PW - 32 - 6 * 8) / 7);
-  for (let v = 1; v <= def.tricks[n]; v++)
-    button(g, out, px + 16 + ((v - 1) % 7) * (bw + 8), py + 100 + Math.floor((v - 1) / 7) * 52, bw, 46, String(v), '', {type: 'bidSet', v}, {selected: is(v, false), prefer: cur ? is(v, false) : v === 3});
-  const ay = py + PH - 52;
-  if (row.some(Boolean)) button(g, out, px + 16, ay, 140, 40, 'Clear hand', '', {type: 'handClear'});
-  if (seq) button(g, out, px + PW - 16 - 288, ay, 140, 40, '◀ Back', '', {type: 'bidBack'}, {disabled: order[0] === p});
-  button(g, out, px + PW - 16 - 140, ay, 140, 40, 'Close', '', {type: 'cancel'});
-  return rect;
-}
-// ... then the tricks each side took (the last side gets the rest) and how nils went.
-function drawTookPicker(g, def, game, st, ui, out) {
-  const {fonts, text, vmid} = g;
-  const {r, id: cur} = ui.picker;
-  const n = game.players.length;
-  const row = st.bids[r] ?? [];
-  const nils = row.flatMap((b, p) => (b?.v === 0 ? [p] : []));
-  const nilRows = Math.ceil(nils.length / 2);
-  const rect = g.dialog(640, 278 + nilRows * 46, Math.max(6, Math.min(110, W - 640 - 6)));
-  const {x: px, y: py, w: PW, h: PH} = rect;
-  text(fonts.b20, `${def.roundLabel} ${r + 1} · tricks taken`, px + 16, py + 12);
-  text(fonts.r14, 'Pick a side, then its tricks', px + PW - 16, py + 16, 'right');
-  const sw = Math.floor((PW - 32 - (st.sides.length - 1) * 8) / st.sides.length);
-  const tookOf = (id) => st.tricks[r]?.[id] ?? null;
-  st.sides.forEach(({id, ps}, i) => {
-    const name = `${ps.map((p) => game.players[p]).join(' & ')}: ${tookOf(id) ?? '–'}`;
-    button(g, out, px + 16 + i * (sw + 8), py + 44, sw, 52, g.fit(fonts.b20, name, sw - 12), `bid ${ps.map((p) => bidMark(row[p])).join(' & ')}`, {type: 'tookSide', id}, {selected: id === cur, font: fonts.b20});
-  });
-  const count = def.tricks[n] + 1, cols = 9;
-  const bw = Math.floor((PW - 32 - (cols - 1) * 6) / cols);
-  for (let v = 0; v < count; v++)
-    button(g, out, px + 16 + (v % cols) * (bw + 6), py + 108 + Math.floor(v / cols) * 52, bw, 46, String(v), '', {type: 'tookSet', v}, {selected: tookOf(cur) === v, prefer: tookOf(cur) === null ? v === 6 : tookOf(cur) === v});
-  nils.forEach((p, i) => {
-    const x = px + 16 + (i % 2) * ((PW - 32) / 2), y = py + 214 + Math.floor(i / 2) * 46;
-    text(fonts.r14, g.fit(fonts.r14, `${game.players[p]}'s nil`, 116), x, vmid(fonts.r14, y, 40));
-    button(g, out, x + 120, y, 84, 40, 'Made', '', {type: 'nilSet', p, made: true}, {selected: row[p].made === true});
-    button(g, out, x + 210, y, 84, 40, 'Lost', '', {type: 'nilSet', p, made: false}, {selected: row[p].made === false});
-  });
-  const ay = py + PH - 52;
-  button(g, out, px + 16, ay, 140, 40, 'Clear hand', '', {type: 'handClear'});
-  button(g, out, px + 164, ay, 150, 40, 'Change bids', '', {type: 'editBids'});
-  button(g, out, px + PW - 16 - 140, ay, 140, 40, 'Done', '', {type: 'cancel'}, {selected: true});
-  return rect;
-}
-
 // ---- Overlays ----
-function button(g, out, x, y, w, h, label, small, action, {selected = false, disabled = false, prefer = false, font} = {}) {
-  const {fonts, box, text, vmid} = g;
-  if (disabled) {
-    for (let i = 0; i < w; i += 4) box(x + i, y, 2, 1), box(x + i, y + h - 1, 2, 1);
-    for (let i = 0; i < h; i += 4) box(x, y + i, 1, 2), box(x + w - 1, y + i, 1, 2);
-  } else if (selected) box(x, y, w, h);
-  else g.frame(x, y, w, h, 2);
-  const f = font ?? (h >= 46 ? fonts.b24 : fonts.b20);
-  const ly = small ? vmid(f, y, h) - 6 : vmid(f, y, h);
-  text(f, label, x + w / 2, ly, 'center', selected);
-  if (small) text(fonts.r12, small, x + w / 2, ly + f.height - 1, 'center', selected);
-  if (disabled) return;
-  const t = {x, y, w, h, action};
-  if (prefer) out.preferred = out.focusables.length;
-  out.hits.push(t);
-  out.focusables.push(t);
-}
-
 // What the picker for the open box offers: shortcuts, keypad, sign key, counter buttons.
 function pickerSpec(def, game, st, pk) {
   const who = game.players[pk.p];
@@ -905,22 +469,14 @@ function pickerSpec(def, game, st, pk) {
     const last = pk.p >= n - 1 || (st.lastTurn?.r === pk.r && st.lastTurn.p === pk.p);
     return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub: left === null ? sub : `${sub} · ${left} of ${def.rowTotal} left`, current, choices: [], quick: quickPicksFor(def, st, pk.r, pk.p), keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: last ? null : game.players[pk.p + 1]} : null};
   }
-  const row = def.categories.find((c) => c.id === pk.id) || def.counters.find((c) => c.id === pk.id);
-  if (def.counters.includes(row)) {
-    const current = st.counters[pk.p][pk.id];
-    return {title: `${who} · ${row.label}`, sub: `${row.per} points each · now ${current}`, current, counter: row};
-  }
-  const current = st.scores[pk.p][pk.id];
-  // Sums of dice (3/4 of a kind, Chance) have no common values: keypad only.
-  const choices = row.choice.kind === 'range' ? [] : choicesFor(row);
-  return {title: `${who} · ${row.label}`, sub: current === undefined ? `Usually: ${row.hint}` : `Now ${current}`, current, row, choices, keypad: row.keypad !== false, signed: false};
+  return einkOf(def).pickerSpec(def, game, st, pk);
 }
 
 function drawPicker(g, def, game, st, ui, out) {
   out.hits = [];
   out.focusables = [];
   const {fonts, text, vmid, frame} = g;
-  const own = {bid: drawBidPicker, took: drawTookPicker}[ui.picker.kind];
+  const own = einkOf(def).pickers?.[ui.picker.kind];
   if (own) {
     out.hits.push({...own(g, def, game, st, ui, out), action: {type: 'none'}}, {x: 0, y: 0, w: W, h: H, action: {type: 'cancel'}});
     if (ui.showFocus) g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
@@ -1009,5 +565,3 @@ function drawPicker(g, def, game, st, ui, out) {
     g.ring(out.focusables[Math.min(ui.focusIndex < 0 ? out.preferred : ui.focusIndex, out.focusables.length - 1)], 3);
   return out;
 }
-
-export const ALL_GAMES = GAMES;

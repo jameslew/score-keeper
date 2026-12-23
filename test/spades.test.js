@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {SPADES as S, newGame, apply, undo, deriveState, biddingOrder, fillTricks, sidesOf} from '../src/engine.js';
+import {SPADES as S, newGame, apply, undo, deriveState, sidesOf} from '../src/engine.js';
+import {biddingOrder, fillTricks} from '../src/games/spades/game.js';
 import {historyRow, isValidGame, rowGame, gameRecord, reorderPlayers, outrightWinners, leaderboard, rowStandings, playerRecord, defaultPartner, seatPartners, describeEvent, exportHistory, importHistory} from '../src/session.js';
 import {cleanAchievements, gameAchievements, achievementsFrom} from '../src/achievements.js';
 

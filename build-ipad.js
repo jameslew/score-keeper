@@ -5,18 +5,12 @@
 // served over https, with sw.js, manifest.webmanifest and icons/ beside it.
 import {readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {bundle} from './bundle.js';
 import {compileTheme} from './src/ipad/theme-css.js';
 
 const root = new URL('./', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
 const out = (p) => new URL(`dist/ipad/${p}`, root);
-
-// Same approach as build.js: dependencies first, one shared block scope.
-const modules = ['src/engine.js', 'src/session.js', 'src/achievements.js', 'src/sync.js', 'src/themes.js', 'src/birthdays.js', 'src/ipad/app.js'];
-const strip = (src) =>
-  src
-    .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
-    .replace(/^export\s+(?=(const|let|function|class|async))/gm, '');
 
 // Themes: each folder in src/ipad/themes/ with a theme.json (see src/ipad/theme-css.js).
 // Adding a theme = add a folder and rebuild; the picker and Automatic pick it up.
@@ -36,13 +30,21 @@ const themes = readdirSync(new URL(themeDir, root), {withFileTypes: true})
 if (themes.filter((t) => t.meta.isDefault).length > 1) throw new Error('only one theme can be the default');
 const themeCss = themes.map((t) => `/* theme: ${t.meta.id} */\n${t.css}`).join('\n');
 
+// Styles only one game needs: src/games/<game>/ipad.css.
+const gameCss = readdirSync(new URL('src/games/', root), {withFileTypes: true})
+  .filter((d) => d.isDirectory() && existsSync(new URL(`src/games/${d.name}/ipad.css`, root)))
+  .map((d) => d.name)
+  .sort()
+  .map((id) => read(`src/games/${id}/ipad.css`))
+  .join('');
+
 // Achievements: the built-in list (the sync server's achievements.json can replace it).
 const achievements = JSON.parse(read('src/achievements.json'));
-const bundle = [
+const code = [
   `// ---- themes (generated from ${themeDir}) ----\nconst THEMES = ${JSON.stringify(themes.map((t) => t.meta))};`,
   `// ---- built-in achievements (src/achievements.json) ----\nconst BUILTIN_ACHIEVEMENTS = ${JSON.stringify(achievements)};`,
 ]
-  .concat(modules.map((m) => `// ---- ${m} ----\n${strip(read(m))}`))
+  .concat(bundle('src/ipad/app.js', root))
   .join('\n');
 
 // Fonts (SIL OFL 1.1, unmodified, Latin subsets from Fontsource), inlined so the app
@@ -57,8 +59,8 @@ const fonts = [
 
 const html = read('src/ipad/index.template.html')
   .replace('/*FONTS*/', () => fonts)
-  .replace('/*STYLE*/', () => `${read('src/ipad/style.css')}\n${themeCss}`)
-  .replace('/*BUNDLE*/', () => bundle);
+  .replace('/*STYLE*/', () => `${read('src/ipad/style.css')}\n${gameCss}${themeCss}`)
+  .replace('/*BUNDLE*/', () => code);
 const version = createHash('sha256').update(html).digest('hex').slice(0, 10);
 
 const manifest = {

@@ -16,27 +16,22 @@
 // Game achievements show up as soon as they're earned while the game is played (and go
 // away again on Undo), unless a condition needs the game over (won, margin, ...) or the
 // achievement says "final": true. Career achievements are earned once.
-import {GAMES, deriveState, sideOf} from './engine.js';
+import {GAMES, deriveState} from './engine.js';
 import {nameKey, outrightWinners} from './session.js';
+import {fullRows, good, longest, mate, wonAlone} from './games/stats.js';
+import {YAHTZEE_NAMED_STATS, YAHTZEE_STATS} from './games/yahtzee/stats.js';
+import {FARKLE_FINAL_STATS, FARKLE_STATS} from './games/farkle/stats.js';
+import {HEARTS_STATS} from './games/hearts/stats.js';
+import {SPADES_STATS} from './games/spades/stats.js';
 
 export const ACHIEVEMENTS_FORMAT = 'score-keeper-achievements';
 
 // ---- Stats for one player in one game --------------------------------------------
 // Each returns a number, or undefined when it doesn't apply (the condition then fails).
+// A game's own stats are in src/games/<game>/stats.js; names must be unique across games.
 
-// Partners share a score, so nobody is compared with their own partner.
-const mate = (c, q) => sideOf(c.g, q) === sideOf(c.g, c.p);
-const wonAlone = (c) => c.st.complete && c.st.winners.includes(c.p) && c.st.winners.every((q) => mate(c, q)); // the player's side, outright
-const fullRows = (st) => st.hands.flatMap((row, r) => (row.every((v) => v !== undefined) ? [r] : []));
-const longest = (list, test) => {
-  let run = 0, best = 0;
-  for (const x of list) best = Math.max(best, (run = test(x) ? run + 1 : 0));
-  return best;
-};
 // Stats that need the game over: an achievement using one waits for the end.
-// How well a number does in this game: bigger is better, unless the lowest score wins.
-const good = (c, v) => (c.def.lowWins ? -v : v);
-const FINAL_STATS = new Set(['won', 'margin', 'lastPlace', 'ledAll', 'maxDeficit', 'stole', 'notOnBoard']);
+const FINAL_STATS = new Set(['won', 'margin', 'lastPlace', 'ledAll', 'maxDeficit', ...FARKLE_FINAL_STATS]);
 
 export const GAME_STATS = {
   // Any game
@@ -49,11 +44,6 @@ export const GAME_STATS = {
   lastPlace: (c) => (c.st.complete && c.n >= 2 ? +c.st.totals.every((t, q) => mate(c, q) || good(c, t) > good(c, c.st.totals[c.p])) : undefined),
   total: (c) => c.st.totals[c.p],
   players: (c) => c.n,
-  // Yahtzee (sheet games): 'box:<category>' is the number in that box
-  yahtzees: (c) => (c.sheet ? (c.st.scores[c.p].yahtzee > 0 ? 1 : 0) + (c.st.counters[c.p].yahtzeeBonus ?? 0) : undefined),
-  upperTotal: (c) => c.st.derived?.[c.p].upperTotal,
-  scratches: (c) => (c.sheet ? c.def.categories.filter((k) => c.st.scores[c.p][k.id] === 0).length : undefined),
-  filled: (c) => (c.sheet ? c.st.filled[c.p] : undefined),
   // Rounds games (Rummy and Hearts hands, Farkle turns): one number per player per row.
   // Best and worst follow the game: in Hearts the best hand is the lowest.
   bestRow: (c) => (c.rows.length ? (c.def.lowWins ? Math.min : Math.max)(...c.rows) : undefined),
@@ -73,38 +63,25 @@ export const GAME_STATS = {
     return +(rows.length >= 3 && rows.every((r) => c.st.running[r].every((t, q) => mate(c, q) || good(c, t) < good(c, c.st.running[r][c.p]))));
   },
   maxDeficit: (c) => (c.sheet ? undefined : Math.max(0, ...fullRows(c.st).map((r) => Math.max(...c.st.running[r].map((t) => good(c, t))) - good(c, c.st.running[r][c.p])))),
-  moons: (c) => (c.def.rowTotal && c.n >= 2 ? fullRows(c.st).filter((r) => shotMoon(c, c.st.hands[r])).length : undefined), // Hearts
-  stole: (c) => (c.st.final && c.st.complete ? +(wonAlone(c) && c.st.final.p !== c.p) : undefined), // Farkle final round
-  notOnBoard: (c) => (c.st.onBoard && c.st.complete ? +!c.st.onBoard[c.p] : undefined),
-  // Bidding games (Spades). A player's own bids:
-  nils: (c) => ownBids(c)?.filter((b) => b.v === 0 && b.made).length, // nils made, blind ones included
-  blindNils: (c) => ownBids(c)?.filter((b) => b.blind && b.made).length,
-  nilsBroken: (c) => ownBids(c)?.filter((b) => b.v === 0 && b.made === false).length,
-  topBid: (c) => (ownBids(c)?.length ? Math.max(...ownBids(c).map((b) => b.v)) : undefined),
-  // and what their side did with them, over the scored hands:
-  sets: (c) => sideHands(c)?.filter((h) => !h.made).length, // hands short of the bid
-  exactRun: (c) => c.st.bids && longest(sideHands(c), (h) => h.bid > 0 && h.took === h.bid), // bids made on the nose in a row
-  topMade: (c) => c.st.bids && Math.max(0, ...sideHands(c).map((h) => (h.made ? h.bid : 0))), // highest bid made
-  handBags: (c) => c.st.bids && Math.max(0, ...sideHands(c).map((h) => h.bags)), // most bags in one hand
-  bagPenalties: (c) => sideHands(c)?.filter((h) => h.penalty).length,
+  // Each game's own
+  ...YAHTZEE_STATS,
+  ...FARKLE_STATS,
+  ...HEARTS_STATS,
+  ...SPADES_STATS,
 };
-// Shot the moon, however it was entered: all the points went to the others (or came off p).
-const shotMoon = (c, row) => {
-  const all = c.def.rowTotal;
-  const is = (own, rest) => row.every((v, q) => v === (q === c.p ? own : rest));
-  return is(0, all) || is(-all, 0);
-};
-const ownBids = (c) => c.st.bids?.map((row) => row?.[c.p]).filter(Boolean);
-const sideHands = (c) => c.st.results?.map((row) => row?.[sideOf(c.g, c.p)]).filter(Boolean);
-// Faces noted for a player's Yahtzees: the Yahtzee box (if 50) and each bonus check.
-const yahtzeeFaces = (c) => [...(c.st.scores[c.p].yahtzee > 0 ? [c.st.faces[c.p].yahtzee] : []), ...(c.st.counterFaces[c.p].yahtzeeBonus ?? [])];
-function gameStat(name, c) {
-  if (name.startsWith('box:')) return c.sheet ? c.st.scores[c.p][name.slice(4)] : undefined;
-  // 'yahtzeesOf:<face>': Yahtzees of that face in the game (box and bonus), where the face was noted
-  if (name.startsWith('yahtzeesOf:')) return c.sheet ? yahtzeeFaces(c).filter((f) => f === Number(name.slice(11))).length : undefined;
+// Stats named with a part after the colon: {ok: what may follow it, of(c, part)}.
+const NAMED_STATS = {
+  ...YAHTZEE_NAMED_STATS,
   // 'rowOf:<n>': hands or turns of exactly n points
-  if (name.startsWith('rowOf:')) return c.sheet ? undefined : c.rows.filter((v) => v === Number(name.slice(6))).length;
-  return GAME_STATS[name]?.(c);
+  rowOf: {ok: /^-?\d+$/, of: (c, v) => (c.sheet ? undefined : c.rows.filter((x) => x === Number(v)).length)},
+};
+const namedStat = (name) => {
+  const [kind, part] = name.split(/:(.*)/s);
+  return part !== undefined && Object.hasOwn(NAMED_STATS, kind) ? {...NAMED_STATS[kind], part} : null;
+};
+function gameStat(name, c) {
+  const named = namedStat(name);
+  return named ? named.of(c, named.part) : GAME_STATS[name]?.(c);
 }
 
 // ---- Career stats: one player's finished games, oldest first ----------------------
@@ -142,7 +119,8 @@ const holds = (cond, v) =>
 
 const knownStat = (name, career) => {
   if (career) return name in CAREER_STATS || /^(games|wins|earned):[\w-]+$/.test(name);
-  return name in GAME_STATS || /^box:\w+$/.test(name) || /^yahtzeesOf:[1-6]$/.test(name) || /^rowOf:-?\d+$/.test(name);
+  const named = namedStat(name);
+  return named ? named.ok.test(named.part) : name in GAME_STATS;
 };
 const optNumber = (x) => x === undefined || Number.isFinite(x);
 // "since": "YYYY-MM-DD" in the file: only games finished on or after that day (local

@@ -1,5 +1,13 @@
-# Score Keeper sync server: shared game history API + the built web apps (dist/).
+# Score Keeper sync server: shared game history API + the web apps, built here from src/.
 # Same setup as Release Radar: Python slim, UID/GID 568 (TrueNAS "apps" user), SQLite in /data.
+# The apps are plain files, so build them once on the machine doing the build.
+FROM --platform=$BUILDPLATFORM node:22-slim AS apps
+WORKDIR /build
+COPY build.js build-ipad.js bundle.js package.json ./
+COPY src ./src
+COPY vendor ./vendor
+RUN node build.js && node build-ipad.js
+
 FROM python:3.12-slim
 
 ARG SCORE_KEEPER_REVISION=development
@@ -22,7 +30,7 @@ RUN pip install --no-cache-dir -r server/requirements.txt \
     && mkdir -p /data && chown 568:568 /data
 
 COPY server/__init__.py server/app.py ./server/
-COPY dist ./dist
+COPY --from=apps /build/dist ./dist
 
 USER 568:568
 EXPOSE 8000

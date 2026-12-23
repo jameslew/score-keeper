@@ -12,7 +12,8 @@ desktop.ini
 tmp/
 *.log
 
-# dist/index.html is committed on purpose: it is the double-click prototype.
+# Built apps (node build.js, node build-ipad.js); GitHub builds its own copy to publish
+dist/
 
 # Device sync leftovers
 *.bundle

@@ -2,31 +2,12 @@
 // (opens from disk or as a hosted page; no server or network needed).
 //   node build.js
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {bundle} from './bundle.js';
 
 const root = new URL('./', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
 
-// Order matters: dependencies first. All modules share one block scope.
-const modules = [
-  'vendor/epaper-playground/src/noise.js',
-  'vendor/epaper-playground/src/bitmap.js',
-  'vendor/epaper-playground/src/bdf.js',
-  'vendor/epaper-playground/src/panel.js',
-  'vendor/epaper-playground/src/display.js',
-  'vendor/epaper-playground/src/presets.js',
-  'src/engine.js',
-  'src/session.js',
-  'src/sync.js',
-  'src/profiles.js',
-  'src/render.js',
-  'src/sample.js',
-  'src/app.js',
-];
-const strip = (src) =>
-  src
-    .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
-    .replace(/^export\s+(?=(const|let|function|class|async))/gm, '');
-const bundle = modules.map((m) => `// ---- ${m} ----\n${strip(read(m))}`).join('\n');
+const code = bundle('src/app.js', root);
 
 // Keep ASCII, Latin-1, general punctuation, arrows and geometric shapes.
 const keep = (cp) =>
@@ -81,7 +62,7 @@ const fonts = Object.fromEntries(fontIds.map((id) => [id, trimBdf(read(`vendor/e
 
 const html = read('src/index.template.html')
   .replace('/*FONTS*/', () => JSON.stringify(fonts))
-  .replace('/*BUNDLE*/', () => bundle);
+  .replace('/*BUNDLE*/', () => code);
 mkdirSync(new URL('dist/', root), {recursive: true});
 writeFileSync(new URL('dist/index.html', root), html);
 console.log(`dist/index.html ${(html.length / 1024).toFixed(0)} KB`);
