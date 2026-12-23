@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {SPADES as S, newGame, apply, undo, deriveState, biddingOrder, fillTricks, sidesOf} from '../src/engine.js';
-import {historyRow, isValidGame, rowGame, gameRecord, reorderPlayers, outrightWinners, rowStandings, playerRecord, defaultPartner, seatPartners, describeEvent, exportHistory, importHistory} from '../src/session.js';
+import {historyRow, isValidGame, rowGame, gameRecord, reorderPlayers, outrightWinners, leaderboard, rowStandings, playerRecord, defaultPartner, seatPartners, describeEvent, exportHistory, importHistory} from '../src/session.js';
 import {cleanAchievements, gameAchievements, achievementsFrom} from '../src/achievements.js';
 
 const FOUR = ['Ann', 'Bob', 'Cat', 'Dan'];
@@ -69,6 +69,7 @@ test('reaching the target ends the game with both partners as the one winning si
   assert.deepEqual([row.winners, outrightWinners(row)], [[0, 2], [0, 2]]);
   assert.deepEqual(rowStandings(row).map((s) => [s.name, s.total, s.won]), [['Ann & Cat', 100, true], ['Bob & Dan', 21, false]]);
   assert.equal(playerRecord([row], 'cat').wins, 1);
+  assert.deepEqual(leaderboard([row], 'all', 3000).leaders.map((l) => l.name).sort(), ['Ann', 'Cat']);
   assert.equal(playerRecord([row], 'bob').losses, 1);
   // Sides level: a tie for all four, a win for nobody.
   const tie = historyRow(play(FOUR, [...hand(0, [3, 3, 3, 3], [6, 6]), {t: 'end'}]), true);
