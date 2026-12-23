@@ -2,7 +2,7 @@
 // Same engine and the same product decisions as the e-ink prototype, with a touch UI
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
-import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
+import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress, rowLeft, quickPicksFor} from '../engine.js';
 import {weekLeaders, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
@@ -72,6 +72,13 @@ const ART = {
     <g transform="rotate(16 48 66)"><rect x="32" y="6" width="38" height="54" rx="6" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
       <text x="38" y="24" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="var(--accent-ink)">A</text>
       <path d="M51 34c-4 5-8 7-8 11a4 4 0 0 0 7 2l-1 5h4l-1-5a4 4 0 0 0 7-2c0-4-4-6-8-11Z" fill="var(--accent-ink)"/></g></svg>`,
+  // A fanned hand with a heart in front of the queen of spades.
+  hearts: `<svg viewBox="0 0 96 72" aria-hidden="true">
+    <g transform="rotate(-12 48 66)"><rect x="24" y="6" width="38" height="54" rx="6" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
+      <text x="30" y="24" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="15" fill="var(--ink)">Q</text>
+      <path d="M33 29c-3 4-6 5-6 8a3 3 0 0 0 5 1.5l-1 3.5h4l-1-3.5a3 3 0 0 0 5-1.5c0-3-3-4-6-8Z" fill="var(--ink)"/></g>
+    <g transform="rotate(12 48 66)"><rect x="34" y="6" width="38" height="54" rx="6" fill="var(--accent)" stroke="var(--accent)" stroke-width="2.5"/>
+      <path d="M53 46c-9-7-13-11-13-17a7 7 0 0 1 13-3.5a7 7 0 0 1 13 3.5c0 6-4 10-13 17Z" fill="var(--accent-ink)"/></g></svg>`,
   // Three dice showing the scoring faces: 1, 5, 1.
   farkle: `<svg viewBox="0 0 96 72" aria-hidden="true">
     <g transform="rotate(-8 22 46)"><rect x="4" y="30" width="34" height="34" rx="7" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>
@@ -187,6 +194,7 @@ function homeView() {
         <button class="start" data-act="start" data-id="yahtzee">${ART.yahtzee}<div><b>Yahtzee</b><span>13 boxes each, bonuses added for you</span></div></button>
         <button class="start" data-act="start" data-id="rummy">${ART.rummy}<div><b>Rummy</b><span>Hand by hand, running totals, dealer and target</span></div></button>
         <button class="start" data-act="start" data-id="farkle">${ART.farkle}<div><b>Farkle</b><span>Turn by turn, one-tap Farkle, playing to 10,000</span></div></button>
+        <button class="start" data-act="start" data-id="hearts">${ART.hearts}<div><b>Hearts</b><span>Low score wins, one-tap shooting the moon, playing to 100</span></div></button>
       </div></section>
       ${pair(leaderboard(), awardsSection())}
       <section><div class="sechead"><h2>History</h2>
@@ -244,7 +252,7 @@ function gameView() {
     const best = st.totals[st.winners[0]];
     const who = st.winners.map((p) => G.players[p]);
     const line = who.length === 1 ? `${who[0]} wins with ${num(best)}` : `${joinNames(who)} tie at ${num(best)}`;
-    const why = st.ended ? 'Game ended.' : st.final ? 'Final round played.' : `Reached the ${st.target} target.`;
+    const why = st.ended ? 'Game ended.' : st.final ? 'Final round played.' : def.lowWins ? `${joinNames(st.reached.map((p) => G.players[p]))} reached ${st.target}, lowest total wins.` : `Reached the ${st.target} target.`;
     over = `<div class="over"><h2>${esc(line)}</h2><span class="grow"></span><span class="sub">${why}${ui.view ? '' : ' Undo reopens it.'}</span>${earnedChips(G)}</div>`;
   }
   if (ui.view) {
@@ -341,7 +349,7 @@ function roundsSheet(def, st) {
     .map((_, p) => {
       const t = st.totals[p];
       // Farkle: not on the board until one turn banks entryMin (display only).
-      const note = st.onBoard && !st.onBoard[p] ? `not on the board (${num(def.entryMin)})` : st.target ? (t >= st.target ? 'reached target' : `${st.target - t} to go`) : '';
+      const note = st.onBoard && !st.onBoard[p] ? `not on the board (${num(def.entryMin)})` : st.target ? (t >= st.target ? (def.lowWins ? `reached ${st.target}` : 'reached target') : def.lowWins ? `${st.target - t} below ${st.target}` : `${st.target - t} to go`) : '';
       return `<td class="${st.winners.includes(p) ? 'won-col' : ''}"><div class="cell">${num(t)}<small>${note}</small></div></td>`;
     })
     .join('');
@@ -405,7 +413,8 @@ function renderPanel() {
     const n = game.players.length;
     const steps = pk.seq ? `<div class="steps">${game.players.map((_, p) => `<i class="${p <= pk.p ? 'on' : ''}"></i>`).join('')}</div>` : '';
     const what = `${def.roundLabel} ${pk.r + 1}${pk.seq ? ` · player ${pk.p + 1} of ${n}` : ' · correction'}`;
-    const head = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(what)}</div></div>${close}</div>`;
+    const left = pk.seq ? rowLeft(def, st, pk.r, pk.p) : null;
+    const head = `<div class="ph"><div class="grow"><h3 style="color:${pc(pk.p)}">${esc(game.players[pk.p])}</h3><div class="what">${esc(what)}${left === null ? '' : ` · ${left} of ${def.rowTotal} left`}</div></div>${close}</div>`;
     const ph = v !== undefined ? num(v) : '0';
     let acts;
     if (pk.seq) {
@@ -414,9 +423,10 @@ function renderPanel() {
     } else {
       acts = `${v !== undefined ? '<button class="btn danger" data-act="clear">Clear</button>' : ''}<button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>OK</button>`;
     }
-    // One-tap row (Farkle): a value that saves at once, or digits added to the entry.
-    const quick = (def.quickPicks ?? [])
-      .map((q) => (q.append ? `<button class="chip" data-act="key" data-k="${q.append}">+${q.append}</button>` : `<button class="chip ${v === q.value ? 'on' : ''}" data-act="choose" data-v="${q.value}">${esc(q.text)}</button>`))
+    // One-tap row (Farkle, Hearts): a value that saves at once, digits added to the entry,
+    // or a shot moon, which fills the whole row.
+    const quick = quickPicksFor(def, st, pk.r, pk.p)
+      .map((q) => (q.moon ? `<button class="chip" data-act="moon" data-v="${q.moon.v}" data-o="${q.moon.o}">${esc(q.text)}</button>` : q.append ? `<button class="chip" data-act="key" data-k="${q.append}">+${q.append}</button>` : `<button class="chip ${v === q.value ? 'on' : ''}" data-act="choose" data-v="${q.value}">${esc(q.text)}</button>`))
       .join('');
     html = `${head}${steps}${quick ? `<div class="presets quick">${quick}</div>` : ''}<div class="pgrid"><div>${display(ph)}</div>${keypad(true)}</div><div class="acts">${acts}</div>`;
   } else if (pk.kind === 'bonus') {
@@ -426,7 +436,7 @@ function renderPanel() {
       <div class="picks faces">${faces}</div><div class="acts"><button class="btn" data-act="close">Cancel</button></div>`;
   } else if (pk.kind === 'target') {
     const presets = def.targetPresets.map((t) => `<button class="chip ${st.target === t ? 'on' : ''}" data-act="choose" data-v="${t}">${t}</button>`).join('');
-    html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full ${esc(def.roundLabel.toLowerCase())} leaves someone at or past it.</div></div>${close}</div>
+    html = `<div class="ph"><div class="grow"><h3>Target score</h3><div class="what">Shown on the sheet. The game ends once a full ${esc(def.roundLabel.toLowerCase())} leaves someone at or past it.${def.lowWins ? ' The lowest total wins.' : ''}</div></div>${close}</div>
       <div class="presets">${presets}<button class="chip ${st.target ? '' : 'on'}" data-act="choose" data-v="0">None</button></div>
       <div class="pgrid"><div>${display(st.target ? String(st.target) : 'None')}</div>${keypad(false)}</div>
       <div class="acts"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="ok" ${typed ? '' : 'disabled'}>Set</button></div>`;
@@ -509,7 +519,7 @@ function renderDialog() {
   } else if (d.kind === 'end') {
     const st = deriveState(defOf(game), game);
     const line = game.players.map((n, p) => `${esc(n)} ${num(st.totals[p])}`).join(' · ');
-    html = `<div class="dlg"><h3>End this game?</h3><p>${line}</p><p>It goes into the history with the highest total as the winner. Undo reopens it.</p>
+    html = `<div class="dlg"><h3>End this game?</h3><p>${line}</p><p>It goes into the history with the ${defOf(game).lowWins ? 'lowest' : 'highest'} total as the winner. Undo reopens it.</p>
       <div class="acts"><button class="btn" data-act="dclose">Keep playing</button><button class="btn primary" data-act="confirmEnd">End game</button></div></div>`;
   }
   el.innerHTML = html;
@@ -753,6 +763,12 @@ function act(a) {
     case 'choose':
       choose(Number(a.v), a.face ? Number(a.face) : undefined);
       break;
+    case 'moon': {
+      const pk = ui.panel;
+      commit({t: 'moon', p: pk.p, r: pk.r, v: Number(a.v), o: Number(a.o)});
+      closePanel(pk.seq);
+      break;
+    }
     case 'save': {
       // Save and close: keeps a typed number (or leaves the box as it is) so the next
       // player's box can be tapped out of order.
@@ -1457,7 +1473,7 @@ function winCard(g) {
   const def = defOf(g);
   const st = deriveState(def, g);
   const w = st.winners;
-  const order = g.players.map((_, p) => p).sort((a, b) => st.totals[b] - st.totals[a]);
+  const order = g.players.map((_, p) => p).sort((a, b) => (def.lowWins ? st.totals[a] - st.totals[b] : st.totals[b] - st.totals[a]));
   const title = g.players.length < 2 ? 'Game over' : w.length === 1 ? `${g.players[w[0]]} wins!` : `${joinNames(w.map((p) => g.players[p]))} tie!`;
   return {
     game: def.name,
@@ -1517,7 +1533,7 @@ function playerView() {
   const pct = (r) => (r.games ? `${Math.round((100 * r.wins) / r.games)}%` : '–');
   const line = (label, r) =>
     `<tr><th>${esc(label)}</th><td>${r.games}</td><td><b>${r.wins}</b></td><td>${r.losses}</td><td>${r.ties}</td><td>${pct(r)}</td></tr>`;
-  const games = ['yahtzee', 'rummy', 'farkle'].filter((id) => rec.byGame[id]).map((id) => line(GAMES[id].name, rec.byGame[id])).join('');
+  const games = Object.keys(GAMES).filter((id) => rec.byGame[id]).map((id) => line(GAMES[id].name, rec.byGame[id])).join('');
   const record = rec.games
     ? `<table class="record"><thead><tr><th></th><th>Played</th><th>Won</th><th>Lost</th><th>Tied</th><th>Win rate</th></tr></thead>
         <tbody>${line('All games', rec)}${games}</tbody></table>`
@@ -1545,7 +1561,7 @@ function awardsView() {
   const strip = players.length
     ? `<div class="achplayers">${players.map((p) => `<button data-act="player" data-key="${esc(p.key)}"><b>${esc(p.name)}</b><span>${p.awards.length} of ${total}</span></button>`).join('')}</div>`
     : '';
-  const groups = ['yahtzee', 'rummy', 'farkle', 'all']
+  const groups = [...Object.keys(GAMES), 'all']
     .map((gid) => {
       const items = ach.list.filter((a) => a.game === gid);
       if (!items.length) return '';

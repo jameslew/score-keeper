@@ -6,7 +6,7 @@ import {parseBdf} from '../vendor/epaper-playground/src/bdf.js';
 import {GAMES, maxDigits, newGame, apply, undo, deriveState, winnersOf} from './engine.js';
 import {render, renderHome, renderSetup, roundsWindow, historyWindow, historyBox, setProfile, W, H} from './render.js';
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
-import {sampleYahtzee, sampleRummy, sampleFarkle} from './sample.js';
+import {sampleYahtzee, sampleRummy, sampleFarkle, sampleHearts} from './sample.js';
 import {defOf, historyRow, putHistory, syncHistory, rowGame, deleteGame, forgetGames, nameSuggestions, reorderPlayers, completeOrder} from './session.js';
 import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from './sync.js';
 
@@ -247,6 +247,7 @@ function describe(e, g) {
   if (e.t === 'end') return 'game ended';
   if (e.t === 'dealer') return `${who} deals ${def.roundLabel} ${e.r + 1}`;
   if (e.t === 'target') return e.v ? `target set to ${e.v}` : 'target removed';
+  if (e.t === 'moon') return `${who} shot the moon · ${def.roundLabel} ${e.r + 1}`;
   if (def.type === 'rounds') return e.t === 'score' ? `${who} · ${def.roundLabel} ${e.r + 1}: ${e.v}` : `${who} · cleared ${def.roundLabel} ${e.r + 1}`;
   const label = (id) => [...def.categories, ...def.counters].find((c) => c.id === id)?.label ?? id;
   if (e.t === 'score') return `${who} · ${label(e.cat)} ${e.v}`;
@@ -382,6 +383,13 @@ function doAction(a) {
         break;
       }
       closePicker((changed || pk.seq) && pk.kind !== 'target' && openRow);
+      break;
+    }
+    case 'moon': {
+      // Fills everyone's box for the hand, so entry is done.
+      const openRow = pk.r >= deriveState(defOf(game), game).round;
+      commit({t: 'moon', p: pk.p, r: pk.r, v: a.v, o: a.o});
+      closePicker(openRow);
       break;
     }
     case 'clear':
@@ -979,7 +987,7 @@ function fillSample(id) {
   // Keep a target already chosen in the current game of this kind.
   const target = game?.gameId === id ? deriveState(def, game).target : null;
   startNewGame(id, players);
-  const sample = {rummy: sampleRummy, farkle: sampleFarkle}[id];
+  const sample = {rummy: sampleRummy, farkle: sampleFarkle, hearts: sampleHearts}[id];
   const events = sample ? sample(def, players.length, Math.random, target || undefined) : sampleYahtzee(def, players.length);
   ui.dealerPick = false;
   for (const e of events) game = apply(def, game, e);
@@ -992,6 +1000,7 @@ function fillSample(id) {
 $('sampleYahtzee').addEventListener('click', () => fillSample('yahtzee'));
 $('sampleRummy').addEventListener('click', () => fillSample('rummy'));
 $('sampleFarkle').addEventListener('click', () => fillSample('farkle'));
+$('sampleHearts').addEventListener('click', () => fillSample('hearts'));
 $('clearHistory').addEventListener('click', (ev) => {
   const b = ev.currentTarget;
   if (!b.dataset.confirm) {

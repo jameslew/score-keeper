@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {RUMMY, YAHTZEE, FARKLE, newGame, apply} from '../src/engine.js';
+import {RUMMY, YAHTZEE, FARKLE, HEARTS, newGame, apply} from '../src/engine.js';
 import {historyRow} from '../src/session.js';
 import {gameAchievements, newAchievements, achievementsFrom, cleanAchievements} from '../src/achievements.js';
 
@@ -81,6 +81,23 @@ test('Farkle: cold dice, snatched it, big turns', () => {
   assert.ok(got.includes('f-steal/1') && !got.includes('f-steal/0'));
   assert.ok(got.includes('f-4000/0') && got.includes('f-4000/1'));
   assert.ok(got.includes('f-comeback/1')); // 5,000 behind after turn 4
+});
+
+test('Hearts: low score wins, so leads, margins and comebacks turn around', () => {
+  // A leads throughout and wins 6 to 100; C is far behind.
+  const wire = earned(play(HEARTS, ['A', 'B', 'C'], hands([[1, 5, 20], [0, 6, 20], [2, 4, 20], [1, 5, 20], [2, 4, 20]])));
+  assert.deepEqual(wire, ['h-broken/2', 'h-gold/0', 'h-wire/0']);
+  // A trails by 31, then wins by 2.
+  const back = earned(play(HEARTS, ['A', 'B', 'C'], [...hands([[18, 4, 4], [20, 3, 3], [0, 13, 13], [0, 13, 13], [0, 7, 19]]), {t: 'end'}]));
+  assert.ok(back.includes('h-comeback/0') && back.includes('h-photo/0') && back.includes('h-dodge/0'));
+  assert.ok(!back.includes('h-wire/0'));
+});
+
+test('Hearts: the moon counts however it was entered, and 25 is one short', () => {
+  const tap = play(HEARTS, ['A', 'B', 'C'], [{t: 'moon', p: 0, r: 0, v: 0, o: 26}]);
+  assert.deepEqual(earned(tap), ['h-moon/0']);
+  assert.deepEqual(earned(play(HEARTS, ['A', 'B', 'C'], hands([[26, 0, 26], [0, -26, 0]]))), ['h-moon/1', 'h-moon2/1']);
+  assert.deepEqual(earned(play(HEARTS, ['A', 'B', 'C'], hands([[25, 1, 0]]))), ['h-25/0']);
 });
 
 test('career: first win, hat trick, triple threat; names match ignoring case', () => {

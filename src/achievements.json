@@ -40,6 +40,16 @@
     {"id": "f-comeback", "game": "farkle", "name": "Never Count Me Out", "desc": "Win after trailing by 3,000 or more", "when": [{"stat": "won"}, {"stat": "maxDeficit", "min": 3000}]},
     {"id": "f-photo", "game": "farkle", "name": "Photo Finish", "desc": "Win by 250 points or fewer", "when": [{"stat": "margin", "max": 250}]},
 
+    {"id": "h-moon", "game": "hearts", "name": "To the Moon!", "desc": "Shoot the moon", "when": [{"stat": "moons", "min": 1}]},
+    {"id": "h-moon2", "game": "hearts", "name": "Frequent Flyer", "desc": "Shoot the moon twice in one game", "when": [{"stat": "moons", "min": 2}]},
+    {"id": "h-25", "game": "hearts", "name": "One Small Step Short", "desc": "Take 25 points in a hand, one short of the moon", "when": [{"stat": "rowOf:25", "min": 1}]},
+    {"id": "h-dodge", "game": "hearts", "name": "Heartless", "desc": "No points 3 hands in a row", "when": [{"stat": "zeroRun", "min": 3}]},
+    {"id": "h-gold", "game": "hearts", "name": "Heart of Gold", "desc": "Win with fewer than 30 points after at least 5 hands", "when": [{"stat": "won"}, {"stat": "total", "max": 29}, {"stat": "rows", "min": 5}]},
+    {"id": "h-broken", "game": "hearts", "name": "Broken Heart", "desc": "Finish with 100 points or more", "final": true, "when": [{"stat": "total", "min": 100}]},
+    {"id": "h-wire", "game": "hearts", "name": "Wire to Wire", "desc": "Lead after every hand and win", "when": [{"stat": "ledAll"}]},
+    {"id": "h-comeback", "game": "hearts", "name": "Change of Heart", "desc": "Win after trailing by 30 or more", "when": [{"stat": "won"}, {"stat": "maxDeficit", "min": 30}]},
+    {"id": "h-photo", "game": "hearts", "name": "Photo Finish", "desc": "Win by 3 points or fewer", "when": [{"stat": "margin", "max": 3}]},
+
     {"id": "c-win1", "game": "all", "name": "First Win", "desc": "Win a game", "when": [{"stat": "wins", "min": 1}]},
     {"id": "c-win10", "game": "all", "name": "Double Digits", "desc": "Win 10 games", "when": [{"stat": "wins", "min": 10}]},
     {"id": "c-win50", "game": "all", "name": "Fifty Wins", "desc": "Win 50 games", "when": [{"stat": "wins", "min": 50}]},
@@ -50,7 +60,7 @@
     {"id": "c-slump", "game": "all", "name": "Character Building", "desc": "Lose 5 games in a row", "when": [{"stat": "lossStreak", "min": 5}]},
     {"id": "c-night", "game": "all", "name": "Big Night", "desc": "Win 3 games on the same day", "when": [{"stat": "winsInADay", "min": 3}]},
     {"id": "c-marathon", "game": "all", "name": "Marathon", "desc": "Finish 6 games on the same day", "when": [{"stat": "gamesInADay", "min": 6}]},
-    {"id": "c-triple", "game": "all", "name": "Triple Threat", "desc": "Win at least one Yahtzee, Rummy and Farkle game", "when": [{"stat": "gameTypesWon", "min": 3}]},
+    {"id": "c-triple", "game": "all", "name": "Triple Threat", "desc": "Win at least 3 different games", "when": [{"stat": "gameTypesWon", "min": 3}]},
     {"id": "c-yahtzee-hunter", "game": "all", "name": "Yahtzee Hunter", "desc": "Roll a Yahtzee in 10 different games", "when": [{"stat": "earned:y-yahtzee", "min": 10}]}
   ]
 }

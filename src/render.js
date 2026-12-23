@@ -3,7 +3,7 @@
 // regions and the ordered list of button-focusable targets. Pure drawing: it never
 // changes state. This is the layer that would be rewritten in C for the ESP32.
 import {drawText, measureText} from '../vendor/epaper-playground/src/bdf.js';
-import {GAMES, choicesFor, thresholdProgress, winnersOf} from './engine.js';
+import {GAMES, choicesFor, thresholdProgress, winnersOf, rowLeft, quickPicksFor} from './engine.js';
 import {PROFILES} from './profiles.js';
 
 // Logical screen size and device profile; see profiles.js. setProfile() switches both.
@@ -118,7 +118,7 @@ export function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
     const names = lead.map((p) => game.players[p]);
     const best = st.totals[lead[0]];
     if (game.events.length)
-      text(fonts.r16, g.fit(fonts.r16, `${st.complete ? 'Won' : 'High'}: ${names.length > 2 ? `${names.length} tied` : names.join(' & ')} ${best}`, 480), 32, y + ls[4]);
+      text(fonts.r16, g.fit(fonts.r16, `${st.complete ? 'Won' : def.lowWins ? 'Low' : 'High'}: ${names.length > 2 ? `${names.length} tied` : names.join(' & ')} ${best}`, 480), 32, y + ls[4]);
     homeButton(g, out, W - 16 - 16 - 220, y + (cardH - 64) / 2, 220, 64, st.complete ? 'View' : 'Resume', {type: 'resume'}, {selected: !st.complete, prefer: !st.complete});
     y += cardH + (tight ? 12 : 22);
   }
@@ -440,10 +440,11 @@ function statusLine(def, game, st) {
       return `${names.length > 2 ? `${names.length} players` : names.join(' & ')} reached ${st.target}!`;
     }
     if (!st.rounds) return `${def.roundLabel} 1${st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : ''}${st.target ? ` · target ${st.target}` : ''}`;
-    const best = Math.max(...st.totals);
-    const leaders = st.totals.flatMap((t, p) => (t === best ? [game.players[p]] : []));
+    const lead = winnersOf(def, st.totals);
+    const best = st.totals[lead[0]];
+    const leaders = lead.map((p) => game.players[p]);
     const deals = st.dealer !== null ? ` · ${game.players[st.dealer]} deals` : '';
-    return `${def.roundLabel} ${st.round + 1}${deals} · high: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
+    return `${def.roundLabel} ${st.round + 1}${deals} · ${def.lowWins ? 'low' : 'high'}: ${leaders.length > 2 ? `${leaders.length} tied` : leaders.join(' & ')} ${best}${target}`;
   }
   return `Round ${st.round} of ${def.categories.length} · ${game.players[st.current]} to play`;
 }
@@ -630,7 +631,9 @@ function drawRounds(g, def, game, st, ui, out) {
   const n = game.players.length;
   const colW = Math.floor((W - LABEL_W) / n);
   const colX = (p) => LABEL_W + p * colW;
-  playerHeader(g, game, st, LABEL_W, colW, st.reached, st.complete ? null : st.dealer);
+  // Marked players: at or past the target; once a low-wins game is over, its winners.
+  const marked = def.lowWins && st.complete ? st.winners : st.reached;
+  playerHeader(g, game, st, LABEL_W, colW, marked, st.complete ? null : st.dealer);
   // Tapping a player's name: make them the dealer of this hand, or change the seating.
   if (!st.complete && n > 1)
     for (let p = 0; p < n; p++) out.hits.push({x: colX(p), y: HEAD_H, w: colW, h: NAMES_H, action: {type: 'playerMenu', p}});
@@ -685,7 +688,7 @@ function drawRounds(g, def, game, st, ui, out) {
   box(0, ty - 1, W, 2);
   text(fonts.b20, 'TOTAL', 10, vmid(fonts.b20, ty, TOTAL_H));
   for (let p = 0; p < n; p++) {
-    const reached = st.reached.includes(p);
+    const reached = marked.includes(p);
     const x = colX(p);
     if (reached) box(x + 1, ty, colW - 1, TOTAL_H - 1);
     text(fonts.b20, String(st.totals[p]), x + colW / 2, vmid(fonts.b20, ty, TOTAL_H), 'center', reached);
@@ -732,9 +735,10 @@ function pickerSpec(def, game, st, pk) {
     const current = st.hands[pk.r]?.[pk.p];
     const n = game.players.length;
     const sub = pk.seq ? `Player ${pk.p + 1} of ${n}${current === undefined ? '' : ` · now ${current}`}` : current === undefined ? `Enter the score for this ${def.roundLabel.toLowerCase()}` : `Now ${current}`;
+    const left = pk.seq ? rowLeft(def, st, pk.r, pk.p) : null;
     // In a final round the last player still to go gets Done, not Next.
     const last = pk.p >= n - 1 || (st.lastTurn?.r === pk.r && st.lastTurn.p === pk.p);
-    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub, current, choices: [], quick: def.quickPicks ?? [], keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: last ? null : game.players[pk.p + 1]} : null};
+    return {title: `${who} · ${def.roundLabel} ${pk.r + 1}`, sub: left === null ? sub : `${sub} · ${left} of ${def.rowTotal} left`, current, choices: [], quick: quickPicksFor(def, st, pk.r, pk.p), keypad: true, signed: def.minScore < 0, seq: pk.seq ? {back: pk.p > 0, next: last ? null : game.players[pk.p + 1]} : null};
   }
   const row = def.categories.find((c) => c.id === pk.id) || def.counters.find((c) => c.id === pk.id);
   if (def.counters.includes(row)) {
@@ -812,8 +816,8 @@ function drawPicker(g, def, game, st, ui, out) {
       const qn = spec.quick.length;
       const qw = Math.floor((rw - (qn - 1) * 8) / qn);
       spec.quick.forEach((o, i) => {
-        const action = o.append ? {type: 'key', k: o.append} : {type: 'choose', v: o.value};
-        button(g, out, rx + i * (qw + 8), ky + 54, qw, kh, o.text, o.small ?? (o.append ? 'add' : ''), action, {selected: !o.append && o.value === spec.current});
+        const action = o.append ? {type: 'key', k: o.append} : o.moon ? {type: 'moon', ...o.moon} : {type: 'choose', v: o.value};
+        button(g, out, rx + i * (qw + 8), ky + 54, qw, kh, o.short ?? o.text, o.small ?? (o.append ? 'add' : ''), action, {selected: o.value !== undefined && o.value === spec.current});
       });
     } else if (spec.signed) text(fonts.r14, 'Minus hand? Tap +/− any time.', rx, ky + 58);
     if (spec.seq) {

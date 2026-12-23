@@ -261,3 +261,55 @@ test('farkle: on the board after a 500+ turn (display only)', () => {
   assert.deepEqual(deriveState(F, g).onBoard, [false, true]);
   assert.equal(deriveState(R, newGame(R, ['A'])).onBoard, null);
 });
+
+import {HEARTS as H, rowLeft, quickPicksFor} from '../src/engine.js';
+
+test('hearts: lowest total wins once a full hand leaves someone at 100', () => {
+  let g = newGame(H, ['A', 'B', 'C', 'D']);
+  const put = (r, vals) => vals.forEach((v, p) => (g = apply(H, g, {t: 'score', p, r, v})));
+  assert.equal(deriveState(H, g).target, 100);
+  put(0, [80, 10, 20, 30]); // any number goes in
+  assert.equal(deriveState(H, g).complete, false);
+  put(1, [20, 6, 0, 0]);
+  const s = deriveState(H, g);
+  assert.deepEqual([s.complete, s.reached, s.totals, s.winners], [true, [0], [100, 16, 20, 30], [1]]);
+  assert.equal(deriveState(H, undo(g)).complete, false);
+});
+
+test('hearts: ties for lowest share the win', () => {
+  let g = newGame(H, ['A', 'B', 'C']);
+  [100, 7, 7].forEach((v, p) => (g = apply(H, g, {t: 'score', p, r: 0, v})));
+  assert.deepEqual(deriveState(H, g).winners, [1, 2]);
+});
+
+test('hearts: shooting the moon fills the hand as one event', () => {
+  let g = newGame(H, ['A', 'B', 'C']);
+  const moon = {t: 'moon', p: 1, r: 0, v: 0, o: 26};
+  g = apply(H, g, {t: 'score', p: 0, r: 0, v: 5});
+  const g2 = apply(H, g, moon);
+  assert.deepEqual(deriveState(H, g2).hands, [[26, 0, 26]]);
+  assert.equal(apply(H, g2, moon), g2); // no-op
+  assert.deepEqual(deriveState(H, undo(g2)).hands, [[5, undefined, undefined]]);
+  // Kept values: the other house rule (26 off the shooter) is just other numbers.
+  assert.deepEqual(deriveState(H, apply(H, g, {...moon, v: -26, o: 0})).hands, [[0, -26, 0]]);
+  assert.throws(() => apply(H, g, {...moon, r: 3}));
+  assert.throws(() => apply(H, g, {...moon, o: 5000}));
+  assert.throws(() => apply(H, g, {t: 'moon', p: 1, r: 0}));
+});
+
+test('hearts: points left and the last player\'s one-tap rest', () => {
+  let g = newGame(H, ['A', 'B', 'C']);
+  const picks = (p) => quickPicksFor(H, deriveState(H, g), 0, p).map((q) => (q.moon ? 'moon' : q.value));
+  assert.equal(rowLeft(H, deriveState(H, g), 0, 0), null);
+  assert.deepEqual(picks(0), [0, 'moon']);
+  g = apply(H, g, {t: 'score', p: 0, r: 0, v: 13});
+  assert.equal(rowLeft(H, deriveState(H, g), 0, 1), 13);
+  assert.deepEqual(picks(1), [0, 'moon']); // C is still to come
+  g = apply(H, g, {t: 'score', p: 1, r: 0, v: 4});
+  assert.deepEqual(picks(2), [0, 9, 'moon']);
+  g = apply(H, g, {t: 'score', p: 1, r: 0, v: 13});
+  assert.deepEqual(picks(2), [0, 'moon']); // nothing left: the 0 button covers it
+  g = apply(H, g, {t: 'score', p: 1, r: 0, v: 20});
+  assert.equal(rowLeft(H, deriveState(H, g), 0, 2), null); // over 26: no hint, no complaint
+  assert.equal(rowLeft(R, deriveState(R, newGame(R, ['A', 'B'])), 0, 0), null);
+});

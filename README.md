@@ -6,7 +6,7 @@ An always-on, paper-like score sheet for tabletop games, aimed at a 7.5" 800x480
 monochrome e-ink device built on an ESP32-S3 (for example the Seeed reTerminal E1001).
 No login, no apps: the current game is always on screen.
 
-**Status:** prototype 0.7: Yahtzee, Rummy and Farkle with game history, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
+**Status:** prototype 0.7: Yahtzee, Rummy, Farkle and Hearts with game history, on a 10.3" reTerminal E1003 (default: lying flat with its leg at the far edge, so the image is rotated 180°; also standing or portrait) or a 7.5" E1001, with a home menu, running in the browser with a simulated e-ink panel.
 
 ## Try it
 
@@ -61,6 +61,12 @@ node --test test/*.test.js
   then the game is over; players are marked "not on the board" until one turn banks 500.
   No three-farkle penalty (negatives are allowed if that changes). No dealer: a new game asks
   the turn order, and tapping a name changes it mid-game. Nothing is enforced.
+- Hearts: one row per hand, entered back to back like Rummy, with the same dealer tracking.
+  The lowest total wins; the game is over once a full hand leaves someone at 100 (tap the
+  target to change it). While a hand is entered the keypad shows how many of its 26 points
+  are left, and the last player can take the rest in one tap. "Shot the moon" fills the
+  whole hand: 0 for the shooter, 26 for everyone else, as one entry to undo. Nothing is
+  enforced: any number goes, so variants such as the jack of diamonds work.
 - Every new game starts with a setup screen: one tap for "same players as last game", or pick
   1-4 players and edit names on an on-screen keyboard.
 - Long sheets page rather than scroll (each page is one e-ink refresh): swipe the sheet, tap the
@@ -71,7 +77,7 @@ node --test test/*.test.js
   menu; a full Yahtzee sheet ends on its own. View the game and Undo to reopen it; scores can
   still be corrected after it ends.
 - Game history on the home screen: one row per game, newest first, all game types together:
-  date, game, each player's final score, winners (highest total, ties included) in bold with a box.
+  date, game, each player's final score, winners (highest total, lowest in Hearts, ties included) in bold with a box.
   A game replaced while unfinished is kept with a *.
   Up to 200 games; page with the newer/older buttons or by swiping the list.
   Each row keeps the whole game: tap it to open the score sheet read only ("◀ HISTORY" or
@@ -89,7 +95,7 @@ node --test test/*.test.js
   the lineup, narrowed by typed letters); one tap fills the name.
 - No automatic every-N full refresh while a dialog is open; closing it does one full refresh.
 - Testing aids in the side panel: Sample Yahtzee (12 of 13 rounds, played with real dice and
-  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Sample Farkle (random turns to 10,000), Clear history.
+  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Sample Farkle (random turns to 10,000), Sample Hearts (random hands to 100), Clear history.
 
 ## Known simplifications
 
@@ -99,7 +105,7 @@ node --test test/*.test.js
 
 ## Roadmap
 
-1. Product experience in the browser (this prototype): Yahtzee, then Rummy and Farkle as data definitions.
+1. Product experience in the browser (this prototype): Yahtzee, then Rummy, Farkle and Hearts as data definitions.
 2. Display validation with the e-paper simulation: refresh strategy, ghosting, legibility.
 3. Firmware: port `engine.js` and the renderer to the ESP32; evaluate serialx/eink-qemu (its
    X4 Pro model has an 800x480 UC8179-family panel) for emulated testing.
@@ -219,7 +225,7 @@ the app doesn't understand are skipped and named there.
 Only games finished on or after the file's `"since"` date (`YYYY-MM-DD`, local time) count;
 leave it out to count the whole history. The built-in list starts on 2026-12-17, the day
 achievements arrived. Each entry is `{id, game, name, desc, when: [conditions], final?}`. `game` is `yahtzee`,
-`rummy`, `farkle`, or `all` for career ones (earned once). Every condition must hold; a
+`rummy`, `farkle`, `hearts`, or `all` for career ones (earned once). Every condition must hold; a
 condition is `{stat, min?, max?, eq?}` (no bounds = the stat is 1 or more). Game
 achievements show as they happen unless a condition needs the game over or `final` is true.
 
@@ -229,7 +235,9 @@ achievements show as they happen unless a condition needs the game over or `fina
 | `total`, `players` | the player's total; number of players |
 | `box:<category>` | a Yahtzee box, e.g. `box:chance` (ids in `src/engine.js`) |
 | `yahtzees`, `yahtzeesOf:<1-6>`, `upperTotal`, `scratches`, `filled` | Yahtzee: Yahtzees rolled (box + bonus checks), Yahtzees of one face, upper section, 0 boxes, boxes filled |
-| `bestRow`, `worstRow`, `rows` | Rummy/Farkle: best and worst single hand or turn, rows played |
+| `bestRow`, `worstRow`, `rows` | Rummy/Farkle/Hearts: best and worst single hand or turn (in Hearts the best is the lowest), rows played |
+| `rowOf:<n>` | hands or turns of exactly n points, e.g. `rowOf:25` |
+| `moons` | Hearts: times they shot the moon |
 | `zeroRun`, `negativeRun`, `topRun` | most 0s in a row (Farkle: farkles), most negatives in a row, most outright-top rows in a row |
 | `ledAll`, `maxDeficit` | won after leading after every row (3+); most points behind the leader after a row |
 | `stole`, `notOnBoard` | Farkle: won after someone else started the final round; never got on the board |
