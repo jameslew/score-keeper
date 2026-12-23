@@ -323,7 +323,7 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
 .sechead h2 { margin: 0; flex: 1; }
 .sechead .btn { min-height: 40px; font-size: 15px; padding: 0 14px; }
 .gamehead { flex-wrap: wrap; }
-.gamehead h2 { white-space: nowrap; }
+.gamehead h2 { flex: 1 0 auto; white-space: nowrap; }
 
 /* History sync */
 .field { font: 500 19px var(--sans); padding: 12px 16px; border-radius: 12px; border: 1px solid var(--rule);
