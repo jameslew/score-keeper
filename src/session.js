@@ -77,6 +77,19 @@ export function forgetGames({history, game, prevGame}, deletes) {
   return {history, game, prevGame};
 }
 
+// Menu: trade the current game for the previous one. The current game becomes the previous
+// one, so a second tap trades back and nothing is lost; an untouched new game is just
+// dropped. An unfinished game set aside is listed in the history, as when a new game
+// replaces it, and stamped `now` so an earlier synced removal of its row can't delete it.
+// Returns {history, game, prevGame}.
+export function swapPrevious({history, game, prevGame}, now) {
+  if (!prevGame) return {history, game, prevGame};
+  if (!game?.events.length) return {history, game: prevGame, prevGame: null};
+  if (deriveState(defOf(game), game).complete) return {history: syncHistory(history, game), game: prevGame, prevGame: game};
+  const aside = {...game, updatedAt: now};
+  return {history: putHistory(history, historyRow(aside, false)), game: prevGame, prevGame: aside};
+}
+
 // ---- Sides: what a result means when partners share it ----
 // The players of a history row's single winning side: one player, or both partners.
 // Empty for a tie between sides, an unfinished game, or a game with no one to beat.

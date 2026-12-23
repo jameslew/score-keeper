@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, newGame, apply, undo, deriveState, rowLeft, quickPicksFor, passFor} from '../engine.js';
-import {gameStandings, rowStandings, defaultPartner, pairing, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {gameStandings, rowStandings, defaultPartner, pairing, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, swapPrevious, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {I, closeButton, display, esc, joinNames, keypad, num, panelHead, pc} from './parts.js';
 import {roundsSheet} from './rounds.js';
 import {ipadOf} from './games.js';
@@ -113,6 +113,8 @@ function render() {
   save();
 }
 
+// Heading of the menu's game card, with the way back to the game before it.
+const gameHead = (title) => `<div class="sechead gamehead"><h2>${title}</h2>${prevGame ? `<button class="btn" data-act="undo">${I.undo} Bring back previous ${esc(defOf(prevGame).name)} game</button>` : ''}</div>`;
 function homeView() {
   const awakeOk = 'wakeLock' in navigator;
   let recent = '';
@@ -124,12 +126,12 @@ function homeView() {
       : def.type === 'rounds'
         ? `${def.roundLabel} ${st.round + 1}${st.target ? `, playing to ${st.target}` : ''}`
         : `Round ${st.round} of ${def.categories.length}, ${game.players[st.current]}'s turn`;
-    recent = `<section><h2>${st.complete ? 'Last game' : 'Game in progress'}</h2><div class="recent">
+    recent = `<section>${gameHead(st.complete ? 'Last game' : 'Game in progress')}<div class="recent">
       <div><div class="what">${esc(def.name)}</div><div class="when">${esc(status)} · ${esc(describeDate(game.updatedAt || game.startedAt))}</div></div>
       <button class="btn primary big" data-act="resume">${st.complete ? 'View' : 'Resume'}</button>
       <div class="standings">${gameStandings(game, st).map((s) => `<div class="${s.won ? 'won' : ''}"><span class="n">${esc(s.name)}</span><span class="s">${num(s.total)}</span></div>`).join('')}</div>
     </div></section>`;
-  }
+  } else if (prevGame) recent = `<section>${gameHead('Previous game')}</section>`; // the current one was deleted
   const rows = history
     .map((r) => {
       const def = GAMES[r.gameId];
@@ -153,8 +155,7 @@ function homeView() {
         <button class="btn sync ${sync.server ? (sync.lastError ? 'bad' : 'ok') : ''}" data-act="syncOpen">${esc(syncLabel())}</button><button class="btn" data-act="import">Import</button><button class="btn" data-act="export" ${history.length ? '' : 'disabled'}>Export</button></div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
         ${rows ? `<table class="hist"><thead><tr><th>Date</th><th>Game</th><th>Players and scores (winner highlighted)</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">Finished games will be listed here.</div>'}</section>
-    </div></main>
-    ${prevGame ? `<footer class="bar"><span class="grow"></span><button class="btn" data-act="undo">${I.undo} Bring back previous game</button></footer>` : ''}`;
+    </div></main>`;
 }
 
 function setupView() {
@@ -424,9 +425,8 @@ function doUndo() {
   closePanel();
   if (ui.screen === 'home') {
     if (prevGame) {
-      game = prevGame;
-      prevGame = null;
-      toast('Brought back the previous game.');
+      ({history, game, prevGame} = swapPrevious({history, game, prevGame}, Date.now()));
+      toast(`Brought back the previous ${defOf(game).name} game.`);
     }
   } else if (game.events.length) {
     toast(`Undid: ${describeEvent(game.events.at(-1), game)}`);

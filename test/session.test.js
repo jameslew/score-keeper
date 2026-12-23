@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {RUMMY, YAHTZEE, newGame, apply, deriveState} from '../src/engine.js';
-import {historyRow, syncHistory, nameSuggestions, reorderPlayers, completeOrder, exportHistory, importHistory, isValidGame, rowGame} from '../src/session.js';
+import {historyRow, syncHistory, swapPrevious, nameSuggestions, reorderPlayers, completeOrder, exportHistory, importHistory, isValidGame, rowGame} from '../src/session.js';
 
 const play = (def, players, events, t = 1000) => {
   let g = {...newGame(def, players), startedAt: t, updatedAt: t + 10};
@@ -130,4 +130,22 @@ test('playerRecord: wins, ties and losses by name, 2+ player finished games only
   assert.deepEqual({games: r.games, wins: r.wins, ties: r.ties, losses: r.losses}, {games: 3, wins: 1, ties: 1, losses: 1});
   assert.deepEqual(r.byGame.rummy, {games: 2, wins: 1, ties: 0, losses: 1});
   assert.equal(r.byGame.farkle, undefined);
+});
+
+test('swapPrevious trades games without losing the current one', () => {
+  const a = play(RUMMY, ['A', 'B'], [{t: 'score', p: 0, r: 0, v: 10}], 1000);
+  const b = play(RUMMY, ['A', 'B'], [{t: 'score', p: 0, r: 0, v: 20}], 2000);
+  const once = swapPrevious({history: [], game: b, prevGame: a}, 9000);
+  assert.equal(once.game, a);
+  assert.deepEqual(once.prevGame, {...b, updatedAt: 9000});
+  assert.deepEqual(once.history.map((h) => [h.endedAt, h.finished]), [[9000, false]]);
+  assert.deepEqual(swapPrevious(once, 9500).game.events, b.events); // and back again
+  // A finished game keeps its own date.
+  const done = play(RUMMY, ['A', 'B'], [{t: 'score', p: 0, r: 0, v: 20}, {t: 'end'}], 3000);
+  const fin = swapPrevious({history: [], game: done, prevGame: a}, 9000);
+  assert.equal(fin.prevGame, done);
+  assert.equal(fin.history[0].finished, true);
+  // An untouched new game is dropped, a deleted one was already gone.
+  assert.equal(swapPrevious({history: [], game: play(RUMMY, ['A', 'B'], []), prevGame: a}, 9000).prevGame, null);
+  assert.equal(swapPrevious({history: [], game: null, prevGame: a}, 9000).game, a);
 });
