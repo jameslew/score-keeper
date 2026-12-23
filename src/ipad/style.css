@@ -291,7 +291,7 @@ tr.gap td, tr.gap th { border-bottom: 2px solid var(--rule); }
 .steps { display: flex; gap: 6px; }
 .steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
 .steps i.on { background: var(--accent); }
-@media (orientation: portrait), (max-width: 900px) {
+@media (orientation: portrait), (max-width: 900px) and (min-height: 501px) {
   #panel { top: auto; left: 0; width: auto; max-height: 62vh; border-left: 0; border-top: 1px solid var(--line);
     border-radius: 22px 22px 0 0; padding-left: calc(var(--safe-l) + 22px); padding-right: calc(var(--safe-r) + 22px); }
   #panel .pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }

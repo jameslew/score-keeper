@@ -60,7 +60,8 @@ const fonts = [
 
 const html = read('src/ipad/index.template.html')
   .replace('/*FONTS*/', () => fonts)
-  .replace('/*STYLE*/', () => `${read('src/ipad/style.css')}\n${gameCss}${themeCss}`)
+  .replace('/*STYLE*/', () => `${read('src/ipad/style.css')}\n${gameCss}${read('src/ipad/phone.css')}
+${themeCss}`)
   .replace('/*BUNDLE*/', () => code);
 const version = createHash('sha256').update(html).digest('hex').slice(0, 10);
 

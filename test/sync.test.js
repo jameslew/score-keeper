@@ -147,5 +147,6 @@ test('access key header only when a key was entered', () => {
   assert.deepEqual(authHeaders(undefined), {});
   assert.deepEqual(authHeaders('  abc123 '), {Authorization: 'Bearer abc123'});
   assert.match(syncErrorMessage(401), /access key/);
+  assert.match(syncErrorMessage(403), /Tailscale/); // the proxy's home-only list
   assert.equal(syncErrorMessage(500), 'The server answered 500.');
 });

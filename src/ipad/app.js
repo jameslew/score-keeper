@@ -106,6 +106,7 @@ function render() {
   renderDialog();
   if (updateReady) setTimeout(reloadIfIdle);
   document.body.classList.toggle('docked', !!ui.panel);
+  fitPanel();
   if (ui.scrollOpen || (ui.panel && ui.panel.kind !== 'target')) {
     const el = ui.panel ? m.querySelector('.editing') : m.querySelector('tr.open') ?? m.querySelector('tbody tr:last-child');
     el?.scrollIntoView({block: 'nearest', behavior: ui.scrollOpen === 'instant' ? 'auto' : 'smooth'});
@@ -113,6 +114,18 @@ function render() {
   }
   save();
 }
+
+// Phone: the sheet gets exactly the height the entry panel leaves (see phone.css).
+function fitPanel() {
+  if (!ui.panel) return;
+  const h = $('panel').offsetHeight;
+  document.documentElement.style.setProperty('--panel-h', `${h}px`);
+  document.body.classList.toggle('tight', innerHeight - h < 340);
+}
+addEventListener('resize', () => {
+  fitPanel();
+  document.querySelector('.editing')?.scrollIntoView({block: 'nearest'});
+});
 
 // Heading of the menu's game card, with the way back to the game before it.
 const gameHead = (title) => `<div class="sechead gamehead"><h2>${title}</h2>${prevGame ? `<button class="btn" data-act="undo">${I.undo} Bring back previous ${esc(defOf(prevGame).name)} game</button>` : ''}</div>`;
@@ -144,7 +157,7 @@ function homeView() {
     .join('');
   return `<header class="top"><h1 class="brand">Score Keeper</h1><span class="grow"></span>
       <button class="btn theme" data-act="themeOpen">${I.palette} Theme</button>
-      <label class="toggle"><input type="checkbox" data-act="awake" ${settings.awake ? 'checked' : ''} ${awakeOk ? '' : 'disabled'}> ${awakeOk ? 'Keep screen on' : 'Keep screen on (not available in this browser)'}</label></header>
+      <label class="toggle"><input type="checkbox" data-act="awake" ${settings.awake ? 'checked' : ''} ${awakeOk ? '' : 'disabled'}> ${awakeOk ? 'Keep screen on' : '<span>Keep screen on<span class="why"> (not available in this browser)</span></span>'}</label></header>
     <main data-screen="home"><div class="home">
       ${birthdayBanner()}
       ${recent}
