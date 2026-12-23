@@ -24,3 +24,5 @@ data/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# (ruleset probe, not to be merged)
