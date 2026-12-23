@@ -2,7 +2,7 @@
 // Same engine and the same product decisions as the e-ink prototype, with a touch UI
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
-import {GAMES, maxDigits, usualVariant, newGame, apply, undo, deriveState, rowLeft, quickPicksFor, passFor} from '../engine.js';
+import {GAMES, maxDigits, offeredVariants, usualVariant, newGame, apply, undo, deriveState, rowLeft, quickPicksFor, passFor} from '../engine.js';
 import {gameStandings, rowStandings, usualSetup, pairing, defaultPartner, describeSetup, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, swapPrevious, previousOffer, cancelGame, hasScores, isTouched, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {I, closeButton, display, esc, joinNames, keypad, num, panelHead, pc} from './parts.js';
 import {roundsSheet} from './rounds.js';
@@ -221,7 +221,7 @@ function variantChips() {
   const def = GAMES[id];
   if (!def.variants) return '';
   const cur = variant ?? usualVariant(def);
-  return `<div class="counts"><span class="lbl">${esc(def.variantLabel)}</span>${Object.entries(def.variants).map(([v, x]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="variant" data-v="${v}">${esc(x.variantName)}</button>`).join('')}</div>`;
+  return `<div class="counts"><span class="lbl">${esc(def.variantLabel)}</span>${offeredVariants(def).map(([v, x]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="variant" data-v="${v}">${esc(x.variantName)}</button>`).join('')}</div>`;
 }
 // Partnership games with four players: individual or partners (the game's usual way first),
 // and, for partners, who plays with whom. Player 1's partner settles it.

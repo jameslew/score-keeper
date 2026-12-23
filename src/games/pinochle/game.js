@@ -6,22 +6,34 @@ import {fillRest, isValidScore, sidesOf} from '../../engine/core.js';
 // Nothing is checked against the rules: any whole numbers can be entered.
 const SINGLE_DECK = {
   variantName: 'Single deck',
-  targetPresets: [1000, 1200, 1500],
-  defaultTarget: 1500,
-  trickPoints: 250, // in a hand: 24 counters at 10, and 10 for the last trick
-  minBid: 250, // where the bid starts when entering it; never enforced
+  targetPresets: [100, 120, 150],
+  defaultTarget: 150,
+  trickPoints: 25, // in a hand: 1 for each ace, ten and king, and 1 for the last trick
+  minBid: 25, // where the bid starts when entering it; never enforced
   // What a meld is worth, once, twice...: shown as buttons that add to the meld.
   melds: [
-    {name: 'Run', values: [150, 1500]},
-    {name: 'Royal marriage', values: [40, 80]},
-    {name: 'Marriage', values: [20, 40]},
-    {name: 'Pinochle', values: [40, 300]},
-    {name: 'Aces around', values: [100, 1000]},
-    {name: 'Kings around', values: [80, 800]},
-    {name: 'Queens around', values: [60, 600]},
-    {name: 'Jacks around', values: [40, 400]},
-    {name: 'Nine of trump', values: [10, 20]},
+    {name: 'Run', values: [15, 150]},
+    {name: 'Royal marriage', values: [4, 8]},
+    {name: 'Marriage', values: [2, 4]},
+    {name: 'Pinochle', values: [4, 30]},
+    {name: 'Aces around', values: [10, 100]},
+    {name: 'Kings around', values: [8, 80]},
+    {name: 'Queens around', values: [6, 60]},
+    {name: 'Jacks around', values: [4, 40]},
+    {name: 'Nine of trump', values: [1, 2]},
   ],
+};
+// The single deck as first released, with everything ten times as much. Only for the games
+// started then: new ones count cards.
+const tens = (list) => list.map((v) => v * 10);
+const SINGLE_DECK_TENS = {
+  variantName: 'Single deck, in tens',
+  replacedBy: 'counted',
+  targetPresets: tens(SINGLE_DECK.targetPresets),
+  defaultTarget: 1500,
+  trickPoints: 250,
+  minBid: 250,
+  melds: SINGLE_DECK.melds.map(({name, values}) => ({name, values: tens(values)})),
 };
 const DOUBLE_DECK = {
   variantName: 'Double deck',
@@ -55,7 +67,8 @@ export const PINOCHLE = {
   soloFirst: true, // ...but playing individually is the usual way
   biddingFrom: 3, // with fewer players a hand needs no bid (one can still be entered)
   variantLabel: 'Deck',
-  variants: {single: SINGLE_DECK, double: DOUBLE_DECK},
+  // The ids are in saved games: 'single' stays the one in tens.
+  variants: {counted: SINGLE_DECK, double: DOUBLE_DECK, single: SINGLE_DECK_TENS},
   ...SINGLE_DECK,
   play: {apply: applyPinochle, derive: derivePinochle, describe: describePinochle, winners: pinochleWinners},
 };

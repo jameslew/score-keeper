@@ -118,10 +118,12 @@ because the build joins all files into one script; it stops with a message if tw
   a set bidder loses the bid. Taking no points in tricks loses the meld (not in a hand without
   a bid). "Threw it in" ends a hand unplayed: the bidder loses the bid, the others score their
   meld. If several sides pass the target together the bid winner wins. Two players need no
-  bid. The values, points and targets (1,500 with 250 in tricks; 500 with 50) are the two decks
-  in `src/games/pinochle/game.js`. Nothing is enforced.
+  bid. Tricks are scored by counting cards: 1 for each ace, ten and king, and for the last
+  trick (2 with a double deck). The values, points and targets (150 with 25 in tricks; 500 with 50) are the two decks in
+  `src/games/pinochle/game.js`. Nothing is enforced. Single-deck games started before the
+  change to counting cards keep their scale, ten times as much (1,500 with 250 in tricks).
 - Variants: a definition can have `variants` (Pinochle's decks), settings that replace its own;
-  the game notes which in `variant`.
+  the game notes which in `variant`. One with `replacedBy` is only for games already played.
 - Partners share one score. A game carries `teams` (a side number per player) and both partners
   are in `winners`, so a win counts for each of them in the leaderboard, records and achievements.
 - Every new game starts with a setup screen: one tap for "same players as last game", or pick
@@ -152,7 +154,7 @@ because the build joins all files into one script; it stops with a message if tw
   the lineup, narrowed by typed letters); one tap fills the name.
 - No automatic every-N full refresh while a dialog is open; closing it does one full refresh.
 - Testing aids in the side panel: Sample Yahtzee (12 of 13 rounds, played with real dice and
-  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Sample Farkle (random turns to 10,000), Sample Hearts (random hands to 100), Sample Spades (random hands to 500), Sample Canasta (random hands to 5,000), Sample Pinochle (random hands to 1,500), Clear history.
+  scoring by a simple strategy), Sample Rummy (random hands to a 500 target), Sample Farkle (random turns to 10,000), Sample Hearts (random hands to 100), Sample Spades (random hands to 500), Sample Canasta (random hands to 5,000), Sample Pinochle (random hands to 150), Clear history.
 
 ## Known simplifications
 

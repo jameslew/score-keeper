@@ -4,7 +4,7 @@
 // changes state. This is the layer that would be rewritten in C for the ESP32.
 // Shared basics are in eink/base.js, the rounds sheet in eink/rounds.js, and what is
 // special to one game in games/<game>/eink.js (listed in eink/games.js).
-import {GAMES, rowLeft, quickPicksFor, passFor} from './engine.js';
+import {GAMES, offeredVariants, rowLeft, quickPicksFor, passFor} from './engine.js';
 import {rowStandings, partnerChoices} from './session.js';
 import {FOOT_H, H, HEAD_H, W, button, leadersOf, painter, winVerb} from './eink/base.js';
 import {drawRounds} from './eink/rounds.js';
@@ -175,7 +175,7 @@ export function renderSetup(ctx, fonts, setup, ui) {
     button(g, out, 130 + i * 72, y, 64, 46, String(n), '', {type: 'setupCount', n}, {selected: n === setup.count}),
   );
   // Games that come in variants (Pinochle's decks): beside the count.
-  const variants = Object.entries(def.variants ?? {});
+  const variants = offeredVariants(def);
   const vx = 130 + counts.length * 72 + 24, vw = Math.min(170, Math.floor((W - 16 - vx - (variants.length - 1) * 8) / variants.length));
   variants.forEach(([v, x], i) => button(g, out, vx + i * (vw + 8), y, vw, 46, x.variantName, '', {type: 'variant', v}, {selected: v === setup.deck, font: vw < 130 ? fonts.b16 : fonts.b20}));
   y += 46 + 14;
