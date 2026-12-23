@@ -173,6 +173,7 @@ export const PINOCHLE_IPAD = {
     home: keepHand,
     target: keepHand,
     end: keepHand,
+    cancel: keepHand,
     // Undo with something entered but not saved yet drops just that.
     undo(a, app) {
       if (!isPinochle(app.pk) || !app.pk.changed) return false;

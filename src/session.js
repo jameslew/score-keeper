@@ -47,12 +47,22 @@ export function historyRow(g, finished) {
 export function putHistory(history, row) {
   return [row, ...history.filter((h) => h.key !== row.key)].sort((a, b) => b.endedAt - a.endedAt).slice(0, HISTORY_MAX);
 }
-// Keep history in step with the current game: a finished (or ended) game has a row; if
-// Undo reopens it, the row goes away. Returns the same array when nothing changed.
+// Has anyone put anything on the sheet? Choosing the dealer or the target is only setup.
+export const isTouched = (game) => !!game && game.events.some((e) => !['dealer', 'target', 'end'].includes(e.t));
+// Is there a score on the sheet? A 0 counts; an emptied box, or bids with nothing played, doesn't.
+// A game without one is never kept in the history: there's no result to count.
+export function hasScores(game) {
+  if (!isTouched(game)) return false;
+  const st = deriveState(defOf(game), game);
+  if (st.hands) return st.hands.some((row) => row.some((v) => v !== undefined));
+  return st.scores.some((s, p) => Object.keys(s).length > 0 || Object.values(st.counters[p]).some((n) => n > 0));
+}
+// Keep history in step with the current game: a finished (or ended) game with scores has a
+// row; if Undo reopens it, the row goes away. Returns the same array when nothing changed.
 export function syncHistory(history, game) {
   if (!game) return history;
   const key = historyKey(game);
-  if (game.events.length && deriveState(defOf(game), game).complete) {
+  if (hasScores(game) && deriveState(defOf(game), game).complete) {
     const row = historyRow(game, true);
     const old = history.find((h) => h.key === key);
     return JSON.stringify(old) === JSON.stringify(row) ? history : putHistory(history, row);
@@ -78,6 +88,13 @@ export function forgetGames({history, game, prevGame}, deletes) {
   return {history, game, prevGame};
 }
 
+// Cancel the game being played: it's dropped without a trace, and the game before it is
+// current again, as it was before this one was started. Returns {history, game, prevGame}.
+export function cancelGame({history, game, prevGame}) {
+  const key = historyKey(game);
+  return {history: syncHistory(history.filter((h) => h.key !== key), prevGame), game: prevGame, prevGame: null};
+}
+
 // What the menu offers to do with the previous game: 'resume' an unfinished one, 'reopen' a
 // finished one (to correct it), or null. Nothing is offered while a game is in progress:
 // the menu then has one thing to go on with. The previous game is kept until it is over.
@@ -93,10 +110,10 @@ export function previousOffer(game, prevGame) {
 // Returns {history, game, prevGame}.
 export function swapPrevious({history, game, prevGame}, now) {
   if (!prevGame) return {history, game, prevGame};
-  if (!game?.events.length) return {history, game: prevGame, prevGame: null};
+  if (!isTouched(game)) return {history, game: prevGame, prevGame: null};
   if (deriveState(defOf(game), game).complete) return {history: syncHistory(history, game), game: prevGame, prevGame: game};
   const aside = {...game, updatedAt: now};
-  return {history: putHistory(history, historyRow(aside, false)), game: prevGame, prevGame: aside};
+  return {history: hasScores(aside) ? putHistory(history, historyRow(aside, false)) : history, game: prevGame, prevGame: aside};
 }
 
 // ---- Sides: what a result means when partners share it ----

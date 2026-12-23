@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {RUMMY, YAHTZEE, newGame, apply, deriveState} from '../src/engine.js';
-import {historyRow, syncHistory, swapPrevious, previousOffer, nameSuggestions, reorderPlayers, completeOrder, exportHistory, importHistory, isValidGame, rowGame} from '../src/session.js';
+import {GAMES, RUMMY, YAHTZEE, newGame, apply, deriveState} from '../src/engine.js';
+import {historyRow, syncHistory, swapPrevious, previousOffer, cancelGame, hasScores, isTouched, nameSuggestions, reorderPlayers, completeOrder, exportHistory, importHistory, isValidGame, rowGame} from '../src/session.js';
 
 const play = (def, players, events, t = 1000) => {
   let g = {...newGame(def, players), startedAt: t, updatedAt: t + 10};
@@ -160,4 +160,38 @@ test('previousOffer: only once no game is in progress', () => {
   assert.equal(previousOffer(done, done), 'reopen');
   assert.equal(previousOffer(null, done), 'reopen');
   assert.equal(previousOffer(null, open), 'resume');
+});
+
+test('a game that ends with no scores is not kept, in any game', () => {
+  for (const def of Object.values(GAMES)) {
+    let g = {...newGame(def, ['A', 'B']), startedAt: 5, updatedAt: 9};
+    if (def.type === 'rounds') g = apply(def, g, {t: 'target', v: def.targetPresets[0] + 1});
+    if (def.dealer) g = apply(def, g, {t: 'dealer', p: 1, r: 0});
+    assert.equal(isTouched(g), false, def.id);
+    assert.deepEqual(syncHistory([], apply(def, g, {t: 'end'})), [], def.id);
+  }
+});
+
+test('hasScores: a 0 is a score; an emptied box and bids alone are not', () => {
+  const y = GAMES.yahtzee;
+  const zero = apply(y, newGame(y, ['A', 'B']), {t: 'score', p: 0, cat: 'chance', v: 0});
+  assert.equal(hasScores(zero), true);
+  assert.equal(hasScores(apply(y, zero, {t: 'clear', p: 0, cat: 'chance'})), false);
+  assert.equal(hasScores(apply(y, newGame(y, ['A', 'B']), {t: 'count', p: 0, id: 'yahtzeeBonus', d: 1})), true);
+  const bid = apply(GAMES.spades, newGame(GAMES.spades, ['A', 'B', 'C', 'D']), {t: 'bid', p: 0, r: 0, v: 3});
+  assert.deepEqual([isTouched(bid), hasScores(bid)], [true, false]);
+});
+
+test('cancelGame drops the game and puts the one before it back', () => {
+  const f = GAMES.farkle;
+  const mk = (at) => ({...apply(f, newGame(f, ['A', 'B']), {t: 'score', p: 0, r: 0, v: 500}), startedAt: at, updatedAt: at + 1});
+  const before = mk(1), now = mk(10);
+  // The game before was set aside unfinished: its history row goes when it is current again.
+  const aside = [historyRow(before, false)];
+  assert.deepEqual(cancelGame({history: aside, game: now, prevGame: before}), {history: [], game: before, prevGame: null});
+  // It was finished: its row stays.
+  const done = apply(f, before, {t: 'end'});
+  const kept = syncHistory([], done);
+  assert.deepEqual(cancelGame({history: kept, game: now, prevGame: done}), {history: kept, game: done, prevGame: null});
+  assert.deepEqual(cancelGame({history: [], game: now, prevGame: null}), {history: [], game: null, prevGame: null});
 });
