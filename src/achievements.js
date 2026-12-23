@@ -24,6 +24,7 @@ import {FARKLE_FINAL_STATS, FARKLE_STATS} from './games/farkle/stats.js';
 import {HEARTS_STATS} from './games/hearts/stats.js';
 import {SPADES_STATS} from './games/spades/stats.js';
 import {CANASTA_STATS} from './games/canasta/stats.js';
+import {PINOCHLE_STATS} from './games/pinochle/stats.js';
 
 export const ACHIEVEMENTS_FORMAT = 'score-keeper-achievements';
 
@@ -70,6 +71,7 @@ export const GAME_STATS = {
   ...HEARTS_STATS,
   ...SPADES_STATS,
   ...CANASTA_STATS,
+  ...PINOCHLE_STATS,
 };
 // Stats named with a part after the colon: {ok: what may follow it, of(c, part)}.
 const NAMED_STATS = {

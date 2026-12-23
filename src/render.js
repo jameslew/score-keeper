@@ -5,7 +5,7 @@
 // Shared basics are in eink/base.js, the rounds sheet in eink/rounds.js, and what is
 // special to one game in games/<game>/eink.js (listed in eink/games.js).
 import {GAMES, rowLeft, quickPicksFor, passFor} from './engine.js';
-import {rowStandings, pairing} from './session.js';
+import {rowStandings, partnerChoices} from './session.js';
 import {FOOT_H, H, HEAD_H, W, button, leadersOf, painter, winVerb} from './eink/base.js';
 import {drawRounds} from './eink/rounds.js';
 import {einkOf} from './eink/games.js';
@@ -69,8 +69,10 @@ export function renderHome(ctx, fonts, recent, ui, describeDate, history = []) {
     games.forEach((d, i) => homeButton(g, out, 16 + (i % 3) * (bw + 16), y + Math.floor(i / 3) * 76, bw, 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
     y += Math.ceil(games.length / 3) * 76 + 8;
   } else {
-    const bw = Math.floor((W - 32 - (games.length - 1) * 16) / games.length);
-    games.forEach((d, i) => homeButton(g, out, 16 + i * (bw + 16), y, bw, tight ? 52 : 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0}));
+    const gap = games.length > 6 ? 8 : 16;
+    const bw = Math.floor((W - 32 - (games.length - 1) * gap) / games.length);
+    const widest = Math.max(...games.map((d) => g.measure(fonts.b24, d.name)));
+    games.forEach((d, i) => homeButton(g, out, 16 + i * (bw + gap), y, bw, tight ? 52 : 64, d.name, {type: 'start', id: d.id}, {prefer: startPref && i === 0, font: widest > bw - 12 ? fonts.b20 : undefined}));
     y += (tight ? 52 : 64) + (tight ? 12 : 20);
   }
   const footY = footer(g, ui);
@@ -161,7 +163,7 @@ export function renderSetup(ctx, fonts, setup, ui) {
     const r = {x: 16, y, w: W - 32, h: 64};
     button(g, out, r.x, r.y, r.w, r.h, '', '', {type: 'setupSame'}, {prefer: true});
     text(fonts.b20, 'Same players as last game', r.x + 20, r.y + 10);
-    text(fonts.r16, g.fit(fonts.r16, setup.lastPairing ?? `${setup.last.length} · ${setup.last.join(', ')}`, r.w - 40), r.x + 20, r.y + 36);
+    text(fonts.r16, g.fit(fonts.r16, setup.lastText, r.w - 40), r.x + 20, r.y + 36);
     y += 64 + 18;
     text(fonts.b20, 'Or choose players', 16, y);
   } else text(fonts.b20, 'Players', 16, y);
@@ -172,6 +174,10 @@ export function renderSetup(ctx, fonts, setup, ui) {
   counts.forEach((n, i) =>
     button(g, out, 130 + i * 72, y, 64, 46, String(n), '', {type: 'setupCount', n}, {selected: n === setup.count}),
   );
+  // Games that come in variants (Pinochle's decks): beside the count.
+  const variants = Object.entries(def.variants ?? {});
+  const vx = 130 + counts.length * 72 + 24, vw = Math.min(170, Math.floor((W - 16 - vx - (variants.length - 1) * 8) / variants.length));
+  variants.forEach(([v, x], i) => button(g, out, vx + i * (vw + 8), y, vw, 46, x.variantName, '', {type: 'variant', v}, {selected: v === setup.deck, font: vw < 130 ? fonts.b16 : fonts.b20}));
   y += 46 + 14;
   text(fonts.r14, 'Tap a name to change it', 16, y);
   y += 20;
@@ -192,8 +198,8 @@ export function renderSetup(ctx, fonts, setup, ui) {
     const py = y + 2 * 54 - 4;
     const bw = Math.floor((W - 32 - 3 * 8) / 4);
     const h = H < 600 ? 40 : 46;
-    [1, 2, 3, null].forEach((q, i) => {
-      const [label, small] = pairing(setup.names, q).split(' vs ');
+    partnerChoices(def, setup.names).forEach(({q, label: full}, i) => {
+      const [label, small] = full.split(' vs ');
       const font = g.measure(fonts.b20, label) > bw - 12 ? fonts.b16 : fonts.b20;
       button(g, out, 16 + i * (bw + 8), py, bw, h, g.fit(font, label, bw - 12), small ? g.fit(fonts.r12, `vs ${small}`, bw - 12) : '', {type: 'partner', q}, {selected: q === setup.pair, font});
     });

@@ -2,16 +2,16 @@
 // changes. Pure functions over plain data (no DOM, no storage, no clock: callers pass
 // "now"). The iPad app uses these. The e-ink shell (app.js) still has its own copies of
 // the same logic (history, nameSuggestions, reorderPlayers); it can import these later.
-import {GAMES, apply, deriveState, newGame, sideOf, sidesOf} from './engine.js';
+import {GAMES, apply, deriveState, newGame, sideOf, sidesOf, usualVariant, withVariant} from './engine.js';
 
 export const HISTORY_MAX = 200;
-export const defOf = (g) => GAMES[g.gameId];
+export const defOf = (g) => withVariant(GAMES[g.gameId], g.variant);
 
 // True if a saved game still replays cleanly through the engine.
 export function isValidGame(g) {
   try {
     const def = defOf(g);
-    let x = {...newGame(def, g.players, g.teams), startTarget: g.startTarget};
+    let x = {...newGame(def, g.players, g.teams, g.variant), startTarget: g.startTarget};
     for (const e of g.events) x = apply(def, x, e);
     return true;
   } catch {
@@ -28,6 +28,7 @@ export function gameRecord(g) {
   const r = {gameId: g.gameId, players: g.players.slice(), events: g.events.map((e) => ({...e})), startedAt: g.startedAt, updatedAt: g.updatedAt};
   if (g.startTarget !== undefined) r.startTarget = g.startTarget;
   if (g.teams) r.teams = g.teams.slice();
+  if (g.variant) r.variant = g.variant;
   return r;
 }
 export function historyRow(g, finished) {
@@ -93,8 +94,8 @@ export const gameStandings = (g, st) => standings({players: g.players, teams: g.
 export const rowStandings = (row) => standings({...row, teams: row.game?.teams});
 
 // The ways to pair up four players, as [the first player's partner, or null for no
-// partners]. Default: the partners these four had last time, else the first and third.
-export function defaultPartner(names, games) {
+// partners]. Default: the partners these four had last time, else `usual` (the third).
+export function defaultPartner(names, games, usual = 2) {
   const keys = names.map(nameKey);
   for (const g of games) {
     if (!g?.teams || g.players.length !== 4 || sidesOf(g).length !== 2) continue;
@@ -104,11 +105,33 @@ export function defaultPartner(names, games) {
     const q = [1, 2, 3].filter((i) => side[i] === side[0]);
     if (q.length === 1) return q[0];
   }
-  return 2;
+  return usual;
+}
+// The setup screen's choices for a new game: {partner, variant}, each undefined when the
+// game (or this many players) doesn't have it. Most games suggest the partners these four
+// had last time. A soloFirst game (Pinochle) starts from individual play and the usual
+// variant, unless `again`: then it is set up like the last game of it with these players.
+export function usualSetup(def, names, games, again = false) {
+  const keys = names.map(nameKey).sort().join('\n');
+  const last = again ? games.find((g) => g?.gameId === def.id && g.players.map(nameKey).sort().join('\n') === keys) : undefined;
+  const paired = def.teams?.[names.length];
+  return {
+    partner: !paired ? undefined : def.soloFirst ? defaultPartner(names, [last], null) : defaultPartner(names, games),
+    variant: last?.variant ?? usualVariant(def),
+  };
+}
+// The partner choices to offer, the usual one first: [{q, label}].
+export function partnerChoices(def, names) {
+  const pairs = [1, 2, 3].map((q) => ({q, label: pairing(names, q)}));
+  return def.soloFirst ? [{q: null, label: 'Individual'}, ...pairs] : [...pairs, {q: null, label: 'No partners'}];
+}
+// What "same players as last game" will start; `joined` is how the caller lists the names.
+export function describeSetup(def, names, joined, {partner, variant}) {
+  const who = partner === undefined ? joined : partner === null ? (def.soloFirst ? `${joined}, individual` : 'No partners') : pairing(names, partner);
+  return variant ? `${who} · ${def.variants[variant].variantName}` : who;
 }
 // "Ann & Cat vs Bob & Dan" for the first player's partner q.
 export function pairing(names, q) {
-  if (q === null) return 'No partners';
   const [a, b] = [1, 2, 3].filter((i) => i !== q);
   return `${names[0]} & ${names[q]} vs ${names[a]} & ${names[b]}`;
 }
@@ -234,7 +257,7 @@ export function reorderPlayers(game, order) {
   let g = {
     ...game,
     players: order.map((o) => game.players[o]),
-    events: game.events.map((e) => (e.p === undefined ? e : {...e, p: inv[e.p]})),
+    events: game.events.map((e) => ((e.p ?? null) === null ? e : {...e, p: inv[e.p]})),
   };
   if (game.teams) g.teams = order.map((o) => game.teams[o]); // sides stay with their players
   if (old.dealerOf && old.dealer !== null)

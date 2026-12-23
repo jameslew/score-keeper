@@ -1,4 +1,4 @@
-import {isValidScore, sidesOf} from '../../engine/core.js';
+import {fillRest, isValidScore, sidesOf} from '../../engine/core.js';
 
 // Spades: a rounds game whose boxes are worked out from bids and tricks instead of typed.
 // Each hand notes every player's bid (0 = nil) and the tricks each side took; the hand's
@@ -124,9 +124,7 @@ export function fillTricks(def, st, n, r, id, v) {
   out[id] = v;
   const others = out.flatMap((x, i) => (i === id ? [] : [i]));
   const open = others.length === 1 ? others : others.filter((i) => out[i] === null);
-  if (open.length === 1) {
-    const rest = def.tricks[n] - out.reduce((a, x, i) => a + (i === open[0] ? 0 : x), 0);
-    if (rest >= 0) out[open[0]] = rest;
-  }
-  return out;
+  if (open.length !== 1) return out;
+  const filled = fillRest(out, open[0], def.tricks[n]);
+  return filled[open[0]] === null ? out : filled;
 }

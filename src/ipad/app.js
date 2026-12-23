@@ -2,8 +2,8 @@
 // Same engine and the same product decisions as the e-ink prototype, with a touch UI
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
-import {GAMES, maxDigits, newGame, apply, undo, deriveState, rowLeft, quickPicksFor, passFor} from '../engine.js';
-import {gameStandings, rowStandings, defaultPartner, pairing, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {GAMES, maxDigits, usualVariant, newGame, apply, undo, deriveState, rowLeft, quickPicksFor, passFor} from '../engine.js';
+import {gameStandings, rowStandings, usualSetup, partnerChoices, describeSetup, seatPartners, LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {I, closeButton, display, esc, joinNames, keypad, num, panelHead, pc} from './parts.js';
 import {roundsSheet} from './rounds.js';
 import {ipadOf} from './games.js';
@@ -41,7 +41,7 @@ const ui = {
   panel: null, // entry panel: {kind:'hand', p, r, seq} | {kind:'target'} | a game's own (see its ipad.js)
   entry: '', // digits typed on the keypad
   dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'sync'}
-  setup: null, // {id, last, count, names, partner (undefined = the usual one, see partnerOf)}
+  setup: null, // {id, last, count, names, partner, variant (both undefined = the usual one, see setupOf)}
   leaders: 'week', // leaderboard period on the menu; not saved, so it starts at this week
   scrollOpen: false, // scroll the open Rummy hand into view after the next render
 };
@@ -55,9 +55,9 @@ function describeDate(ms, short = false) {
   if (short) return day;
   return `${day}, ${d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}`;
 }
-function fresh(id, players, teams) {
+function fresh(id, players, teams, variant) {
   const now = Date.now();
-  return {...newGame(GAMES[id], players.slice(0, GAMES[id].maxPlayers), teams), startedAt: now, updatedAt: now};
+  return {...newGame(GAMES[id], players.slice(0, GAMES[id].maxPlayers), teams, variant), startedAt: now, updatedAt: now};
 }
 let toastTimer = 0;
 function toast(msg) {
@@ -166,22 +166,31 @@ function setupView() {
       <div class="sugg" id="sugg${i}"></div></div>`).join('');
   return `<header class="top"><button class="btn quiet" data-act="home">${I.back} Menu</button><h1>New ${esc(def.name)} game</h1></header>
     <main data-screen="setup"><div class="setup">
-      ${s.last ? `<button class="same" data-act="setupSame"><b>Same players as last game</b><span>${esc(def.teams?.[s.last.length] ? pairing(s.last, partnerOf(s.last)) : joinNames(s.last))}</span></button><div class="or">or choose players</div>` : ''}
+      ${s.last ? `<button class="same" data-act="setupSame"><b>Same players as last game</b><span>${esc(describeSetup(def, s.last, joinNames(s.last), setupOf(s.last, true)))}</span></button><div class="or">or choose players</div>` : ''}
       <div class="counts"><span class="lbl">Players</span>${counts.map((n) => `<button class="chip ${n === s.count ? 'on' : ''}" data-act="count" data-n="${n}">${n}</button>`).join('')}</div>
+      ${variantChips()}
       <div class="names">${names}</div>
       <div id="partners">${partnerChips()}</div>
     </div></main>
     <footer class="bar"><span class="grow"></span><button class="btn primary big" data-act="setupStart">Start ${esc(def.name)}</button></footer>`;
 }
-// Partnership games with four players: who partners whom. Player 1's partner settles it.
 const setupNames = () => ui.setup.names.slice(0, ui.setup.count).map((n, i) => n.trim().replace(/\s+/g, ' ') || `Player ${i + 1}`);
-const partnerOf = (names) => defaultPartner(names, [game, prevGame, ...history.map((h) => h.game)]);
+const setupOf = (names, again) => usualSetup(GAMES[ui.setup.id], names, [game, prevGame, ...history.map((h) => h.game)], again);
+// Games that come in variants: which one (Pinochle: the deck).
+function variantChips() {
+  const {id, variant} = ui.setup;
+  const def = GAMES[id];
+  if (!def.variants) return '';
+  const cur = variant ?? usualVariant(def);
+  return `<div class="counts"><span class="lbl">${esc(def.variantLabel)}</span>${Object.entries(def.variants).map(([v, x]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="variant" data-v="${v}">${esc(x.variantName)}</button>`).join('')}</div>`;
+}
+// Partnership games with four players: who partners whom. Player 1's partner settles it.
 function partnerChips() {
   const s = ui.setup;
   if (!GAMES[s.id].teams?.[s.count]) return '';
   const names = setupNames();
-  const cur = s.partner === undefined ? partnerOf(names) : s.partner;
-  return `<div class="counts"><span class="lbl">Partners</span>${[1, 2, 3, null].map((q) => `<button class="chip ${q === cur ? 'on' : ''}" data-act="partner" data-q="${q ?? ''}">${esc(pairing(names, q))}</button>`).join('')}</div>`;
+  const cur = s.partner === undefined ? setupOf(names).partner : s.partner;
+  return `<div class="counts"><span class="lbl">Partners</span>${partnerChoices(GAMES[s.id], names).map(({q, label}) => `<button class="chip ${q === cur ? 'on' : ''}" data-act="partner" data-q="${q ?? ''}">${esc(label)}</button>`).join('')}</div>`;
 }
 // Suggestion chips under the name field being typed in (only that one).
 function fillSuggestions() {
@@ -219,7 +228,7 @@ function gameView() {
     const won = gameStandings(G, st).filter((s) => s.won);
     const who = won.map((s) => s.name);
     const line = who.length === 1 ? `${who[0]} ${won[0].ps.length > 1 ? 'win' : 'wins'} with ${num(best)}` : `${joinNames(who)} tie at ${num(best)}`;
-    const why = st.ended ? 'Game ended.' : st.final ? 'Final round played.' : def.lowWins ? `${joinNames(st.reached.map((p) => G.players[p]))} reached ${st.target}, lowest total wins.` : `Reached the ${st.target} target.`;
+    const why = st.ended ? 'Game ended.' : st.final ? 'Final round played.' : def.lowWins ? `${joinNames(st.reached.map((p) => G.players[p]))} reached ${st.target}, lowest total wins.` : best < Math.max(...st.totals) ? `More than one reached ${st.target}: the bid winner goes out first.` : `Reached the ${st.target} target.`;
     over = `<div class="over"><h2>${esc(line)}</h2><span class="grow"></span><span class="sub">${why}${ui.view ? '' : ' Undo reopens it.'}</span>${earnedChips(G)}</div>`;
   }
   const sheet = (ipadOf(def).sheet ?? roundsSheet)({def, st, G, pk: ui.panel, entry: ui.entry});
@@ -459,13 +468,13 @@ function openSetup(id) {
   go('setup');
   ui.setup = {id, last: last ? last.slice(0, def.maxPlayers) : null, count: Math.min(last?.length ?? 2, def.maxPlayers), names};
 }
-function startNewGame(id, players, teams) {
+function startNewGame(id, players, teams, variant) {
   settings.players = players.slice();
   if (game?.events.length) {
     prevGame = game;
     if (!deriveState(defOf(game), game).complete) history = putHistory(history, historyRow(game, false));
   }
-  game = fresh(id, players, teams);
+  game = fresh(id, players, teams, variant);
   go('game');
   // Dealer games ask the deal order; turn-order games (Farkle) who goes first.
   if ((GAMES[id].dealer || GAMES[id].turnOrder) && players.length > 1) ui.dialog = {kind: 'dealer', order: [], mode: 'new'};
@@ -473,10 +482,10 @@ function startNewGame(id, players, teams) {
 }
 
 // Start a game from the setup screen; partners are seated across from each other.
-function startSeated(id, names, partner) {
-  if (!GAMES[id].teams?.[names.length]) return startNewGame(id, names);
+function startSeated(id, names, {partner, variant}) {
+  if (partner === undefined) return startNewGame(id, names, undefined, variant);
   const {players, teams} = seatPartners(names, partner);
-  startNewGame(id, players, teams);
+  startNewGame(id, players, teams, variant);
 }
 
 // What a game's own actions (games/<game>/ipad.js) can see and do.
@@ -582,6 +591,9 @@ function act(a) {
     case 'partner':
       ui.setup.partner = a.q ? Number(a.q) : null;
       break;
+    case 'variant':
+      ui.setup.variant = a.v;
+      break;
     case 'pickName': {
       const i = Number(a.i);
       ui.setup.names[i] = a.name;
@@ -592,12 +604,13 @@ function act(a) {
       return;
     }
     case 'setupSame':
-      startSeated(ui.setup.id, ui.setup.last, partnerOf(ui.setup.last));
+      startSeated(ui.setup.id, ui.setup.last, setupOf(ui.setup.last, true));
       break;
     case 'setupStart': {
       const s = ui.setup;
       const names = setupNames();
-      startSeated(s.id, names, s.partner === undefined ? partnerOf(names) : s.partner);
+      const usual = setupOf(names);
+      startSeated(s.id, names, {partner: usual.partner === undefined || s.partner === undefined ? usual.partner : s.partner, variant: s.variant ?? usual.variant});
       break;
     }
     case 'hand': {

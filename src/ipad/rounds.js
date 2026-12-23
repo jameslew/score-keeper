@@ -1,5 +1,5 @@
 // The shared sheet for rounds games (Rummy, Farkle, Hearts): one row per hand or turn.
-import {header, num, esc} from './parts.js';
+import {header, sidesHeader, num, esc} from './parts.js';
 
 export function roundsSheet({def, st, G, pk: open, entry}) {
   const pk = open?.kind === 'hand' ? open : null;
@@ -31,4 +31,35 @@ export function roundsSheet({def, st, G, pk: open, entry}) {
     .join('');
   return `<table class="sheet rounds"><thead><tr><th class="lab">${esc(def.roundLabel)}</th>${header(G, st, {menu: true, dealer: st.complete ? null : st.dealer})}</tr></thead>
     <tbody>${body}</tbody><tfoot><tr><th class="lab">Total</th>${foot}</tr></tfoot></table>`;
+}
+
+// The sheet for games with partners whose hands are summed up in a few notes (Canasta,
+// Pinochle): one column per side, one cell per side and hand.
+//   act                 what tapping a cell does (data-act; it gets data-r and data-s)
+//   on(r, id)           is this the cell being entered?
+//   cell(r, id)         {notes: [...], score (undefined = not scored yet)}
+//   foot(id, ps, total) more notes under the side's total
+export function sidedSheet({def, st, G}, {act, on, cell, foot}) {
+  const last = st.complete ? st.rounds - 1 : Math.max(st.round, st.rounds - 1);
+  let body = '';
+  for (let r = 0; r <= last; r++) {
+    const d = st.dealerOf(r);
+    const cells = st.sides
+      .map(({id, ps}) => {
+        const {notes, score} = cell(r, id);
+        return `<td><button class="tallycell ${on(r, id) ? 'editing' : ''}" data-act="${act}" data-r="${r}" data-s="${id}"><span class="made">${notes.map((x) => `<span>${esc(x)}</span>`).join('')}</span>
+          <span class="res"><span class="hv"><span class="hand">${score === undefined ? '–' : num(score)}</span><span class="run">${score === undefined ? '' : num(st.running[r][ps[0]])}</span></span></span></button></td>`;
+      })
+      .join('');
+    body += `<tr class="${!st.complete && r === st.round ? 'open' : ''}"><th class="lab">${r + 1}${d === null ? '' : `<small>${esc(G.players[d])} dealt</small>`}</th>${cells}</tr>`;
+  }
+  const totals = st.sides
+    .map(({id, ps}) => {
+      const t = st.totals[ps[0]];
+      const goal = st.target ? (t >= st.target ? 'reached target' : `${st.target - t} to go`) : '';
+      return `<td class="${st.winners.includes(ps[0]) ? 'won-col' : ''}"><div class="cell">${num(t)}<small>${[goal, ...foot(id, ps, t)].filter(Boolean).join(' · ')}</small></div></td>`;
+    })
+    .join('');
+  return `<table class="sheet rounds sided tallies ${st.sides.length > 2 ? 'solo' : ''}"><thead><tr><th class="lab">${esc(def.roundLabel)}</th>${sidesHeader(G, st)}</tr></thead>
+    <tbody>${body}</tbody><tfoot><tr><th class="lab">Total</th>${totals}</tr></tfoot></table>`;
 }

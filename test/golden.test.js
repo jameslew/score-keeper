@@ -10,7 +10,7 @@ for (const [id, def] of Object.entries(GAMES)) {
   test(`${def.name}: sample games give the expected scores`, () => {
     assert.ok(existsSync(file), `no sample games yet: node tools/golden.js ${id}`);
     for (const c of JSON.parse(readFileSync(file, 'utf8')).cases) {
-      let game = newGame(def, c.players, c.teams);
+      let game = newGame(def, c.players, c.teams, c.variant);
       assert.equal(game.startTarget, c.startTarget);
       for (const e of c.events) {
         const next = apply(def, game, e);

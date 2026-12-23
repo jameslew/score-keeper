@@ -72,6 +72,16 @@
     {"id": "cn-comeback", "game": "canasta", "name": "Never Count Me Out", "desc": "Win after trailing by 1,500 or more", "when": [{"stat": "won"}, {"stat": "maxDeficit", "min": 1500}]},
     {"id": "cn-photo", "game": "canasta", "name": "Photo Finish", "desc": "Win by 100 points or fewer", "when": [{"stat": "margin", "max": 100}]},
 
+    {"id": "p-exact", "game": "pinochle", "name": "On the Money", "desc": "Make a bid with not a point to spare", "when": [{"stat": "exactBids", "min": 1}]},
+    {"id": "p-run", "game": "pinochle", "name": "Good for It", "desc": "Make 3 bids in a row", "when": [{"stat": "bidRun", "min": 3}]},
+    {"id": "p-cover", "game": "pinochle", "name": "Before a Card Is Played", "desc": "Win the bid and cover it with meld alone", "when": [{"stat": "meldCovers", "min": 1}]},
+    {"id": "p-bare", "game": "pinochle", "name": "The Hard Way", "desc": "Make a bid with no meld at all", "when": [{"stat": "bareBids", "min": 1}]},
+    {"id": "p-sweep", "game": "pinochle", "name": "Clean Sweep", "desc": "Take every point there is in the tricks", "when": [{"stat": "sweeps", "min": 1}]},
+    {"id": "p-lost", "game": "pinochle", "name": "All Show, No Tricks", "desc": "Lose your meld by taking no points in tricks", "when": [{"stat": "meldsLost", "min": 1}]},
+    {"id": "p-set", "game": "pinochle", "name": "Eyes Bigger Than Your Hand", "desc": "Go set 3 times in one game", "when": [{"stat": "bidsSet", "min": 3}]},
+    {"id": "p-throw", "game": "pinochle", "name": "Buyer's Remorse", "desc": "Win the bid, then throw it in", "when": [{"stat": "throwIns", "min": 1}]},
+    {"id": "p-out", "game": "pinochle", "name": "Bidder Goes Out", "desc": "Win on your bid with someone else ahead on points", "when": [{"stat": "won"}, {"stat": "margin", "max": -1}]},
+
     {"id": "c-win1", "game": "all", "name": "First Win", "desc": "Win a game", "when": [{"stat": "wins", "min": 1}]},
     {"id": "c-win10", "game": "all", "name": "Double Digits", "desc": "Win 10 games", "when": [{"stat": "wins", "min": 10}]},
     {"id": "c-win50", "game": "all", "name": "Fifty Wins", "desc": "Win 50 games", "when": [{"stat": "wins", "min": 50}]},

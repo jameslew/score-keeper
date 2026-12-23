@@ -3,14 +3,14 @@
 // is the firmware main loop; the engine and renderer are what carry over.
 import {createEpaperDisplay} from '../vendor/epaper-playground/src/display.js';
 import {parseBdf} from '../vendor/epaper-playground/src/bdf.js';
-import {GAMES, maxDigits, newGame, apply, undo, deriveState} from './engine.js';
+import {GAMES, maxDigits, usualVariant, newGame, apply, undo, deriveState} from './engine.js';
 import {render, renderHome, renderSetup, historyWindow, historyBox} from './render.js';
 import {setProfile, W, H} from './eink/base.js';
 import {roundsWindow} from './eink/rounds.js';
 import {einkOf} from './eink/games.js';
 import {PROFILES, DEFAULT_PROFILE} from './profiles.js';
 import {SAMPLES} from './sample.js';
-import {isValidGame, describeEvent, defaultPartner, pairing, seatPartners, defOf, historyRow, putHistory, syncHistory, rowGame, deleteGame, forgetGames, nameSuggestions, reorderPlayers, completeOrder} from './session.js';
+import {isValidGame, describeEvent, usualSetup, describeSetup, seatPartners, defOf, historyRow, putHistory, syncHistory, rowGame, deleteGame, forgetGames, nameSuggestions, reorderPlayers, completeOrder} from './session.js';
 import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from './sync.js';
 
 const STORE = 'einkScorer.v2';
@@ -83,9 +83,9 @@ function save() {
     localStorage.setItem(STORE, JSON.stringify({v: 2, game, prevGame, settings, history}));
   } catch {}
 }
-function fresh(id, players, teams) {
+function fresh(id, players, teams, variant) {
   const now = Date.now();
-  return {...newGame(GAMES[id], players.slice(0, GAMES[id].maxPlayers), teams), startedAt: now, updatedAt: now};
+  return {...newGame(GAMES[id], players.slice(0, GAMES[id].maxPlayers), teams, variant), startedAt: now, updatedAt: now};
 }
 function describeDate(ms) {
   if (!ms) return 'Date unknown';
@@ -208,10 +208,11 @@ function redraw({full = false} = {}) {
     if (ui.keyboard)
       ui.keyboard.suggestions = nameSuggestions({history, games: [game, prevGame], lineup: ui.setup.names.slice(0, ui.setup.count), typed: ui.keyboard.text, now: Date.now()});
     const s = ui.setup;
-    const paired = (names) => GAMES[s.id].teams?.[names.length];
     const names = s.names.slice(0, s.count);
-    s.pair = paired(names) ? (s.partner === undefined ? partnerOf(names) : s.partner) : undefined;
-    s.lastPairing = s.last && paired(s.last) ? pairing(s.last, partnerOf(s.last)) : undefined;
+    const usual = setupOf(names);
+    s.pair = usual.partner === undefined || s.partner === undefined ? usual.partner : s.partner;
+    s.deck = s.variant ?? usualVariant(GAMES[s.id]);
+    s.lastText = s.last ? describeSetup(GAMES[s.id], s.last, `${s.last.length} · ${s.last.join(', ')}`, setupOf(s.last, true)) : '';
     layout = renderSetup(fctx, fonts, ui.setup, ui);
   } else {
     ui.screen = 'home';
@@ -239,12 +240,12 @@ function redraw({full = false} = {}) {
 }
 
 // ---- Actions ----
-const partnerOf = (names) => defaultPartner(names, [game, prevGame, ...history.map((h) => h.game)]);
+const setupOf = (names, again) => usualSetup(GAMES[ui.setup.id], names, [game, prevGame, ...history.map((h) => h.game)], again);
 // Start a game from the setup screen; partners are seated across from each other.
-function startSeated(id, names, partner) {
-  if (!GAMES[id].teams?.[names.length]) return startNewGame(id, names);
+function startSeated(id, names, {partner, variant}) {
+  if (partner === undefined) return startNewGame(id, names, undefined, variant);
   const {players, teams} = seatPartners(names, partner);
-  startNewGame(id, players, teams);
+  startNewGame(id, players, teams, variant);
 }
 function describe(e, g) {
   const def = defOf(g);
@@ -358,6 +359,10 @@ function doAction(a) {
     case 'partner':
       ui.setup.partner = a.q;
       ui.focusIndex = Math.max(0, layout.focusables.findIndex((f) => f.action.type === 'partner' && f.action.q === a.q));
+      break;
+    case 'variant':
+      ui.setup.variant = a.v;
+      ui.focusIndex = Math.max(0, layout.focusables.findIndex((f) => f.action.type === 'variant' && f.action.v === a.v));
       break;
     case 'seq': {
       // Save (dir 0) keeps a typed number and closes, so another box can be tapped out of order.
@@ -500,13 +505,13 @@ function doAction(a) {
     case 'newGame':
       return openSetup(game.gameId);
     case 'setupSame':
-      return startSeated(ui.setup.id, ui.setup.last, partnerOf(ui.setup.last));
+      return startSeated(ui.setup.id, ui.setup.last, setupOf(ui.setup.last, true));
     case 'setupCount':
       ui.setup.count = a.n;
       ui.focusIndex = Math.max(0, layout.focusables.findIndex((f) => f.action.n === a.n));
       break;
     case 'setupStart':
-      return startSeated(ui.setup.id, ui.setup.names.slice(0, ui.setup.count), ui.setup.pair);
+      return startSeated(ui.setup.id, ui.setup.names.slice(0, ui.setup.count), {partner: ui.setup.pair, variant: ui.setup.deck});
     case 'editName':
       ui.keyboard = {i: a.i, text: ui.setup.names[a.i].startsWith('Player ') ? '' : ui.setup.names[a.i], from: ui.focusIndex};
       ui.focusIndex = -1;
@@ -650,7 +655,7 @@ function doUndo() {
   } else ui.message = 'Nothing to undo.';
   redraw();
 }
-function startNewGame(id, players, teams) {
+function startNewGame(id, players, teams, variant) {
   settings.players = players.slice();
   ui.setup = null;
   ui.keyboard = null;
@@ -658,7 +663,7 @@ function startNewGame(id, players, teams) {
     prevGame = game;
     if (!deriveState(defOf(game), game).complete) history = putHistory(history, historyRow(game, false));
   }
-  game = fresh(id, players, teams);
+  game = fresh(id, players, teams, variant);
   ui.screen = 'game';
   ui.picker = null;
   ui.page = null;
