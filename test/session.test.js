@@ -75,8 +75,8 @@ test('completeOrder: one tap rotates, untapped players keep their seats', () => 
   assert.deepEqual(completeOrder([2, 0, 1], 4), [2, 0, 1, 3]);
 });
 
-test('weekLeaders: calendar week Monday to Sunday, outright wins only, top 3', async () => {
-  const {weekLeaders} = await import('../src/session.js');
+test('leaderboard week: calendar week Monday to Sunday, outright wins only, top 3', async () => {
+  const {leaderboard} = await import('../src/session.js');
   const thu = new Date(2026, 11, 17, 20).getTime(); // Thu Dec 17 2026
   const at = (day, h = 20) => new Date(2026, 11, day, h).getTime();
   const row = (players, winners, endedAt, finished = true) => ({players, winners, endedAt, finished, totals: players.map(() => 0)});
@@ -90,10 +90,30 @@ test('weekLeaders: calendar week Monday to Sunday, outright wins only, top 3', a
     row(['Sam'], [0], at(16)), // solo: no
     row(['Zed', 'Jim'], [0], at(16), false), // not finished: no
   ];
-  const w = weekLeaders(history, thu);
+  const w = leaderboard(history, 'week', thu);
   assert.equal(w.start, new Date(2026, 11, 14).getTime());
   assert.equal(w.end, new Date(2026, 11, 20).getTime());
   assert.deepEqual(w.leaders, [{name: 'jim', wins: 2}, {name: 'Ann', wins: 1}, {name: 'Kit', wins: 1}]);
+});
+
+test('leaderboard periods: month, 90 days, year and all time end today and include their first day', async () => {
+  const {leaderboard, leaderPeriod} = await import('../src/session.js');
+  const at = (y, m, d, h = 0) => new Date(y, m - 1, d, h).getTime();
+  const now = at(2026, 12, 23, 20);
+  const firsts = {month: at(2026, 11, 23), days90: at(2026, 9, 25), year: at(2025, 12, 23)};
+  const win = (name, endedAt) => ({players: [name, 'Zed'], winners: [0], endedAt, finished: true, totals: [1, 0]});
+  for (const [range, first] of Object.entries(firsts)) {
+    const w = leaderboard([win('In', first), win('Out', first - 1), win('Today', now), win('Tomorrow', at(2026, 12, 24))], range, now);
+    assert.deepEqual([w.start, w.end], [first, at(2026, 12, 23)], range);
+    assert.deepEqual(w.leaders.map((l) => l.name), ['Today', 'In'], range);
+  }
+  const all = leaderboard([win('Old', at(2020, 2, 3, 9)), win('Old', now), win('New', now)], 'all', now);
+  assert.equal(all.start, at(2020, 2, 3)); // the oldest game counted
+  assert.deepEqual(all.leaders, [{name: 'Old', wins: 2}, {name: 'New', wins: 1}]);
+  assert.deepEqual(leaderboard([], 'all', now), {start: null, end: at(2026, 12, 23), leaders: []});
+  // Shorter months: the last day, not a spill into the next month.
+  assert.equal(leaderPeriod('month', at(2026, 3, 31)).start, at(2026, 2, 28));
+  assert.equal(leaderPeriod('year', at(2028, 2, 29)).start, at(2027, 2, 28));
 });
 
 test('playerRecord: wins, ties and losses by name, 2+ player finished games only', async () => {

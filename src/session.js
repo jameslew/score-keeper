@@ -98,26 +98,48 @@ export function nameSuggestions({history = [], games = [], lineup = [], typed = 
   return [...out.values()];
 }
 
-// This week's leaderboard: outright wins in finished games with 2+ players, in the
-// calendar week (Monday to Sunday, local time) holding `now`. Players matched by name
-// like the suggestions. Returns {start, end (ms, Sunday 00:00), leaders: [{name, wins}]}
-// with the top `top` players by wins (ties: most recent win first).
-export function weekLeaders(history, now, top = 3) {
+// Leaderboard periods. The week is the calendar week (Monday to Sunday); the others roll
+// back from today, today included.
+export const LEADER_RANGES = ['week', 'month', 'days90', 'year', 'all'];
+// First and last day (ms, local midnight) of a period. 'all' starts at null (no limit).
+export function leaderPeriod(range, now) {
   const d = new Date(now);
-  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
-  const end = new Date(new Date(start).getFullYear(), new Date(start).getMonth(), new Date(start).getDate() + 6).getTime();
-  const next = new Date(new Date(start).getFullYear(), new Date(start).getMonth(), new Date(start).getDate() + 7).getTime();
+  const [y, m, day] = [d.getFullYear(), d.getMonth(), d.getDate()];
+  const at = (...ymd) => new Date(...ymd).getTime();
+  // The same date in an earlier month, or that month's last day if it is shorter.
+  const back = (months) => at(y, m - months, Math.min(day, new Date(y, m - months + 1, 0).getDate()));
+  const today = at(y, m, day);
+  if (range === 'week') {
+    const monday = day - ((d.getDay() + 6) % 7);
+    return {start: at(y, m, monday), end: at(y, m, monday + 6)};
+  }
+  if (range === 'month') return {start: back(1), end: today};
+  if (range === 'days90') return {start: at(y, m, day - 89), end: today};
+  if (range === 'year') return {start: back(12), end: today};
+  return {start: null, end: today};
+}
+// The leaderboard for a period: outright wins in finished games with 2+ players. Players
+// matched by name like the suggestions. Returns {start, end, leaders: [{name, wins}]} with
+// the top `top` players by wins (ties: most recent win first). For 'all', start is the day
+// of the oldest game that counts (null when there is none).
+export function leaderboard(history, range, now, top = 3) {
+  let {start, end} = leaderPeriod(range, now);
+  const e0 = new Date(end);
+  const next = new Date(e0.getFullYear(), e0.getMonth(), e0.getDate() + 1).getTime();
   const by = new Map();
+  let oldest = Infinity;
   for (const h of history) {
-    if (!h.finished || h.players.length < 2 || h.winners.length !== 1 || h.endedAt < start || h.endedAt >= next) continue;
+    if (!h.finished || h.players.length < 2 || h.winners.length !== 1 || h.endedAt >= next || (start !== null && h.endedAt < start)) continue;
     const name = h.players[h.winners[0]];
     const k = nameKey(name);
     if (!k || /^player \d$/.test(k)) continue;
+    oldest = Math.min(oldest, h.endedAt);
     const e = by.get(k) ?? {name: name.trim().replace(/\s+/g, ' '), wins: 0, last: 0};
     e.wins++;
     if (h.endedAt >= e.last) Object.assign(e, {last: h.endedAt, name: name.trim().replace(/\s+/g, ' ')});
     by.set(k, e);
   }
+  if (start === null && by.size) start = new Date(oldest).setHours(0, 0, 0, 0);
   const leaders = [...by.values()].sort((a, b) => b.wins - a.wins || b.last - a.last).slice(0, top).map(({name, wins}) => ({name, wins}));
   return {start, end, leaders};
 }
