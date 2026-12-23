@@ -3,7 +3,7 @@
 // that can use color, scrolling and real typography. The software never enforces game
 // rules: it provides the slots and does the math.
 import {GAMES, maxDigits, choicesFor, newGame, apply, undo, deriveState, thresholdProgress} from '../engine.js';
-import {weekLeaders, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
+import {LEADER_RANGES, leaderboard, playerRecord, historyKey, nameKey, defOf, isValidGame, rowGame, deleteGame, forgetGames, historyRow, putHistory, syncHistory, nameSuggestions, reorderPlayers, completeOrder, describeEvent, exportHistory, importHistory} from '../session.js';
 import {localChanges, applyRemote, normalizeServer, authHeaders, syncErrorMessage} from '../sync.js';
 import {resolveTheme, describeSeason} from '../themes.js';
 import {cleanBirthdays, birthdaysOn, birthdayThemeId, previewBirthday, backgroundFor} from '../birthdays.js';
@@ -42,6 +42,7 @@ const ui = {
   entry: '', // digits typed on the keypad
   dialog: null, // {kind:'dealer', order, mode} | {kind:'pmenu', p} | {kind:'end'} | {kind:'sync'}
   setup: null, // {id, last, count, names}
+  leaders: 'week', // leaderboard period on the menu; not saved, so it starts at this week
   scrollOpen: false, // scroll the open Rummy hand into view after the next render
 };
 let updateReady = false; // a new version is installed; reload at the next quiet moment on the menu
@@ -188,7 +189,7 @@ function homeView() {
         <button class="start" data-act="start" data-id="rummy">${ART.rummy}<div><b>Rummy</b><span>Hand by hand, running totals, dealer and target</span></div></button>
         <button class="start" data-act="start" data-id="farkle">${ART.farkle}<div><b>Farkle</b><span>Turn by turn, one-tap Farkle, playing to 10,000</span></div></button>
       </div></section>
-      ${pair(leaderboard(), awardsSection())}
+      ${pair(leaderSection(), awardsSection())}
       <section><div class="sechead"><h2>History</h2>
         <button class="btn sync ${sync.server ? (sync.lastError ? 'bad' : 'ok') : ''}" data-act="syncOpen">${esc(syncLabel())}</button><button class="btn" data-act="import">Import</button><button class="btn" data-act="export" ${history.length ? '' : 'disabled'}>Export</button></div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
@@ -593,6 +594,7 @@ function doUndo() {
   }
 }
 function go(screen) {
+  if (screen === 'setup' || screen === 'game') ui.leaders = 'week'; // playing: back to the default next time
   ui.screen = screen;
   ui.panel = null;
   ui.dialog = null;
@@ -681,6 +683,9 @@ function act(a) {
       break;
     case 'resume':
       go('game');
+      break;
+    case 'leaders':
+      ui.leaders = a.range;
       break;
     case 'awards':
       ui.homeScroll = document.querySelector('main')?.scrollTop ?? 0;
@@ -1134,6 +1139,12 @@ async function keepAwake() {
   }
 }
 document.addEventListener('visibilitychange', keepAwake);
+// Put away: the leaderboard is back at this week the next time the app is opened.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden' || ui.leaders === 'week') return;
+  ui.leaders = 'week';
+  if (ui.screen === 'home' && !ui.dialog) render();
+});
 
 // ---- Theme: a birthday, else the saved choice, or for Automatic the seasonal theme ----
 function applyTheme() {
@@ -1484,14 +1495,21 @@ function earnedChips(g) {
 }
 // Leaderboard and achievements side by side (one row of height), so History stays in view.
 const pair = (a, b) => (a && b ? `<div class="pair">${a}${b}</div>` : a || b);
-// Menu: this calendar week's top 3 by wins (hidden until someone has won this week).
-function leaderboard() {
-  const {start, end, leaders} = weekLeaders(history, Date.now());
-  if (!leaders.length) return '';
-  const md = (ms) => `${new Date(ms).getMonth() + 1}/${new Date(ms).getDate()}`;
+// Menu: the top 3 by wins for the period picked (hidden until someone has won a game).
+const LEADER_LABELS = {week: 'This week', month: '1 month', days90: '90 days', year: '1 year', all: 'All time'};
+function leaderSection() {
+  const now = Date.now();
+  const {start, end, leaders} = leaderboard(history, ui.leaders, now);
+  if (!leaders.length && !leaderboard(history, 'all', now).leaders.length) return '';
+  // Years only when the period crosses into another one.
+  const years = start !== null && new Date(start).getFullYear() !== new Date(end).getFullYear();
+  const md = (ms) => `${new Date(ms).getMonth() + 1}/${new Date(ms).getDate()}${years ? `/${String(new Date(ms).getFullYear()).slice(-2)}` : ''}`;
   const medal = ['gold', 'silver', 'bronze'];
-  return `<section><div class="sechead"><h2>Current week leaderboard</h2><span class="sub">${md(start)}–${md(end)}</span></div>
-    <div class="leaders">${leaders.map((l, i) => `<div class="${medal[i]}"><i>${i + 1}</i><b>${esc(l.name)}</b><span>${l.wins} ${l.wins === 1 ? 'win' : 'wins'}</span></div>`).join('')}</div></section>`;
+  const seg = LEADER_RANGES.map((r) => `<button data-act="leaders" data-range="${r}" aria-pressed="${r === ui.leaders}">${LEADER_LABELS[r]}</button>`).join('');
+  const cards = leaders.map((l, i) => `<div class="${medal[i]}"><i>${i + 1}</i><b>${esc(l.name)}</b><span>${l.wins} ${l.wins === 1 ? 'win' : 'wins'}</span></div>`).join('');
+  return `<section><div class="sechead leadhead"><div class="t"><h2>Leaderboard</h2><span class="sub">${md(start)}–${md(end)}</span></div>
+      <div class="seg" role="group" aria-label="Leaderboard period">${seg}</div></div>
+    <div class="leaders">${cards || `<p class="none">No wins ${ui.leaders === 'week' ? 'yet this week' : 'in this period'}.</p>`}</div></section>`;
 }
 // Menu: hidden until someone has earned one; then one compact row of the latest (it
 // scrolls sideways) so the history below stays on screen.
