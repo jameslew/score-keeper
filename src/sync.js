@@ -76,6 +76,7 @@ export function authHeaders(key) {
 // What to tell the person when the server refuses a sync.
 export function syncErrorMessage(status) {
   if (status === 401) return 'The server needs its access key. Open Sync and enter it.';
+  if (status === 403) return "The server only takes home devices. Away from home, connect Tailscale and try again. Games are saved here.";
   if (status === 413) return 'The server refused the upload as too large.';
   return `The server answered ${status}.`;
 }

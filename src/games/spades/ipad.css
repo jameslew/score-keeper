@@ -20,7 +20,7 @@
 .nilrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nilrow span { flex: 1 1 100%; font-weight: 600; }
 .nilrow .chip { flex: 1; justify-content: center; min-height: 48px; }
-@media (orientation: portrait), (max-width: 900px) {
+@media (orientation: portrait), (max-width: 900px) and (min-height: 501px) {
   .picks.nums { grid-template-columns: repeat(7, 1fr); }
   .picks.nums button { min-height: 52px; }
 }

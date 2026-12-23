@@ -190,6 +190,10 @@ node --test test/session.test.js test/themes.test.js test/birthdays.test.js test
 | `build-ipad.js` | Builds `dist/ipad/`: a self-contained `index.html` plus `manifest.webmanifest`, `sw.js` and `icons/`. |
 | `vendor/fonts/` | Inter and Fraunces (SIL OFL 1.1, Latin subsets from Fontsource), inlined by the build. |
 
+It also has a phone layout, sized for an iPhone Pro Max upright or on its side
+(`src/ipad/phone.css`, which only applies below 600 px wide or 500 px high). A change to a sheet
+or an entry panel needs a look at 440 x 956 and 956 x 440 as well as at iPad size.
+
 To install it, open https://jameslew.github.io/score-keeper/ipad/ in Safari on the iPad,
 then Share > Add to Home Screen. `.github/workflows/pages.yml` builds and
 publishes the apps to GitHub Pages on every push to `main` (the e-ink prototype is at
