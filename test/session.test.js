@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {RUMMY, YAHTZEE, newGame, apply, deriveState} from '../src/engine.js';
-import {historyRow, syncHistory, swapPrevious, nameSuggestions, reorderPlayers, completeOrder, exportHistory, importHistory, isValidGame, rowGame} from '../src/session.js';
+import {historyRow, syncHistory, swapPrevious, previousOffer, nameSuggestions, reorderPlayers, completeOrder, exportHistory, importHistory, isValidGame, rowGame} from '../src/session.js';
 
 const play = (def, players, events, t = 1000) => {
   let g = {...newGame(def, players), startedAt: t, updatedAt: t + 10};
@@ -148,4 +148,16 @@ test('swapPrevious trades games without losing the current one', () => {
   // An untouched new game is dropped, a deleted one was already gone.
   assert.equal(swapPrevious({history: [], game: play(RUMMY, ['A', 'B'], []), prevGame: a}, 9000).prevGame, null);
   assert.equal(swapPrevious({history: [], game: null, prevGame: a}, 9000).game, a);
+});
+
+test('previousOffer: only once no game is in progress', () => {
+  const open = play(RUMMY, ['A', 'B'], [{t: 'score', p: 0, r: 0, v: 10}]);
+  const done = play(RUMMY, ['A', 'B'], [{t: 'score', p: 0, r: 0, v: 10}, {t: 'end'}]);
+  assert.equal(previousOffer(open, null), null);
+  assert.equal(previousOffer(open, open), null);
+  assert.equal(previousOffer(done, open), 'resume');
+  assert.equal(previousOffer(open, done), null);
+  assert.equal(previousOffer(done, done), 'reopen');
+  assert.equal(previousOffer(null, done), 'reopen');
+  assert.equal(previousOffer(null, open), 'resume');
 });

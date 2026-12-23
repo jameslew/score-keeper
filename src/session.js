@@ -78,6 +78,14 @@ export function forgetGames({history, game, prevGame}, deletes) {
   return {history, game, prevGame};
 }
 
+// What the menu offers to do with the previous game: 'resume' an unfinished one, 'reopen' a
+// finished one (to correct it), or null. Nothing is offered while a game is in progress:
+// the menu then has one thing to go on with. The previous game is kept until it is over.
+export function previousOffer(game, prevGame) {
+  const done = (g) => deriveState(defOf(g), g).complete;
+  if (!prevGame || (game && !done(game))) return null;
+  return done(prevGame) ? 'reopen' : 'resume';
+}
 // Menu: trade the current game for the previous one. The current game becomes the previous
 // one, so a second tap trades back and nothing is lost; an untouched new game is just
 // dropped. An unfinished game set aside is listed in the history, as when a new game
