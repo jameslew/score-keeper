@@ -351,7 +351,7 @@ planned next.
 | `src/sync.js` | Pure sync logic used by the apps: what changed since the last sync, merging the server's answer, tombstones for reopened games. |
 | `server/app.py` | The server (Python, FastAPI, SQLite). `POST /api/history/sync`, `GET /api/history?since=N`, `DELETE /api/history/{key}`, `GET /api/health`. Also serves `dist/` (the iPad app at `/ipad/`). |
 | `Dockerfile`, `truenas/compose.yaml` | Container (runs as UID/GID 568, data in `/data`) and the TrueNAS Custom App YAML. |
-| `.github/workflows/checks.yml` | On every pull request: JS and server tests, `dist/` matches `src/`, and the container starts and answers. Dependabot security fixes merge on their own when it passes (with a comment on the PR) and wait for Jim when it fails. |
+| `.github/workflows/checks.yml` | On every pull request: JS and server tests, both apps build, and the container starts and answers. Dependabot security fixes merge on their own when it passes (with a comment on the PR) and wait for Jim when it fails. |
 | `.github/workflows/publish-container.yml` | Builds `ghcr.io/jameslew/score-keeper` on pushes to `main` that touch the server or the apps. |
 
 Access key: set `SYNC_TOKEN` on the server (any long random string, for example from

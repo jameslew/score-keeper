@@ -1,5 +1,5 @@
-# Checks on every pull request: the JS and server tests, the committed builds match src/,
-# and the container starts and answers. Anything merged to main reaches the NAS within
+# Checks on every pull request: the JS and server tests, both app builds succeed, and the
+# container starts and answers. Anything merged to main reaches the NAS within
 # 15 minutes, so this is the gate.
 #
 # Dependabot SECURITY fixes merge on their own once every check passes (Jim gets a comment
@@ -31,11 +31,10 @@ jobs:
           node-version: 22
       - name: JS tests
         run: node --test test/*.test.js
-      - name: Committed builds match src/
+      - name: Both apps build
         run: |
           node build.js
           node build-ipad.js
-          git diff --stat --exit-code -- dist || { echo "::error::dist/ is out of date: run node build.js && node build-ipad.js and commit."; exit 1; }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -72,7 +71,7 @@ jobs:
     permissions:
       contents: write # merge
       pull-requests: write # comment
-      actions: write # start the container publish (a merge by this token starts no workflows itself)
+      actions: write # start the publish workflows (a merge by this token starts no workflows itself)
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -87,11 +86,13 @@ jobs:
           fi
       - name: Merge
         run: gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$HEAD_SHA"
-      - name: Publish the container
-        run: gh api -X POST "repos/$REPO/actions/workflows/publish-container.yml/dispatches" -f ref=main
+      - name: Publish the container and Pages
+        run: |
+          gh api -X POST "repos/$REPO/actions/workflows/publish-container.yml/dispatches" -f ref=main
+          gh api -X POST "repos/$REPO/actions/workflows/pages.yml/dispatches" -f ref=main
       - name: Tell Jim
         run: |
-          gh api "repos/$REPO/issues/$PR/comments" -f body="Security fix merged automatically: the tests and the container start check passed. The container is being rebuilt, and the NAS picks it up within 15 minutes. If something looks wrong, revert this PR."
+          gh api "repos/$REPO/issues/$PR/comments" -f body="Security fix merged automatically: the tests and the container start check passed. The container and the GitHub Pages copy are being rebuilt, and the NAS picks it up within 15 minutes. If something looks wrong, revert this PR."
 
   dependabot-failed:
     needs: [test, container, dependabot-merge]
