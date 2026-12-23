@@ -127,11 +127,11 @@ addEventListener('resize', () => {
   document.querySelector('.editing')?.scrollIntoView({block: 'nearest'});
 });
 
-// Heading of the menu's game card, with the way to the game before it when that is useful.
+// Heading of the menu's game card, with the way to the game before it once this one is over.
 function gameHead(title) {
   const offer = previousOffer(game, prevGame);
   const name = offer && esc(defOf(prevGame).name);
-  const label = offer === 'switch' ? `Switch to unfinished ${name}` : `Reopen previous ${name} game`;
+  const label = offer === 'resume' ? `Resume unfinished ${name}` : `Reopen previous ${name} game`;
   return `<div class="sechead gamehead"><h2>${title}</h2>${offer ? `<button class="btn" data-act="undo">${I.undo} ${label}</button>` : ''}</div>`;
 }
 function homeView() {
@@ -455,7 +455,7 @@ function doUndo() {
     const offer = previousOffer(game, prevGame);
     if (offer) {
       ({history, game, prevGame} = swapPrevious({history, game, prevGame}, Date.now()));
-      toast(offer === 'switch' ? `Switched to ${defOf(game).name}.` : `${defOf(game).name} is back. View it, then Undo, to change a score.`);
+      toast(offer === 'resume' ? `Back to ${defOf(game).name}.` : `${defOf(game).name} is back. View it, then Undo, to change a score.`);
     }
   } else if (game.events.length) {
     toast(`Undid: ${describeEvent(game.events.at(-1), game)}`);
