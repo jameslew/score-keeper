@@ -62,9 +62,12 @@ export function seasonalTheme(themes, date) {
 // The theme to show for a saved choice: 'auto' (default), 'classic' or a theme id.
 // Returns a theme id, or null for Classic. An unknown id (theme removed) falls back to auto,
 // and so does a birthday pack (those only show on a birthday; see src/birthdays.js).
-export function resolveTheme(choice, themes, date) {
+// On a game day (src/gamedays.js) auto is the game day theme, whatever season is on.
+export function resolveTheme(choice, themes, date, gameDay = false) {
   if (choice === 'classic') return null;
   if (choice && choice !== 'auto' && themes.some((t) => t.id === choice && !t.birthday)) return choice;
+  const game = gameDay && themes.find((t) => t.gameDay);
+  if (game) return game.id;
   return seasonalTheme(themes, date) ?? themes.find((t) => t.isDefault)?.id ?? null;
 }
 

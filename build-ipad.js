@@ -28,6 +28,7 @@ const themes = readdirSync(new URL(themeDir, root), {withFileTypes: true})
     return compileTheme(id, JSON.parse(read(`${dir}theme.json`)), art);
   });
 if (themes.filter((t) => t.meta.isDefault).length > 1) throw new Error('only one theme can be the default');
+if (themes.filter((t) => t.meta.gameDay).length > 1) throw new Error('only one theme can be the game day theme');
 const themeCss = themes.map((t) => `/* theme: ${t.meta.id} */\n${t.css}`).join('\n');
 
 // Styles only one game needs: src/games/<game>/ipad.css.

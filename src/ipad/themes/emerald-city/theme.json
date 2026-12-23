@@ -1,7 +1,8 @@
 {
   "name": "Emerald City",
-  "description": "Navy, action green and wolf gray. Shown whenever no holiday theme is on.",
+  "description": "Navy, action green and wolf gray, with faint yard lines.",
   "default": true,
+  "gameDay": true,
   "light": {
     "bg": "#f2f4f6",
     "paper": "#ffffff",

@@ -180,7 +180,7 @@ product decisions as the e-ink prototype, with a touch layout, color and real fo
 
 ```sh
 node build-ipad.js                 # build dist/ipad/
-node --test test/session.test.js test/themes.test.js test/birthdays.test.js
+node --test test/session.test.js test/themes.test.js test/birthdays.test.js test/gamedays.test.js
 ```
 
 | Path | What it is |
@@ -210,7 +210,8 @@ format); Import merges a file in by game, keeping the newer copy of any game in 
 
 The menu's Theme button picks a look: **Automatic** (the default), **Classic**, or any
 theme by name. The choice is saved on each device. Automatic shows a holiday theme during
-its window and *Emerald City* (navy, action green and wolf gray) the rest of the year:
+its window, and *Emerald City* (navy, action green and wolf gray) on Seahawks game days and
+the rest of the year:
 
 | Theme | Automatic window |
 | --- | --- |
@@ -219,7 +220,7 @@ its window and *Emerald City* (navy, action green and wolf gray) the rest of the
 | Halloween | the 2 weeks up to Oct 31 |
 | Thanksgiving | the 2 weeks up to the 4th Thursday of November |
 | Christmas | Dec 1 to Dec 31 |
-| Emerald City | whenever no holiday is on (`"default": true`) |
+| Emerald City | game days, over any holiday (`"gameDay": true`), and whenever no holiday is on (`"default": true`) |
 
 Holiday themes have a faint background picture (original SVG art in the theme folder);
 Emerald City has none, to stay clear of team trademarks.
@@ -232,6 +233,19 @@ low-contrast backdrop, a small ornament beside the title on the menu). Add a fol
 year. `src/ipad/theme-css.js` documents the format and checks it strictly (known keys, real
 colors, plain SVG shapes only). When seasons overlap, the shorter one wins. Themes use
 colors only: no team logos or names, since this repo is public.
+
+### Game days
+
+On a day the Seahawks play (the date in Seattle), Automatic shows Emerald City instead of a
+holiday theme. A theme picked by hand stays, and a family birthday still comes first. The
+sync server reads the schedule from ESPN's public feed when an app asks, at most every 6
+hours, so moved kickoffs and playoff games show up on their own; it keeps the last copy in
+`gamedays.json` in the data folder. Apps read it from `GET /api/gamedays` and keep a copy
+too. Without a server, an app knows only the 2026 regular season (`src/gamedays.js`).
+
+A picture named `Seahawks_001.jpg` (or png, webp) in the server's `Media` folder becomes the
+faded backdrop on game days; with several (`_002`, ...) they take turns, one per game. To
+see it on any day, open the app with `?gameday`.
 
 ### Birthdays
 
