@@ -1,35 +1,55 @@
-/* Pinochle: the panel that goes through a hand's bid, melds and tricks */
-.pintabs { display: flex; gap: 5px; }
-.pintabs button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
-  color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pintabs button.in { color: var(--ink); box-shadow: inset 0 -3px var(--accent); } /* entered */
-.pintabs button.on { border: 2px solid var(--accent); background: var(--accent-soft); color: var(--ink); }
-.pinstop { display: grid; gap: 12px; }
-.pinstop .pgrid { display: grid; gap: 12px; }
+/* Pinochle: the panel that goes through a hand, one question per screen */
+.pinprog { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pinprog button { min-height: 44px; margin: -8px 0; padding: 0; text-align: left; color: var(--muted); font-size: 14px; font-weight: 600; }
+.pinprog button::before { content: ''; display: block; height: 4px; margin-bottom: 4px; border-radius: 2px; background: var(--line); }
+.pinprog .on, .pinprog .done { color: var(--ink); }
+.pinprog .on::before { background: var(--accent); }
+.pinprog .done::before { background: var(--muted); }
+.pinstop, .pinask { display: grid; gap: 12px; align-content: start; }
 .pinstop .note { color: var(--muted); font-size: 14px; }
-.pinstop .disp { font-size: 34px; min-height: 48px; line-height: 38px; }
-.pinadd { position: relative; }
-.pinadd .note { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); max-width: 62%; font-size: 13px; line-height: 1.2; }
-.pinstop .keys { gap: 6px; }
-.pinstop .keys button { min-height: 42px; font-size: 24px; }
-/* A small screen scrolls the panel; its buttons stay in sight. */
-.pinstop + .acts { position: sticky; bottom: calc(-18px - var(--safe-b)); margin: auto -18px calc(-18px - var(--safe-b)); padding: 8px 18px calc(18px + var(--safe-b)); background: var(--paper); }
-.pinsum { display: grid; gap: 8px; }
-.pinwho { display: flex; flex-wrap: wrap; gap: 8px; }
-.pinwho button { flex: 1 0 40%; min-height: 50px; padding: 0 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); font-size: 18px; font-weight: 650;
-  overflow: hidden; text-overflow: ellipsis; }
+.pinnum { display: flex; align-items: center; gap: 12px; padding: 4px 16px; border: 2px solid var(--accent); border-radius: 14px; background: var(--bg); }
+.pinnum span { flex: 1; color: var(--muted); font-size: 18px; font-weight: 600; }
+.pinnum strong { font-size: 40px; line-height: 1.2; }
+.pinnum button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); }
+.pinwho { display: grid; gap: 12px; }
+.pinwho button { min-height: 68px; padding: 0 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); font-size: 23px; font-weight: 650;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pinwho button:last-child { min-height: 54px; font-size: 18px; }
 .pinwho button.on { border-color: var(--accent); background: var(--accent-soft); }
-.pinmelds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-content: start; }
-.pinmelds small { display: block; color: var(--muted); font-size: 13px; line-height: 1.25; }
-.pinmelds span { display: flex; gap: 4px; }
-.pinmelds button { flex: 1; min-width: 0; min-height: 38px; padding: 0; border-radius: 10px; border: 1px solid var(--rule); background: var(--bg); font-size: 17px; font-weight: 600; }
-.pinmelds.many button { font-size: 15px; }
-.pinmelds button:active { background: var(--accent-soft); }
-.pinrest { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
-.pinrest .chip { max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pintook { display: grid; gap: 6px; align-content: start; }
-.pintook > button { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 3px 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); text-align: left; font-weight: 650; }
-.pintook > button.on { border-color: var(--accent); background: var(--accent-soft); }
-.pintook strong { font-size: 26px; line-height: 1.15; }
-.pintook small { grid-column: 1 / -1; color: var(--muted); font-size: 14px; font-weight: 500; }
-.pintook small b { color: var(--ink); }
+.pinmelds { display: grid; gap: 5px 20px; }
+.pinmelds > div { display: grid; grid-template-columns: 104px repeat(var(--times), 1fr); gap: 5px; align-items: center; }
+.pinmelds > .second { display: none; }
+.pinmelds span { font-size: 14px; font-weight: 600; line-height: 1.15; }
+.pinmelds small { color: var(--muted); font-size: 12px; text-align: center; }
+.pinmelds button { min-height: 44px; padding: 0; border-radius: 10px; border: 1px solid var(--rule); background: var(--bg); font-size: 16px; font-weight: 600; }
+.pinmelds button.on { border: 2px solid var(--accent); background: var(--accent-soft); }
+.pinmelds button:active, .pinwho button:active { background: var(--accent-soft); }
+.pintook { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pintook:not(:has(button:nth-child(3))) { grid-template-columns: 1fr; }
+.pintook button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 54px; padding: 0 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); font-weight: 650; }
+.pintook span { overflow: hidden; text-overflow: ellipsis; text-align: left; line-height: 1.15; }
+.pintook strong { font-size: 26px; }
+.pintook .on { border-color: var(--accent); background: var(--accent-soft); }
+.pintook .rest { border-style: dashed; }
+.pinrest { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.pinrest .note { flex: 1 1 80px; line-height: 1.25; }
+.pinrest .chip { flex: 0 1 auto; display: block; font-size: 15px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pinsum { width: 100%; border-collapse: collapse; }
+.pinsum :is(th, td) { padding: 12px 2px; border-bottom: 1px solid var(--line); text-align: right; font-size: 19px; }
+.pinsum th { font-size: 14px; font-weight: 500; color: var(--muted); }
+.pinsum th:first-child { text-align: left; font-size: 18px; font-weight: 650; overflow-wrap: anywhere; line-height: 1.2; }
+/* A small screen scrolls the panel; its buttons stay in sight. */
+.pinacts { position: sticky; bottom: calc(-18px - var(--safe-b)); margin: auto -18px calc(-18px - var(--safe-b)); padding: 8px 18px calc(18px + var(--safe-b)); background: var(--paper); }
+.pinacts .btn.primary { flex: 2; overflow: hidden; }
+.pinacts .btn.primary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 800px) and (min-width: 601px) { .pinstop .keys { gap: 8px; } .pinstop .keys button { min-height: 54px; } .pinmelds button { min-height: 42px; } }
+/* A wide panel along the bottom: the question beside the keypad, melds in two columns */
+@media (orientation: portrait) and (min-width: 601px) {
+  .pinstop.typed { grid-template-columns: 1fr 1fr; gap: 20px; }
+  .pinwho { grid-template-columns: 1fr 1fr; }
+  .pinmelds { grid-auto-flow: column; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows), auto); }
+  .pinmelds > .second { display: grid; }
+}
+/* Messages stay off the keypad and the names: over the header, or beside the panel. */
+@media (orientation: portrait) { body:has(#panel .pinprog) #toast { top: calc(var(--safe-t) + 8px); bottom: auto; } }
+@media (orientation: landscape) { body:has(#panel .pinprog) #toast { left: calc((100% - var(--panel-w) - var(--safe-r)) / 2); max-width: calc(100% - var(--panel-w) - var(--safe-r) - 24px); } }

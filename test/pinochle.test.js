@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PINOCHLE as N, SPADES, newGame, apply, undo, deriveState} from '../src/engine.js';
+import {goBack, goForward, goToPart, openHandScreen, openMeldTable, tapBidder, tapMeld, throwHandIn, typeOnScreen} from '../src/games/pinochle/flow.js';
 import {addMeld, handPanel, moveOnFrom, nextStop, openHandAt, pickBidder, pickTookSide, saveHand, throwIn, typeHand, valueOf} from '../src/games/pinochle/entry.js';
 import {defOf, defaultPartner, describeEvent, describeSetup, gameRecord, historyRow, isValidGame, outrightWinners, partnerChoices, reorderPlayers, rowGame, seatPartners, usualSetup} from '../src/session.js';
 import {cleanAchievements, gameAchievements} from '../src/achievements.js';
@@ -146,4 +147,88 @@ test('achievements', () => {
   const ids = (g) => gameAchievements(list, g).map((x) => `${x.id}/${x.p}`);
   assert.deepEqual(ids(play(THREE, [...hand(0, 0, 250, [0, 40, 20], [250, 0, 0]), ...hand(1, 1, 250, [0, 260, 20], [90, 80, 80]), ...hand(2, 2, 250, [0, 0, 20], [0, 0, 0])])), ['p-exact/0', 'p-cover/1', 'p-bare/0', 'p-sweep/0', 'p-lost/1', 'p-lost/2', 'p-throw/2']);
   assert.deepEqual(ids(play(['Ann', 'Bob'], hand(0, 0, 250, [1400, 1500], [100, 150]))), ['p-cover/0', 'p-out/0']);
+});
+
+// The iPad panel: one question per screen.
+function ipadTable(...args) {
+  const app = table(...args);
+  app.openPanel = (pk) => (app.pk = pk);
+  app.closePanel = () => (app.pk = null);
+  app.type = (keys) => [...keys].forEach((k) => typeOnScreen(app.def, app.state(), app.pk, k === '<' ? 'back' : k));
+  app.open = (r, s = 0) => app.openPanel(openHandScreen(app.def, app.state(), r, s));
+  app.at = () => app.pk && [app.pk.step, app.pk.step === 'bid' ? app.pk.ask : app.pk.s];
+  return app;
+}
+test('iPad: a hand goes bidder, bid, each meld, a pause to play, tricks, summary', () => {
+  const app = ipadTable(THREE);
+  app.open(0);
+  app.type('9'); // nothing to type here
+  goForward(app);
+  assert.match(app.said, /who won the bid/);
+  tapBidder(app, 1);
+  assert.deepEqual(app.at(), ['bid', 'amount']);
+  assert.equal(app.state().bids[0], undefined); // not saved until the amount is in
+  app.type('300');
+  goForward(app);
+  assert.deepEqual(app.state().bids[0], {p: 1, v: 300});
+  goForward(app); // untouched: no meld
+  assert.deepEqual(app.at(), ['meld', 1]);
+  openMeldTable(app.pk);
+  tapMeld(app.def, app.pk, 0, 0);
+  tapMeld(app.def, app.pk, 3, 0);
+  tapMeld(app.def, app.pk, 4, 0);
+  app.type('5<'); // digits do nothing over the table; back takes off the last meld
+  assert.deepEqual([valueOf(app.pk), app.pk.taps.map((t) => t.name)], [190, ['Run', 'Pinochle']]);
+  goForward(app);
+  app.type('60');
+  goForward(app);
+  assert.equal(app.pk, null);
+  assert.match(app.said, /tap it to enter the tricks/);
+  app.open(0, 2);
+  app.type('50');
+  goForward(app); // on to the next side, nothing saved yet
+  assert.deepEqual([app.at(), app.state().tricks[0]], [['tricks', 1], undefined]);
+  app.type('110');
+  goForward(app);
+  assert.equal(app.pk.step, 'summary');
+  assert.deepEqual(app.state().totals, [50, 300, 150]);
+  goForward(app);
+  assert.equal(app.pk, null);
+});
+test('iPad: a finished hand can be corrected from its summary', () => {
+  const app = ipadTable(THREE);
+  for (const e of hand(0, 1, 300, [0, 190, 60], [50, 110, 90])) app.commit(e);
+  app.open(0, 2);
+  assert.equal(app.pk.step, 'summary');
+  goToPart(app, 'bid');
+  tapBidder(app, 0);
+  app.type('250');
+  goForward(app);
+  assert.deepEqual(app.at(), ['meld', 0]);
+  app.type('200');
+  goBack(app); // keeps what was typed
+  assert.deepEqual([app.at(), app.pk.v, app.state().melds[0][0]], [['bid', 'amount'], 250, 200]);
+  for (let i = 0; i < 5; i++) goForward(app); // bid, three melds, tricks
+  assert.equal(app.pk.step, 'summary');
+  assert.deepEqual(app.state().totals, [250, 300, 150]);
+});
+test('iPad: two players start at the meld, and a throw-in asks for missing melds', () => {
+  const two = ipadTable(THREE.slice(0, 2));
+  two.open(0);
+  assert.deepEqual(two.at(), ['meld', 0]);
+  goBack(two);
+  assert.deepEqual(two.at(), ['bid', 'who']);
+  const app = ipadTable(THREE);
+  app.commit({t: 'bid', r: 0, p: 0, v: 300});
+  app.open(0);
+  goToPart(app, 'tricks');
+  throwHandIn(app);
+  assert.deepEqual(app.at(), ['meld', 0]);
+  for (const v of ['0', '40', '20']) {
+    app.type(v);
+    goForward(app);
+  }
+  assert.deepEqual([app.pk.step, app.state().totals], ['tricks', [-300, 40, 20]]);
+  goForward(app);
+  assert.equal(app.pk.step, 'summary');
 });
