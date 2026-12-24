@@ -1,5 +1,5 @@
 // Game days: on a day the Seahawks play, Automatic shows the game day theme (the one with
-// "gameDay": true in its theme.json) over any holiday theme. Pure, no DOM, like themes.js.
+// "gameDay": true in its theme.json) over any holiday theme. Pure, no DOM, like events.js.
 //
 // The schedule comes from the sync server (GET /api/gamedays), which keeps it current:
 // kickoffs move and playoff games get added. Until a device has that list it uses this
