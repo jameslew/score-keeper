@@ -58,7 +58,10 @@ fieldset:disabled { opacity: .4; }
 .switch:checked::after { left: 23px; }
 .pics { display: flex; flex-wrap: wrap; gap: 10px; }
 .pic { position: relative; width: 108px; height: 108px; border-radius: 14px; border: 1px solid var(--line); background: var(--paper) center / cover; }
-.pic button { position: absolute; right: 4px; top: 4px; width: 36px; height: 36px; border-radius: 50%; background: rgb(10 14 24 / .65); color: #fff; display: grid; place-items: center; }
+.pic .look-at { position: absolute; inset: -1px; border-radius: inherit; }
+.pic .look-at[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--accent); }
+#which { font-size: 15px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.pic .remove { position: absolute; right: 4px; top: 4px; width: 36px; height: 36px; border-radius: 50%; background: rgb(10 14 24 / .65); color: #fff; display: grid; place-items: center; }
 .pic.add { display: grid; place-items: center; text-align: center; padding: 10px; border: 2px dashed var(--rule); color: var(--accent); font-weight: 600; font-size: 15px; }
 .pic.add.busy { color: var(--muted); }
 .pic.add input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }

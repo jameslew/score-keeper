@@ -545,6 +545,7 @@ function startNewGame(id, players, teams, variant) {
     if (!done && hasScores(game)) history = putHistory(history, historyRow(prevGame, false));
   }
   game = fresh(id, players, teams, variant);
+  applyTheme(true);
   go('game');
   // Dealer games ask the deal order; turn-order games (Farkle) who goes first.
   if ((GAMES[id].dealer || GAMES[id].turnOrder) && players.length > 1) ui.dialog = {kind: 'dealer', order: [], mode: 'new'};
@@ -1121,7 +1122,21 @@ function dayNow() {
   const events = event ? [{...event, priority: 'all', when: {type: 'yearly', month: date.getMonth() + 1, day: date.getDate()}, before: 0, after: 0, off: false}] : days.list;
   return {date, events, preview: !!event, ...resolveDay({choice: settings.theme, themes: THEMES, events, date, gameDay: gameToday() >= 0})};
 }
-function applyTheme() {
+// The picture for a birthday or event. `next` asks for the following one on a one-day entry.
+// The last one is kept with the list, so a reload in the middle of a game doesn't change it.
+function dayPicture({event, date, preview}, next) {
+  const key = `${event.id} ${date.toDateString()}${preview ? ' preview' : ''}`;
+  const name = pictureFor(event, date, days.shown?.key === key ? days.shown.name : null, next);
+  if (name && (days.shown?.key !== key || days.shown.name !== name)) {
+    days.shown = {key, name};
+    if (!preview) saveDays();
+  }
+  return name;
+}
+// An unfinished game that was played today; one left from an earlier day doesn't count.
+const midGame = () => !!game && !deriveState(defOf(game), game).complete && new Date(game.updatedAt).toDateString() === new Date().toDateString();
+// `next`: the app was opened or a game started, so move on to the day's next picture.
+function applyTheme(next = false) {
   const now = dayNow();
   const id = now.theme;
   const root = document.documentElement;
@@ -1132,7 +1147,7 @@ function applyTheme() {
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = /dark/.test(m.media) ? bar.dark : bar.light;
   // A game day picture goes with the game day theme only, not with another one picked by hand.
   const pics = gameDays.backgrounds;
-  showBackground(now.event ? pictureFor(now.event, now.date) : now.gameDay && pics.length ? pics[gameToday() % pics.length] : null);
+  showBackground(now.event ? dayPicture(now, next) : now.gameDay && pics.length ? pics[gameToday() % pics.length] : null);
   // A day that starts (or ends) while the app is open: show or drop the banner.
   const banner = bannerFor(now.events, now.date, now);
   const key = JSON.stringify([id, banner.map((e) => e.message)]);
@@ -1146,7 +1161,7 @@ function applyTheme() {
 // the front, and check now and then while it sits open on the table.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  applyTheme();
+  applyTheme(!midGame());
   loadDays();
   loadAchievements();
 });
@@ -1678,7 +1693,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   } catch {}
 }
 
-applyTheme();
+applyTheme(!midGame());
 render();
 try {
   if (sessionStorage.getItem('scoreKeeper.updated')) {
