@@ -7,9 +7,9 @@
 // {
 //   "name": "Christmas",
 //   "description": "One line for the picker",
-//   "season": {"from": "12-01", "to": "12-31"},   // optional; repeats yearly, may wrap,
-//          or {"until": "11-thu-4", "days": 14}  // the 14 days up to a holiday (here the
-//                                                // 4th Thursday of November); see src/themes.js
+//   "season": {"until": "11-thu-4", "days": 14},  // optional: the 14 days up to a holiday (here
+//                                                 // the 4th Thursday of November), every year,
+//          or {"from": "12-01", "to": "12-31", "day": "12-25"}   // a range; see src/events.js
 //   "default": true,                              // optional, one theme at most: Automatic
 //                                                 // shows it when no season is on
 //   "gameDay": true,                              // optional, one theme at most: Automatic
@@ -29,8 +29,8 @@
 // In pattern and backdrop SVGs, currentColor is replaced by the light / dark color.
 //
 // Birthday packs: a folder named birthday-<pack> with a "birthday" block. They are never in
-// the picker or Automatic; the app shows one only on a birthday from the server's list
-// (src/birthdays.js). Their ornament sits beside every screen title and on the banner.
+// the picker or Automatic; the app shows one only for a birthday or event from the server's list
+// (src/events.js). Their ornament sits beside every screen title and on the banner.
 
 export const COLOR_KEYS = ['bg', 'paper', 'ink', 'muted', 'faint', 'line', 'rule', 'accent', 'accent-ink', 'accent-soft', 'open', 'win', 'danger', 'p0', 'p1', 'p2', 'p3'];
 // What the header (.top) uses; a theme can give the header its own palette.
@@ -71,13 +71,14 @@ export function compileTheme(id, theme, readArt) {
   const sel = `[data-theme="${id}"]`;
   const meta = {id, name: text(id, 'name', theme.name, 30), description: theme.description ? text(id, 'description', theme.description, 90) : ''};
   if (theme.season) {
-    const {from, to, until, days} = theme.season;
+    const {from, to, day, until, days} = theme.season;
     if (until !== undefined) {
       if (!HOLIDAY.test(until)) fail(id, 'season.until is MM-DD or MM-weekday-n, e.g. 11-thu-4');
       meta.season = {until, days: int(id, 'season.days', days, 1, 60)};
     } else {
       if (!MONTH_DAY.test(from ?? '') || !MONTH_DAY.test(to ?? '')) fail(id, 'season needs from and to as MM-DD');
-      meta.season = {from, to};
+      if (day !== undefined && !MONTH_DAY.test(day)) fail(id, 'season.day is MM-DD');
+      meta.season = {from, to, ...(day && {day})};
     }
   }
   if (theme.default === true) meta.isDefault = true;
@@ -135,7 +136,7 @@ export function compileTheme(id, theme, readArt) {
     const w = int(id, 'ornament.width', o.width, 8, 200);
     const h = int(id, 'ornament.height', o.height, 8, 120);
     const where = bday ? `html${sel} .top h1::after` : `html${sel} .top h1.brand::after`;
-    css.push(`html${sel} .bday .badge { background-image: ${url}; }`);
+    css.push(`html${sel} .bday .badge { display: block; background-image: ${url}; }`);
     css.push(`${where} { content: ''; display: inline-block; width: ${w}px; height: ${h}px; margin-left: 12px; vertical-align: -6px; background: ${url} center / contain no-repeat; }`);
   }
   return {css: css.join('\n'), meta};

@@ -13,6 +13,10 @@ services:
       # Access key every app must send (History > Sync on each device). Use a long random
       # string, for example the output of `openssl rand -hex 16`. Empty = no key needed.
       SYNC_TOKEN: "REPLACE_WITH_A_LONG_RANDOM_KEY"
+      # PIN for the admin page (/admin/: birthdays, events, pictures). At least 6 characters,
+      # and keep the quotes: without them a PIN that starts with 0 is changed. Empty = the
+      # page is off.
+      ADMIN_PIN: ""
       # Other web addresses whose copy of the app may sync here (comma-separated).
       ALLOWED_ORIGINS: "https://jameslew.github.io"
     volumes:

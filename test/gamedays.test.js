@@ -2,8 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {BUILTIN_GAMES, cleanGameDays, gameOn} from '../src/gamedays.js';
-import {resolveTheme} from '../src/themes.js';
+import {resolveDay} from '../src/events.js';
 import {compileTheme} from '../src/ipad/theme-css.js';
+
+const resolveTheme = (choice, themes, date, gameDay) => resolveDay({choice, themes, events: [], date, gameDay}).theme;
 
 const dir = new URL('../src/ipad/themes/', import.meta.url);
 const themes = readdirSync(dir).map((id) => compileTheme(id, JSON.parse(readFileSync(new URL(`${id}/theme.json`, dir), 'utf8')), (f) => readFileSync(new URL(`${id}/${f}`, dir), 'utf8')).meta);

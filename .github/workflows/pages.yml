@@ -32,6 +32,7 @@ jobs:
       - run: node --test
       - run: node build.js
       - run: node build-ipad.js
+      - run: rm -r dist/admin # the admin page only works on the sync server
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

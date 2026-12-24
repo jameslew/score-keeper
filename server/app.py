@@ -15,6 +15,7 @@ import json
 import logging
 import re
 import os
+import secrets
 import sqlite3
 import threading
 import time
@@ -23,12 +24,16 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from server.events import EVENT_ID, BadEvent, clean_event, from_birthday, to_birthday
 from server.gamedays import Schedule
+from server.gate import Gate
+from server.pictures import BadPicture, clean_picture
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.getenv("DATABASE_PATH", str(ROOT / "data" / "score-keeper.db"))).expanduser()
@@ -41,6 +46,12 @@ BIRTHDAYS_PATH = Path(os.getenv("BIRTHDAYS_PATH", str(DB_PATH.parent / "birthday
 MEDIA_DIR = Path(os.getenv("MEDIA_DIR", str(DB_PATH.parent / "Media"))).expanduser()
 MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 MEDIA_NAME = re.compile(r"^[\w][\w .-]{0,80}$")
+# Pictures added on the admin page. Their own folder, made by this server: it can always write
+# there, and nothing done on the admin page can touch the files in Media/.
+UPLOADS_DIR = Path(os.getenv("UPLOADS_DIR", str(DB_PATH.parent / "EventPictures"))).expanduser()
+MAX_UPLOADS = 300
+MAX_UPLOAD_BYTES = 400_000_000  # all of them together
+UNUSED_S = 24 * 3600  # an uploaded picture nothing shows is deleted after this long
 # Seahawks game days (server/gamedays.py), with pictures from Media/Seahawks_001.jpg, ...
 schedule = Schedule(DB_PATH.parent / "gamedays.json")
 
@@ -52,6 +63,7 @@ ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "https://jameslew.git
 # Any game id the apps define (yahtzee, rummy, farkle, ...): short lowercase names.
 GAME_ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 MAX_CHANGES = 1000
+MAX_EVENTS = 300
 MAX_GAME_BYTES = 64_000  # a long game is a few KB
 # A first sync sends a device's whole history (200 games of a few KB each), so a request
 # is well under a megabyte in practice; anything far bigger is refused before it's read.
@@ -69,13 +81,20 @@ SYNC_TOKEN = os.getenv("SYNC_TOKEN", "").strip()
 if "REPLACE_WITH" in SYNC_TOKEN:
     raise SystemExit("SYNC_TOKEN is still the placeholder from compose.yaml: set it to a long random key.")
 OPEN_PATHS = {"/api/health"}
+# The PIN for the admin page (/admin/), at least 6 characters. Not set: the page is off.
+gate = Gate(os.getenv("ADMIN_PIN", "").strip())
+ADMIN_COOKIE = "sk_admin"
 
 log = logging.getLogger("score-keeper")
 if not SYNC_TOKEN:
     log.warning("SYNC_TOKEN is not set: anyone who can reach this server can read and change the history.")
 
+if gate.problem:
+    log.warning("ADMIN_PIN is %s: the admin page is off.", gate.problem)
+
 app = FastAPI(title="Score Keeper sync", version="0.2.0", docs_url=None, redoc_url=None, openapi_url=None)
 lock = threading.Lock()
+uploads_lock = threading.Lock()
 
 
 def authorized(request: Request) -> bool:
@@ -92,7 +111,42 @@ async def require_key(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/") and path not in OPEN_PATHS and not authorized(request):
         return JSONResponse({"detail": "This server needs an access key."}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
-    return await call_next(request)
+    if path.startswith("/api/admin/"):
+        refused = admin_refusal(request)
+        if refused:
+            return JSONResponse({"detail": refused[1]}, status_code=refused[0], headers={"Cache-Control": "no-store"})
+    response = await call_next(request)
+    if path.startswith("/api/admin/"):
+        response.headers["Cache-Control"] = "no-store"
+    if path == "/admin" or path.startswith("/admin/"):
+        response.headers["X-Frame-Options"] = "DENY"  # no other site can put the page in a frame
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+def admin_refusal(request: Request) -> Optional[tuple[int, str]]:
+    """Why an admin call can't go ahead, or None. Everything but the status and unlocking
+    needs an open session."""
+    what = request.url.path.removeprefix("/api/admin/")
+    if what == "status":
+        return None
+    if not gate.on:
+        return 403, "The admin page is off."
+    if not over_https(request):
+        return 403, "The admin page only works over https."
+    # Browsers say where a call comes from, and a page can't fake it. (Comparing the Origin
+    # with our own address wouldn't work: Nginx Proxy Manager's custom locations replace the
+    # Host header with the NAS's address.)
+    if request.headers.get("sec-fetch-site") != "same-origin":
+        return 403, "Admin calls must come from the admin page itself."
+    if what != "unlock" and not gate.check(request.cookies.get(ADMIN_COOKIE, "")):
+        return 401, "Enter the PIN again."
+    return None
+
+
+def over_https(request: Request) -> bool:
+    # The scheme the browser used, as the proxy reports it (uvicorn --proxy-headers).
+    return request.url.scheme == "https"
 
 
 class BodyLimit:
@@ -164,6 +218,9 @@ def init_db():
             )"""
         )
         conn.execute("CREATE INDEX IF NOT EXISTS history_seq ON history(seq)")
+        # Birthdays and events (server/events.py). In this database so its backup covers them.
+        conn.execute("CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS flags (name TEXT PRIMARY KEY)")
 
 
 init_db()
@@ -326,11 +383,15 @@ def read_birthdays(path: Path) -> list[dict]:
     return out
 
 
-def media_files() -> list[Path]:
+def pictures_in(folder: Path) -> list[Path]:
     try:
-        return sorted(p for p in MEDIA_DIR.iterdir() if p.is_file() and p.suffix.lower() in MEDIA_TYPES and MEDIA_NAME.match(p.name))
+        return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in MEDIA_TYPES and MEDIA_NAME.match(p.name))
     except (FileNotFoundError, NotADirectoryError, PermissionError):
         return []
+
+
+def media_files() -> list[Path]:
+    return pictures_in(MEDIA_DIR)
 
 
 def media_for(person: str) -> list[str]:
@@ -339,29 +400,174 @@ def media_for(person: str) -> list[str]:
     return [p.name for p in media_files() if re.sub(r"\W", "", p.stem.rsplit("_", 1)[0]).lower() == key and "_" in p.stem]
 
 
+def stored_events() -> list[dict]:
+    """Every birthday, event and change to a built-in day.
+
+    Until the admin page is in use (a PIN is set), birthdays.csv is the list, read fresh each
+    time. The first read with a PIN set copies it into the database, and from then on the
+    admin page is the one place to edit; the file stays as it was but isn't read again."""
+    with lock, db() as conn:
+        moved = conn.execute("SELECT 1 FROM flags WHERE name = 'birthdays-imported'").fetchone()
+        if not moved:
+            from_file = [from_birthday(b, f"e-{n:016x}") for n, b in enumerate(read_birthdays(BIRTHDAYS_PATH), 1)]
+            if not gate.on:
+                return from_file
+            if from_file:  # an empty or unreadable file is tried again next time
+                conn.executemany("INSERT OR IGNORE INTO events(id, data) VALUES (?, ?)", [(e["id"], json.dumps(e)) for e in from_file])
+                conn.execute("INSERT INTO flags(name) VALUES ('birthdays-imported')")
+                log.info("Copied %d birthdays from birthdays.csv; edit them on the admin page now.", len(from_file))
+        return [json.loads(r["data"]) for r in conn.execute("SELECT data FROM events ORDER BY id")]
+
+
+def shown_events() -> list[dict]:
+    """stored_events without pictures whose file has gone."""
+    there = {p.name for p in media_files() + pictures_in(UPLOADS_DIR)}
+    return [{**e, "pictures": [n for n in e["pictures"] if n in there]} for e in stored_events()]
+
+
+@app.get("/api/events")
+def events(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"format": "score-keeper-events", "v": 1, "events": shown_events()}
+
+
 @app.get("/api/birthdays")
 def birthdays(response: Response):
-    """The family birthday list, read fresh from the data folder each time (so edits to
-    the file show up without a restart). Empty when there's no file."""
+    """The birthdays alone, in the shape app copies from before events existed ask for."""
     response.headers["Cache-Control"] = "no-store"
-    return {"format": "score-keeper-birthdays", "v": 1, "birthdays": read_birthdays(BIRTHDAYS_PATH)}
+    return {"format": "score-keeper-birthdays", "v": 1, "birthdays": [to_birthday(e) for e in shown_events() if e["kind"] == "birthday" and e["when"]["type"] == "yearly"]}
 
 
 @app.get("/api/gamedays")
 def gamedays(response: Response):
     """Kickoff times of this season's Seahawks games, playoffs included once they're set.
-    `games` is null when the schedule has never been read (apps use their built-in list)."""
+    `games` is null when the schedule has never been read (apps use their built-in list).
+    The pictures are the admin page's, or Media/Seahawks_001.jpg, ... until it has some."""
     response.headers["Cache-Control"] = "no-store"
-    return {"format": "score-keeper-gamedays", "v": 1, "games": schedule.games(), "backgrounds": media_for("Seahawks")}
+    chosen = next((e["pictures"] for e in shown_events() if e["kind"] == "gameday"), [])
+    return {"format": "score-keeper-gamedays", "v": 1, "games": schedule.games(), "backgrounds": chosen or media_for("Seahawks")}
+
+
+# ---- Admin page (dist/admin/). Every call here has passed admin_refusal above. ----
+class Pin(BaseModel):
+    pin: str
+
+
+@app.get("/api/admin/status")
+def admin_status(request: Request):
+    """What the page should show first: off, the PIN pad, or the list."""
+    return {
+        "on": gate.on, "problem": gate.problem, "https": over_https(request), "wait": gate.wait(),
+        "unlocked": over_https(request) and gate.check(request.cookies.get(ADMIN_COOKIE, "")),
+    }
+
+
+@app.post("/api/admin/unlock")
+def admin_unlock(given: Pin, response: Response):
+    token = gate.unlock(given.pin.strip())
+    if token is None:
+        wait = gate.wait()
+        if wait:
+            minutes = -(-wait // 60)
+            raise HTTPException(429, f"Too many wrong PINs. Try again in {minutes} minute{'' if minutes == 1 else 's'}.")
+        raise HTTPException(403, "That's not the PIN.")
+    # Out of reach of scripts, https only, and never sent along from another site.
+    response.set_cookie(ADMIN_COOKIE, token, path="/api/admin", httponly=True, secure=True, samesite="strict")
+    return {"unlocked": True}
+
+
+@app.post("/api/admin/lock")
+def admin_lock(request: Request, response: Response):
+    gate.close(request.cookies.get(ADMIN_COOKIE, ""))
+    response.delete_cookie(ADMIN_COOKIE, path="/api/admin", httponly=True, secure=True, samesite="strict")
+    return {"unlocked": False}
+
+
+@app.post("/api/admin/events")
+def save_event(e: dict):
+    """Add an entry (no id), or replace the one with that id."""
+    stored = stored_events()  # also moves birthdays.csv over before the first change
+    event_id = e.get("id") or f"e-{secrets.token_hex(8)}"
+    if not isinstance(event_id, str) or not EVENT_ID.match(event_id):
+        raise HTTPException(400, "That entry doesn't exist.")
+    known = {x["id"] for x in stored}
+    if event_id not in known and event_id.startswith("e-") and e.get("id"):
+        raise HTTPException(404, "That entry was deleted on another device.")
+    if event_id not in known and len(known) >= MAX_EVENTS:
+        raise HTTPException(400, f"The list is full ({MAX_EVENTS}). Delete something first.")
+    try:
+        clean = clean_event(e, event_id, {p.name for p in media_files() + pictures_in(UPLOADS_DIR)})
+    except BadEvent as err:
+        raise HTTPException(400, str(err)) from None
+    with lock, db() as conn:
+        conn.execute("INSERT INTO events(id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data", (event_id, json.dumps(clean)))
+    drop_unused_pictures()
+    return clean
+
+
+@app.delete("/api/admin/events/{event_id}")
+def delete_event(event_id: str):
+    """Delete an entry. For a built-in holiday or the game day pictures: back to the original."""
+    stored_events()
+    with lock, db() as conn:
+        conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
+    drop_unused_pictures()
+    return {"deleted": event_id}
+
+
+@app.post("/api/admin/pictures")
+async def add_picture(request: Request):
+    """Store one picture (the request body is the file). An entry then refers to it by the
+    name returned. The name is made up here and never reused, so devices that keep pictures
+    by name can't show an old one."""
+    return await run_in_threadpool(store_picture, await request.body())
+
+
+def store_picture(data: bytes) -> dict:
+    try:
+        clean, ext = clean_picture(data)
+    except BadPicture as err:
+        raise HTTPException(400, str(err)) from None
+    drop_unused_pictures()
+    with uploads_lock:
+        there = pictures_in(UPLOADS_DIR)
+        if len(there) >= MAX_UPLOADS or sum(p.stat().st_size for p in there) + len(clean) > MAX_UPLOAD_BYTES:
+            raise HTTPException(400, "The server's picture space is full. Remove some pictures first.")
+        # No underscore: Media/<person>_001.jpg is how pictures are matched to a name.
+        path = UPLOADS_DIR / f"event-{secrets.token_hex(8)}{ext}"
+        try:
+            UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(clean)
+            tmp.replace(path)
+        except OSError as err:
+            log.warning("Picture not saved: %s", err)
+            raise HTTPException(500, "The server couldn't save the picture.") from None
+    return {"name": path.name}
+
+
+def drop_unused_pictures():
+    """Delete uploaded pictures that no entry has used for a day (replaced ones, or added
+    and never saved)."""
+    used = {n for e in stored_events() for n in e["pictures"]}
+    with uploads_lock:
+        for p in pictures_in(UPLOADS_DIR):
+            try:
+                if p.name in used:
+                    os.utime(p)  # the day starts when it stops being used
+                elif time.time() - p.stat().st_mtime > UNUSED_S:
+                    p.unlink()
+            except OSError as err:
+                log.warning("Unused picture not deleted: %s", err)
 
 
 @app.get("/api/media/{name}")
 def media(name: str):
-    """One background picture from the data folder's Media/ (by exact file name)."""
-    match = next((p for p in media_files() if p.name == name), None)
+    """One background picture, from Media/ or the admin page's uploads (by exact file name)."""
+    match = next((p for p in media_files() + pictures_in(UPLOADS_DIR) if p.name == name), None)
     if match is None:
         raise HTTPException(404, "No such picture.")
-    return FileResponse(match, media_type=MEDIA_TYPES[match.suffix.lower()], headers={"Cache-Control": "max-age=3600"})
+    return FileResponse(match, media_type=MEDIA_TYPES[match.suffix.lower()], headers={"Cache-Control": "max-age=3600", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/api/achievements")

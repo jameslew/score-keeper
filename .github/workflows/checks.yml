@@ -59,6 +59,8 @@ jobs:
           curl -fsS -H "Authorization: Bearer check-key" http://localhost:8000/api/history > /dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/history)" = 401
           curl -fsS http://localhost:8000/ipad/ > /dev/null
+          curl -fsS http://localhost:8000/admin/ > /dev/null
+          curl -fsS -H "Authorization: Bearer check-key" http://localhost:8000/api/admin/status | grep '"on":false' # no PIN set
           echo "Container OK"
       - name: Container log
         if: always()

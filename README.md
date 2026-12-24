@@ -184,12 +184,14 @@ product decisions as the e-ink prototype, with a touch layout, color and real fo
 
 ```sh
 node build-ipad.js                 # build dist/ipad/
-node --test test/session.test.js test/themes.test.js test/birthdays.test.js test/gamedays.test.js
+node --test test/session.test.js test/themes.test.js test/events.test.js test/gamedays.test.js
 ```
 
 | Path | What it is |
 | --- | --- |
 | `src/session.js` | Pure helpers shared by UIs: history rows, name suggestions, seating changes, history export/import. |
+| `src/events.js` | Birthdays, events and holidays: their dates, and what shows on a day. |
+| `src/admin/` | The admin page (`/admin/` on the sync server). |
 | `src/ipad/` | iPad UI (`app.js`), shared pieces (`parts.js`, `rounds.js`), styles, HTML template, service worker, icons. |
 | `build-ipad.js` | Builds `dist/ipad/`: a self-contained `index.html` plus `manifest.webmanifest`, `sw.js` and `icons/`. |
 | `vendor/fonts/` | Inter and Fraunces (SIL OFL 1.1, Latin subsets from Fontsource), inlined by the build. |
@@ -256,31 +258,52 @@ hours, so moved kickoffs and playoff games show up on their own; it keeps the la
 too. Without a server, an app knows only the 2026 regular season (`src/gamedays.js`).
 
 A picture named `Seahawks_001.jpg` (or png, webp) in the server's `Media` folder becomes the
-faded backdrop on game days; with several (`_002`, ...) they take turns, one per game. To
+faded backdrop on game days; with several (`_002`, ...) they take turns, one per game. Pictures
+added on the admin page (below) are used instead when there are any. To
 see it on any day, open the app with `?gameday`.
 
-### Birthdays
+### Birthdays, events and holidays
 
 On a family member's birthday the iPad app dresses up for them all day: their birthday
-theme (over any holiday and over the picker's choice), a banner with their message at the
-top of the menu, the theme's ornament beside every screen title, and confetti the first
-time the app opens that day (tap the banner for more; none with Reduce Motion on).
+theme, a banner with their message at the top of the menu, the theme's ornament beside
+every screen title, and confetti the first time the app opens that day (tap the banner for
+more; none with Reduce Motion on). Calendar events such as Labor Day work the same way,
+without the confetti, and can show for up to 60 days before and after their date.
 
-The list of birthdays is not in this repo. It is `birthdays.csv` in the sync server's data
-folder (beside `score-keeper.db`), one line per person; see
-[`birthdays.example.csv`](birthdays.example.csv). The app reads it from
-`GET /api/birthdays` when it syncs (at most every 3 hours) and keeps a copy, so the day
-still works offline. Edit the file; nothing to restart.
+They are edited on the **admin page**, `/admin/` on the sync server. It also changes the
+built-in holidays (dates, message, pictures, priority, or off) and the game day picture. The
+page needs a PIN, set as `ADMIN_PIN` on the server (at least 6 characters, in quotes in the
+YAML); without one it is off. Five wrong tries lock it for 15 minutes, for everyone. It works
+only over https, and closes itself 30 minutes after last use. The PIN guards changes: like
+the history, the list and the pictures can be read by any device that has the sync key.
 
-A person can also have background pictures: put them in a `Media` folder beside
-`birthdays.csv`, named after them (`Sam_001.jpg`, `Sam_002.png`; jpg, png or webp). On the
-day the app shows one, heavily faded, behind the score sheet (a different one each year
-when there are several). They stay on the server too, served at `/api/media/<file>`. A
-fifth column in `birthdays.csv` sets a different file-name prefix.
+What wins on a day, highest first (`src/events.js`):
+
+1. Entries that beat everything (birthdays, unless changed)
+2. A theme picked by hand on the device
+3. Entries that beat game days and holidays
+4. A Seahawks game day
+5. Entries that beat holidays (events, unless changed)
+6. The built-in holidays
+7. Entries that beat nothing
+8. The everyday theme
+
+The list is not in this repo. The server keeps it in its database, `GET /api/events` serves
+it, and `server/events.py` documents an entry. The app asks every few minutes while it's
+open, and keeps a copy with all the pictures, so the days still work offline.
+
+Pictures are redrawn on the device that adds them, then checked and rebuilt by the server
+(`server/pictures.py`): JPEG or PNG only, without location or camera data. They are stored
+in `EventPictures` in the data folder. One that nothing uses any more is deleted after a day.
+
+Without a PIN, birthdays come from `birthdays.csv` in the data folder, one line per person
+(see [`birthdays.example.csv`](birthdays.example.csv)), with pictures from the `Media` folder
+beside it named after them (`Sam_001.jpg`). The first time the server runs with a PIN, that
+list is copied into the database, pictures included. The file isn't read again.
 
 Birthday packs are theme folders named `birthday-<pack>` (astronomy, western, blocks,
-case-file, hollywood, and party for anyone else). They never show in the picker or in
-Automatic. To try one once, open the app with `?birthday=<name or pack>`, for example
+case-file, hollywood, and party). They never show in the picker. To try a day once, open the
+app with `?event=<name>` or `?birthday=<name or pack>`, for example
 `https://scores.example.org/ipad/?birthday=astronomy`: nothing is saved, and reloading
 without it goes back to normal.
 
@@ -351,6 +374,7 @@ planned next.
 | Path | What it is |
 | --- | --- |
 | `src/sync.js` | Pure sync logic used by the apps: what changed since the last sync, merging the server's answer, tombstones for reopened games. |
+| `server/events.py`, `server/gate.py`, `server/pictures.py` | For the admin page: the birthday and event entries, the PIN lock, and the check on uploaded pictures. |
 | `server/app.py` | The server (Python, FastAPI, SQLite). `POST /api/history/sync`, `GET /api/history?since=N`, `DELETE /api/history/{key}`, `GET /api/health`. Also serves `dist/` (the iPad app at `/ipad/`). |
 | `Dockerfile`, `truenas/compose.yaml` | Container (runs as UID/GID 568, data in `/data`) and the TrueNAS Custom App YAML. |
 | `.github/workflows/checks.yml` | On every pull request: JS and server tests, both apps build, and the container starts and answers. Dependabot security fixes merge on their own when it passes (with a comment on the PR) and wait for Jim when it fails. |

@@ -1,9 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {inSeason, seasonalTheme, resolveTheme, describeSeason, holidayDate} from '../src/themes.js';
+import {builtinHoliday, describeShown, eventDate, eventOn, resolveDay} from '../src/events.js';
 import {compileTheme} from '../src/ipad/theme-css.js';
 
+const inSeason = (season, date) => !!eventOn(builtinHoliday({id: 'x', name: 'X', season}), date);
+const resolveTheme = (choice, themes, date) => resolveDay({choice, themes, events: [], date}).theme;
 const day = (m, d) => new Date(2026, m - 1, d);
 const xmas = {id: 'christmas', season: {from: '12-01', to: '12-31'}};
 const football = {id: 'football', season: {from: '09-01', to: '02-10'}};
@@ -16,14 +18,13 @@ test('seasons repeat every year and can wrap past New Year', () => {
   assert.ok(inSeason(football.season, day(1, 15)));
   assert.ok(inSeason(football.season, day(10, 1)));
   assert.ok(!inSeason(football.season, day(6, 1)));
-  assert.ok(!inSeason(undefined, day(6, 1)));
 });
 
 test('Automatic picks the shorter season when two overlap', () => {
   const themes = [football, xmas, plain];
-  assert.equal(seasonalTheme(themes, day(12, 14)), 'christmas');
-  assert.equal(seasonalTheme(themes, day(1, 3)), 'football');
-  assert.equal(seasonalTheme(themes, day(6, 1)), null);
+  assert.equal(resolveTheme('auto', themes, day(12, 14)), 'christmas');
+  assert.equal(resolveTheme('auto', themes, day(1, 3)), 'football');
+  assert.equal(resolveTheme('auto', themes, day(6, 1)), null);
 });
 
 test('resolveTheme: classic, a fixed theme, auto, and a removed theme', () => {
@@ -33,7 +34,6 @@ test('resolveTheme: classic, a fixed theme, auto, and a removed theme', () => {
   assert.equal(resolveTheme('auto', themes, day(12, 14)), 'christmas');
   assert.equal(resolveTheme(undefined, themes, day(7, 4)), null);
   assert.equal(resolveTheme('gone', themes, day(12, 14)), 'christmas');
-  assert.equal(describeSeason(xmas.season), 'Dec 1 to Dec 31');
 });
 
 test('every theme in src/ipad/themes compiles', () => {
@@ -58,6 +58,7 @@ test('theme files are checked strictly', () => {
   assert.throws(() => compileTheme('x', {...base, dark: {}}, () => ''), /same keys/);
   assert.throws(() => compileTheme('x', {...base, season: {from: '13-01', to: '01-01'}}, () => ''), /MM-DD/);
   assert.throws(() => compileTheme('x', {...base, season: {until: '11-xyz-4', days: 14}}, () => ''), /until/);
+  assert.throws(() => compileTheme('x', {...base, season: {from: '12-01', to: '12-31', day: '12-99'}}, () => ''), /season.day/);
   assert.throws(() => compileTheme('x', {...base, season: {until: '11-thu-4'}}, () => ''), /days/);
   assert.throws(() => compileTheme('Bad Id', base, () => ''), /folder name/);
   assert.throws(() => compileTheme('x', {...base, ornament: {file: 'a.svg', width: 10, height: 10}}, () => '<svg><script>alert(1)</script></svg>'), /plain shapes/);
@@ -71,8 +72,9 @@ test('holiday windows: the days up to a fixed or moving holiday', () => {
   assert.ok(!inSeason(val, day(2, 15)));
   // Thanksgiving: 4th Thursday of November (Nov 26 in 2026, Nov 25 in 2027).
   const tg = {until: '11-thu-4', days: 14};
-  assert.equal(holidayDate('11-thu-4', 2026).getDate(), 26);
-  assert.equal(holidayDate('11-thu-4', 2027).getDate(), 25);
+  const {when} = builtinHoliday({id: 'x', name: 'X', season: tg});
+  assert.equal(eventDate(when, 2026).getDate(), 26);
+  assert.equal(eventDate(when, 2027).getDate(), 25);
   assert.ok(inSeason(tg, new Date(2026, 10, 13)));
   assert.ok(!inSeason(tg, new Date(2026, 10, 12)));
   assert.ok(inSeason(tg, new Date(2026, 10, 26, 22, 0)));
@@ -83,8 +85,7 @@ test('holiday windows: the days up to a fixed or moving holiday', () => {
   assert.ok(inSeason(ny, new Date(2026, 11, 29)));
   assert.ok(inSeason(ny, new Date(2027, 0, 2)));
   assert.ok(!inSeason(ny, new Date(2026, 11, 27)));
-  assert.equal(describeSeason(tg), 'the 2 weeks up to the 4th Thursday of November');
-  assert.equal(describeSeason(val), 'the 2 weeks up to Feb 14');
+  assert.equal(describeShown(builtinHoliday({id: 'x', name: 'X', season: val})), 'Feb 1 to Feb 14');
 });
 
 test('Automatic falls back to the default theme when no holiday is on', () => {

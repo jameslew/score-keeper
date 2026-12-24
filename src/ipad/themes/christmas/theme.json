@@ -3,7 +3,8 @@
   "description": "Cranberry, evergreen and gold, with a little snow.",
   "season": {
     "from": "12-01",
-    "to": "12-31"
+    "to": "12-31",
+    "day": "12-25"
   },
   "light": {
     "bg": "#fbf7ee",
