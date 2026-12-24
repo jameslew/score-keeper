@@ -115,14 +115,15 @@ const nextGame = () => {
 // ---- What beats what ----
 const themeName = (id) => (id === 'classic' ? 'Classic' : THEMES.find((t) => t.id === id)?.name ?? 'Everyday');
 const everyday = THEMES.find((t) => t.isDefault)?.name ?? 'Classic';
+// Said from the entry's side, so it's clear which one shows.
 const BEATS = {
-  all: ['Everything', 'Even a theme someone picked by hand'],
-  gameday: ['Game days and holidays', 'But not a theme picked by hand'],
-  holiday: ['Holidays', 'Seahawks game days still come first'],
-  default: ['Nothing', `Shows only when it would otherwise be ${everyday}`],
-  season: [`Only ${everyday}`, 'As built in. Game days and your events come first'],
+  all: ['This wins over everything', 'Even a theme someone picked by hand'],
+  gameday: ['This wins over game days and holidays', 'A theme picked by hand still wins'],
+  holiday: ['This wins over holidays', 'Game days and a theme picked by hand still win'],
+  default: ['Everything else wins', `This shows only on days that would be plain ${everyday}`],
+  season: ['Everything else wins', `Game days, birthdays and your events show instead. On other days this shows, not ${everyday}`],
 };
-const beatsLine = {all: 'beats everything', gameday: 'beats game days and holidays', holiday: 'beats holidays', default: 'beats nothing', season: ''};
+const beatsLine = {all: 'wins over everything', gameday: 'wins over game days and holidays', holiday: 'wins over holidays', default: 'shows if nothing else is on', season: ''};
 // The days this entry is next on but something else shows instead (for Automatic).
 function clash(e) {
   const day = nextDate(e, today());
@@ -342,7 +343,7 @@ function editView() {
       <p class="note">A banner at the top of the menu${d.before || d.after ? ', on the day itself' : ''}.</p></section>
     ${holiday ? '' : `<section><h2>Colors</h2><select class="field" data-field="theme" aria-label="Colors">${colorOptions(d.theme)}</select></section>`}
     ${pictures}
-    <section><h2>What it beats</h2><div class="card">${levels.map((p) => `<label class="opt"><input type="radio" name="priority" data-field="priority" value="${p}" ${d.priority === p ? 'checked' : ''}><span>${BEATS[p][0]}<small>${BEATS[p][1]}</small></span></label>`).join('')}</div>
+    <section><h2>If something else is on the same day</h2><div class="card">${levels.map((p) => `<label class="opt"><input type="radio" name="priority" data-field="priority" value="${p}" ${d.priority === p ? 'checked' : ''}><span>${BEATS[p][0]}<small>${BEATS[p][1]}</small></span></label>`).join('')}</div>
       <p class="clash" id="clash"></p></section>
     </fieldset>
     ${holiday ? (changed ? '<button class="btn" data-act="ask" data-what="reset">Back to the original</button>' : '') : d.id ? `<button class="btn danger" data-act="ask" data-what="delete">Delete ${d.kind}</button>` : ''}

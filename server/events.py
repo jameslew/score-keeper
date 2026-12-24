@@ -95,7 +95,7 @@ def clean_event(e, event_id: str, pictures: set[str]) -> dict:
         raise BadEvent("Pick the colors.")
     allowed = ("all", "gameday", "holiday", "season" if kind == "holiday" else "default")
     if e.get("priority") not in allowed:
-        raise BadEvent("Pick what it beats.")
+        raise BadEvent("Pick what wins when something else is on.")
     out |= {
         "name": name,
         "when": clean_when(e.get("when")),
