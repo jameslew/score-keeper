@@ -292,6 +292,10 @@ The list is not in this repo. The server keeps it in its database, `GET /api/eve
 it, and `server/events.py` documents an entry. The app asks every few minutes while it's
 open, and keeps a copy with all the pictures, so the days still work offline.
 
+An entry can have several pictures. On a one-day entry, such as a birthday, they all get a
+turn on the day, in order: each device moves to the next when the app is opened or a new game
+starts, never during a game. An entry that lasts several days shows one per day.
+
 Pictures are redrawn on the device that adds them, then checked and rebuilt by the server
 (`server/pictures.py`): JPEG or PNG only, without location or camera data. They are stored
 in `EventPictures` in the data folder. One that nothing uses any more is deleted after a day.

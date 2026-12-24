@@ -197,12 +197,15 @@ export function bannerFor(events, date, shown) {
   return [...birthdays.map((b) => (b.message ? b : {...b, message: `Happy birthday ${b.name}!`})), ...own];
 }
 
-// Which of an entry's pictures to show: the same one all day. A one-day entry moves on to
-// the next each year; one that is on for longer takes turns day by day.
-export function pictureFor(e, date) {
+// Which of an entry's pictures to show. One that is on for several days takes turns day by
+// day. A one-day entry goes through them all on the day, first one first: `last` is the
+// picture shown so far today, and `next` moves on to the one after it.
+export function pictureFor(e, date, last = null, next = false) {
   const list = e?.pictures ?? [];
   if (!list.length) return null;
-  return list[(spanOf(e) ? dayNumber(date) : date.getFullYear()) % list.length];
+  if (spanOf(e)) return list[dayNumber(date) % list.length];
+  const i = list.indexOf(last);
+  return list[i < 0 ? 0 : (i + (next ? 1 : 0)) % list.length];
 }
 
 // One-off preview (?birthday=... or ?event=...): a name from the list, or a birthday pack.

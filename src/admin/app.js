@@ -17,6 +17,7 @@ const state = {
   games: [], // kickoff times
   gamePictures: [],
   draft: null, // the entry being edited
+  look: 0, // which of the draft's pictures the preview shows
   before: '', // the draft as it was opened, to notice changes
   dialog: null, // 'discard' | 'delete' | 'reset'
   busy: false,
@@ -215,7 +216,7 @@ async function addPicture(file) {
     const r = await adminCall('/api/admin/pictures', {method: 'POST', body: blob, type: blob.type});
     if (r) {
       pictureUrls.set(r.name, URL.createObjectURL(blob));
-      state.draft.pictures.push(r.name);
+      state.look = state.draft.pictures.push(r.name) - 1;
     }
   } catch (err) {
     toast(err.message);
@@ -318,14 +319,14 @@ function editView() {
   const heading = d.kind === 'gameday' ? 'Game days' : holiday ? d.name : d.id ? 'Edit' : d.kind === 'birthday' ? 'New birthday' : 'New event';
   const head = top(heading, '<button class="btn quiet" data-act="cancel">Cancel</button><span class="grow"></span>', `<button class="btn primary" data-act="save" ${state.busy ? 'disabled' : ''}>Save</button>`);
   const pictures = `<section><h2>Pictures</h2><div class="pics">
-    ${d.pictures.map((n, i) => `<span class="pic" data-pic="${esc(n)}"><button data-act="unpic" data-i="${i}" aria-label="Remove this picture">${I.x}</button></span>`).join('')}
+    ${d.pictures.map((n, i) => `<span class="pic" data-pic="${esc(n)}">${d.pictures.length > 1 ? `<button class="look-at" data-act="look" data-i="${i}" aria-label="Preview picture ${i + 1}" aria-pressed="${i === state.look}"></button>` : ''}<button class="remove" data-act="unpic" data-i="${i}" aria-label="Remove this picture">${I.x}</button></span>`).join('')}
     <label class="pic add ${state.busy ? 'busy' : ''}"><input type="file" accept="image/*" data-field="file" ${state.busy ? 'disabled' : ''}>${state.busy ? 'Adding…' : 'Add a picture'}</label></div>
-    ${d.pictures.length > 1 ? `<p class="note">They take turns: ${d.kind === 'gameday' ? 'one per game' : d.before || d.after ? 'one per day' : 'one per year'}.</p>` : ''}</section>`;
+    ${d.pictures.length > 1 ? `<p class="note">${d.kind === 'gameday' ? 'They take turns: one per game.' : d.before || d.after ? 'They take turns: one per day.' : 'They all get a turn on the day, in this order. The app moves to the next one when it opens or a new game starts, never during a game.'} Tap a picture to preview it.</p>` : ''}</section>`;
   if (d.kind === 'gameday') {
     const game = nextGame();
     return `${head}<main data-screen="edit"><div class="page edit"><div class="fields">
       <p>The dates follow the NFL schedule by themselves${game ? `. The next game is ${gameDate(game, {weekday: 'long', month: 'long', day: 'numeric'})}` : ''}. Here you can change the picture behind the score sheet.</p>
-      ${pictures}</div><section class="look"><h2>Preview</h2><div id="preview"></div></section></div></main>`;
+      ${pictures}</div><section class="look"><h2>Preview <small id="which"></small></h2><div id="preview"></div></section></div></main>`;
   }
   const seg = !holiday && !d.id ? `<div class="seg">${[['event', 'Event'], ['birthday', 'Birthday']].map(([k, t]) => `<button class="${d.kind === k ? 'on' : ''}" data-act="kind" data-kind="${k}">${t}</button>`).join('')}</div>` : '';
   const levels = ['all', 'gameday', 'holiday', holiday ? 'season' : 'default'];
@@ -347,7 +348,7 @@ function editView() {
       <p class="clash" id="clash"></p></section>
     </fieldset>
     ${holiday ? (changed ? '<button class="btn" data-act="ask" data-what="reset">Back to the original</button>' : '') : d.id ? `<button class="btn danger" data-act="ask" data-what="delete">Delete ${d.kind}</button>` : ''}
-  </div><section class="look"><h2>Preview</h2><div id="preview"></div></section></div></main>`;
+  </div><section class="look"><h2>Preview <small id="which"></small></h2><div id="preview"></div></section></div></main>`;
 }
 // The parts of the edit screen that follow the typing, without disturbing the fields.
 function refreshEdit() {
@@ -357,6 +358,7 @@ function refreshEdit() {
     $('clash').textContent = clash(d);
   }
   $('preview').innerHTML = preview(d);
+  $('which').textContent = d.pictures.length > 1 ? `Picture ${state.look + 1} of ${d.pictures.length}` : '';
   paintPictures();
 }
 // A small score sheet the way the app will look on the day.
@@ -365,7 +367,7 @@ function preview(d) {
   const message = d.kind === 'gameday' ? '' : d.message || (d.kind === 'birthday' ? `Happy birthday${d.name.trim() ? ` ${d.name.trim()}` : ''}!` : '');
   const rows = [['1', 25, 40], ['2', 85, 15], ['3', 10, 120], ['4', 60, 35]];
   return `<div class="mini" data-theme="${esc(theme)}"><div class="top"><h1>Rummy</h1></div><div class="body">
-    ${d.pictures.length ? `<div class="photo" data-pic="${esc(d.pictures.at(-1))}"></div>` : ''}
+    ${d.pictures.length ? `<div class="photo" data-pic="${esc(d.pictures[state.look])}"></div>` : ''}
     ${message ? `<div class="hello">${esc(message)}</div>` : ''}
     <table><tr><th></th><th style="color:var(--p0)">Ann</th><th style="color:var(--p1)">Ben</th></tr>${rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}<tr class="tot"><td></td><td>180</td><td>210</td></tr></table>
   </div></div>`;
@@ -382,6 +384,7 @@ function dialogView() {
 function openDraft(e) {
   state.draft = structuredClone(e);
   state.before = JSON.stringify(state.draft);
+  state.look = 0;
   state.screen = 'edit';
 }
 function newDraft(kind) {
@@ -477,6 +480,10 @@ async function act(a) {
       break;
     case 'unpic':
       state.draft.pictures.splice(Number(a.i), 1);
+      if (Number(a.i) < state.look || state.look === state.draft.pictures.length) state.look = Math.max(0, state.look - 1);
+      break;
+    case 'look':
+      state.look = Number(a.i);
       break;
     case 'cancel':
       if (JSON.stringify(state.draft) !== state.before) state.dialog = 'discard';

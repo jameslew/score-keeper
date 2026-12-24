@@ -121,12 +121,20 @@ test('built-in holidays: turned off, moved, given a picture', () => {
   assert.equal(allEvents(changed({id: 'holiday-gone'}), themes).filter((e) => e.kind === 'holiday').length, themes.filter((t) => t.season).length);
 });
 
-test('pictures take turns: by year for one day, by day for a longer window', () => {
+test('pictures take turns: all of them on a one-day entry, by day for a longer window', () => {
   const pictures = ['a.jpg', 'b.jpg'];
   const kit = birthday('Kit', 6, 2, {pictures});
-  assert.notEqual(pictureFor(kit, new Date(2027, 5, 2)), pictureFor(kit, new Date(2028, 5, 2)));
+  const day = new Date(2027, 5, 2);
+  assert.equal(pictureFor(kit, day), 'a.jpg');
+  assert.equal(pictureFor(kit, day, null, true), 'a.jpg'); // the first one comes first
+  assert.equal(pictureFor(kit, day, 'a.jpg'), 'a.jpg'); // stays until asked to move on
+  assert.equal(pictureFor(kit, day, 'a.jpg', true), 'b.jpg');
+  assert.equal(pictureFor(kit, day, 'b.jpg', true), 'a.jpg');
+  assert.equal(pictureFor(kit, day, 'removed.jpg', true), 'a.jpg');
+  assert.equal(pictureFor({...kit, pictures: [...pictures, 'c.jpg']}, day, 'b.jpg'), 'b.jpg'); // adding one doesn't change it
   const long = {...laborDay, pictures};
   assert.notEqual(pictureFor(long, new Date(2027, 8, 1)), pictureFor(long, new Date(2027, 8, 2)));
+  assert.equal(pictureFor(long, new Date(2027, 8, 1), 'a.jpg', true), pictureFor(long, new Date(2027, 8, 1), 'b.jpg'));
   assert.equal(pictureFor(laborDay, new Date()), null);
   assert.equal(pictureFor(null, new Date()), null);
 });
