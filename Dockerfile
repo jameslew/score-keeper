@@ -29,7 +29,7 @@ RUN pip install --no-cache-dir -r server/requirements.txt \
     && useradd --uid 568 --gid 568 --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data && chown 568:568 /data
 
-COPY server/__init__.py server/app.py server/gamedays.py ./server/
+COPY server/*.py ./server/
 COPY --from=apps /build/dist ./dist
 
 USER 568:568

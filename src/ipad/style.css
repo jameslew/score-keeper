@@ -387,17 +387,17 @@ main.readonly button { pointer-events: none; }
 .themes .sw i { width: 18px; height: 18px; border-radius: 50%; }
 .top .btn.theme { min-height: 40px; font-size: 15px; padding: 0 14px; }
 
-/* Birthday banner (top of the menu, only on someone's birthday) and confetti */
+/* Banner (top of the menu, on a birthday or an event's day) and confetti */
 .bday { display: flex; align-items: center; gap: 18px; width: 100%; text-align: left;
   padding: 16px 22px; border-radius: 18px; border: 2px solid var(--accent); background: var(--accent-soft); color: var(--ink); }
-.bday .badge { flex: none; width: 72px; height: 72px; background: center / contain no-repeat; }
+.bday .badge { display: none; /* unless the theme has an ornament */ flex: none; width: 72px; height: 72px; background: center / contain no-repeat; }
 .bday .msg { display: grid; gap: 2px; }
 .bday b { font: var(--title-weight) 32px/1.15 var(--serif); font-variation-settings: var(--serif-axes); color: var(--accent); }
 .bday small { color: var(--muted); font-size: 15px; }
 .bday:active { transform: scale(.995); }
 canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 50; pointer-events: none; }
 
-/* Birthday picture (from the server's Media folder): faded right down so scores stay the
+/* Background picture (from the sync server): faded right down so scores stay the
    thing you read. --photo-fade is how much of the picture shows through. */
 :root { --photo-fade: .24; }
 @media (prefers-color-scheme: dark) { :root { --photo-fade: .22; } }

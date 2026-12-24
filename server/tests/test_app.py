@@ -2,6 +2,8 @@
 import os
 import sys
 import tempfile
+import zlib
+from contextlib import contextmanager
 from pathlib import Path
 
 os.environ["DATABASE_PATH"] = str(Path(tempfile.mkdtemp()) / "test.db")
@@ -254,6 +256,177 @@ def test_gamedays_api():
         assert r["games"] == ["2026-12-26T01:15Z"] and r["backgrounds"] == ["Seahawks_001.png"]
     finally:
         srv.schedule.fetch, srv.MEDIA_DIR = old
+
+
+# ---- Admin page ----
+def jpeg(width=20, height=10, extra=b""):
+    """The smallest thing with a JPEG's structure (not a drawable picture)."""
+    sof = b"\xff\xc0" + (11).to_bytes(2, "big") + b"\x08" + height.to_bytes(2, "big") + width.to_bytes(2, "big") + b"\x01\x01\x11\x00"
+    return b"\xff\xd8" + extra + sof + b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00" + b"\x12\xff\x00\x34" + b"\xff\xd9"
+
+
+def png(width=20, height=10, extra=b""):
+    chunk = lambda kind, body: len(body).to_bytes(4, "big") + kind + body + zlib.crc32(kind + body).to_bytes(4, "big")  # noqa: E731
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x06\0\0\0") + (chunk(b"tEXt", extra) if extra else b"") + chunk(b"IDAT", b"x") + chunk(b"IEND", b"")
+
+
+@contextmanager
+def admin(pin="482915", csv=None):
+    """A server with its own data folder and this PIN; yields (module, browser, folder)."""
+    import server.app as srv
+    from server.gate import Gate
+    d = Path(tempfile.mkdtemp())
+    if csv:
+        (d / "birthdays.csv").write_text(csv)
+    names = {"DB_PATH": d / "t.db", "BIRTHDAYS_PATH": d / "birthdays.csv", "MEDIA_DIR": d / "Media", "UPLOADS_DIR": d / "EventPictures", "gate": Gate(pin)}
+    old = {k: getattr(srv, k) for k in names}
+    for k, v in names.items():
+        setattr(srv, k, v)
+    srv.init_db()
+    try:
+        yield srv, TestClient(app, base_url="https://testserver", headers={"Authorization": "Bearer test-key", "Sec-Fetch-Site": "same-origin"}), d
+    finally:
+        for k, v in old.items():
+            setattr(srv, k, v)
+
+
+LABOR = {"kind": "event", "name": "Labor Day", "when": {"type": "weekday", "month": 9, "weekday": 1, "nth": 1}, "before": 10, "after": 0,
+         "theme": "fourth-of-july", "message": "Rest!", "priority": "holiday", "pictures": []}
+
+
+def unlock(web, pin="482915"):
+    return web.post("/api/admin/unlock", json={"pin": pin})
+
+
+def test_admin_off_without_a_good_pin():
+    for pin, problem in [("", "not set"), ("1234", "too short"), ("111111", "too easy to guess"), ("123456", "too easy to guess"), ("REPLACE_WITH_A_PIN", "still the placeholder")]:
+        with admin(pin) as (srv, web, d):
+            s = web.get("/api/admin/status").json()
+            assert (s["on"], s["problem"], s["unlocked"]) == (False, problem, False)
+            assert unlock(web, pin).status_code == 403
+            assert web.post("/api/admin/events", json=LABOR).status_code == 403
+
+
+def test_admin_lock():
+    with admin() as (srv, web, d):
+        assert web.post("/api/admin/events", json=LABOR).status_code == 401
+        assert web.post("/api/admin/pictures", content=jpeg()).status_code == 401
+        assert web.delete("/api/admin/events/e-1").status_code == 401
+        r = unlock(web)
+        cookie = r.headers["set-cookie"].lower()
+        assert r.status_code == 200 and all(x in cookie for x in ("httponly", "secure", "samesite=strict", "path=/api/admin"))
+        assert web.get("/api/admin/status").json()["unlocked"]
+        assert web.post("/api/admin/events", json=LABOR).status_code == 200
+        # Not from another site, nor without saying where from, nor without the sync key.
+        for site in ("cross-site", "same-site", "none", ""):
+            assert web.post("/api/admin/events", json=LABOR, headers={"Sec-Fetch-Site": site}).status_code == 403
+        assert web.post("/api/admin/events", json=LABOR, headers={"Authorization": ""}).status_code == 401
+        token = web.cookies[srv.ADMIN_COOKIE]
+        web.post("/api/admin/lock")
+        # The session itself is over, not just the browser's cookie.
+        assert web.post("/api/admin/events", json=LABOR, headers={"Cookie": f"{srv.ADMIN_COOKIE}={token}"}).status_code == 401
+        plain = TestClient(app, headers={"Authorization": "Bearer test-key", "Sec-Fetch-Site": "same-origin"})
+        assert unlock(plain).status_code == 403  # http
+
+
+def test_pin_lockout():
+    from server.gate import LOCKED_S, SESSION_S, Gate
+    now = [1000.0]
+    g = Gate("482915", clock=lambda: now[0])
+    for wrong in ("", "000000", "\ud800", "x" * 9999):
+        assert g.unlock(wrong) is None
+    token = g.unlock("482915")  # a right one starts the count over
+    assert token and g.check(token)
+    for _ in range(5):
+        assert g.unlock("000000") is None
+    assert g.wait() > 0 and g.unlock("482915") is None  # even the right PIN waits
+    assert g.check(token)  # whoever is in stays in
+    now[0] += LOCKED_S
+    assert g.unlock("482915")
+    now[0] += SESSION_S - LOCKED_S - 1
+    assert g.check(token)  # used just in time: that keeps it open
+    now[0] += SESSION_S
+    assert not g.check(token)
+    with admin() as (srv, web, d):
+        codes = [unlock(web, "999999").status_code for _ in range(6)]
+        assert codes == [403] * 4 + [429] * 2 and unlock(web).status_code == 429
+
+
+def test_events():
+    with admin(csv="2/29, Sam, astronomy, Hi Sam\n6/2, Robin, nonsense pack!, Yo\n") as (srv, web, d):
+        (d / "Media").mkdir()
+        (d / "Media" / "Sam_001.jpg").write_bytes(b"x")
+        first = web.get("/api/events").json()["events"]
+        assert [(e["name"], e["theme"], e["pictures"]) for e in first] == [("Sam", "birthday-astronomy", ["Sam_001.jpg"]), ("Robin", "birthday-party", [])]
+        (d / "birthdays.csv").write_text("1/1, Someone Else, party, x\n")  # copied over once: not read again
+        assert [e["name"] for e in web.get("/api/events").json()["events"]] == ["Sam", "Robin"]
+        unlock(web)
+        saved = web.post("/api/admin/events", json=LABOR).json()
+        assert saved["id"].startswith("e-") and {**saved, **LABOR} == saved
+        assert web.post("/api/admin/events", json={**saved, "before": 14}).json()["id"] == saved["id"]
+        assert [e["before"] for e in web.get("/api/events").json()["events"] if e["name"] == "Labor Day"] == [14]
+        # Older app copies get the birthdays alone, in their own shape.
+        assert web.get("/api/birthdays").json()["birthdays"] == [
+            {"month": 2, "day": 29, "person": "Sam", "theme": "astronomy", "message": "Hi Sam", "backgrounds": ["Sam_001.jpg"]},
+            {"month": 6, "day": 2, "person": "Robin", "theme": "party", "message": "Yo"},
+        ]
+        bad = [
+            {"name": " "}, {"name": "x" * 41}, {"kind": "nope"}, {"theme": "<b>"}, {"priority": "season"}, {"before": 61}, {"before": True}, {"message": "x" * 81}, {"message": 5},
+            {"when": {"type": "yearly", "month": 2, "day": 30}}, {"when": {"type": "once", "date": "2027-02-30"}}, {"when": {"type": "weekday", "month": 9, "weekday": 7, "nth": 1}}, {"when": None},
+            {"pictures": ["../t.db"]}, {"pictures": ["gone.jpg"]}, {"pictures": "Sam_001.jpg"}, {"id": "holiday-christmas"}, {"id": "gameday"}, {"id": "../x"}, {"id": 7},
+        ]
+        for change in bad:
+            assert web.post("/api/admin/events", json={**LABOR, **change}).status_code == 400, change
+        assert web.post("/api/admin/events", json={**LABOR, "id": "e-0123456789abcdef"}).status_code == 404
+        # A built-in holiday: changed, then back to the original.
+        xmas = {**LABOR, "id": "holiday-christmas", "kind": "holiday", "name": "Christmas", "priority": "season", "off": True}
+        assert web.post("/api/admin/events", json=xmas).json()["off"] is True
+        assert web.delete("/api/admin/events/holiday-christmas").status_code == 200
+        web.delete(f"/api/admin/events/{saved['id']}")
+        assert len(web.get("/api/events").json()["events"]) == 2
+
+
+def test_csv_until_the_page_is_on():
+    with admin(pin="", csv="1/15, Sam, party, Hi\n") as (srv, web, d):
+        assert [e["name"] for e in web.get("/api/events").json()["events"]] == ["Sam"]
+        (d / "birthdays.csv").write_text("1/15, Sam, party, Hi\n3/3, Kit, party, Yo\n")
+        assert [e["name"] for e in web.get("/api/events").json()["events"]] == ["Sam", "Kit"]
+
+
+def test_pictures():
+    from server.pictures import MAX_SIDE, BadPicture, clean_picture
+    exif = b"\xff\xe1\x00\x0dExif\0\0GPS!!"
+    comment = b"\xff\xfe\x00\x08secret"
+    assert clean_picture(jpeg(extra=exif + comment) + b"<script>") == (jpeg(), ".jpg")
+    assert clean_picture(png(extra=b"where\0home") + b"tail") == (png(), ".png")
+    for bad in (b"", b"<svg xmlns='x'/>", b"GIF89a....", jpeg()[:-6], jpeg()[:9], png()[:-3], png()[:20], jpeg(MAX_SIDE + 1), png(0), png(MAX_SIDE + 1),
+                b"\xff\xd8\xff\xd9", png().replace(b"IDAT", b"IDAX")):
+        try:
+            clean_picture(bad)
+        except BadPicture:
+            continue
+        raise AssertionError(bad)
+    with admin() as (srv, web, d):
+        unlock(web)
+        assert web.post("/api/admin/pictures", content=b"<svg/>").status_code == 400
+        assert web.post("/api/admin/pictures", content=b"\xff\xd8" + b"0" * srv.MAX_BODY_BYTES).status_code == 413
+        name, other = (web.post("/api/admin/pictures", content=jpeg(extra=exif)).json()["name"] for _ in range(2))
+        assert name != other and (d / "EventPictures" / name).read_bytes() == jpeg()
+        web.post("/api/admin/events", json={**LABOR, "pictures": [name]})
+        web.post("/api/admin/events", json={"id": "gameday", "kind": "gameday", "pictures": [name]})
+        old_fetch, srv.schedule.fetch = srv.schedule.fetch, lambda url: {"events": []}
+        assert web.get("/api/gamedays").json()["backgrounds"] == [name]
+        srv.schedule.fetch = old_fetch
+        r = web.get(f"/api/media/{name}")
+        assert r.content == jpeg() and r.headers["content-type"] == "image/jpeg" and r.headers["x-content-type-options"] == "nosniff"
+        # After a day, the one nothing uses goes and the one in use stays.
+        for n in (name, other):
+            os.utime(d / "EventPictures" / n, (1, 1))
+        web.post("/api/admin/events", json=LABOR)
+        assert [p.name for p in (d / "EventPictures").iterdir()] == [name]
+        srv.MAX_UPLOADS, most = 1, srv.MAX_UPLOADS
+        assert web.post("/api/admin/pictures", content=jpeg()).status_code == 400
+        srv.MAX_UPLOADS = most
 
 
 if __name__ == "__main__":

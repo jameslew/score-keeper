@@ -1,4 +1,5 @@
-# Score Keeper family birthdays. Copy this to birthdays.csv in the server's data folder
+# Score Keeper family birthdays, for a server without the admin page. (Once ADMIN_PIN is set,
+# this file is copied into the server's database and not read again: edit on /admin/.) Copy this to birthdays.csv in the server's data folder
 # (on the NAS: the folder mounted at /data) and edit it there. It is read fresh on every
 # request, so no restart is needed. Keep the real file out of the repo.
 #

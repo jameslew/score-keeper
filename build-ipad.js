@@ -89,4 +89,26 @@ writeFileSync(out('achievements.json'), read('src/achievements.json'));
 writeFileSync(out('manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
 writeFileSync(out('sw.js'), read('src/ipad/sw.js').replace('/*VERSION*/', version));
 for (const f of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) copyFileSync(new URL(`src/ipad/icons/${f}`, root), out(`icons/${f}`));
+
+// The admin page (src/admin/), served by the sync server at /admin/: same fonts, colors and
+// themes. Its policy lets it run only its own script and talk only to its own server.
+const adminCode = `\n{\nconst THEMES = ${JSON.stringify(themes.map((t) => t.meta))};\n${bundle('src/admin/app.js', root)}\n}\n`;
+const policy = [
+  "default-src 'none'",
+  `script-src 'sha256-${createHash('sha256').update(adminCode).digest('base64')}'`,
+  "style-src 'unsafe-inline'",
+  "font-src data:",
+  "img-src 'self' blob:",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+const adminHtml = read('src/admin/index.template.html')
+  .replace('/*CSP*/', () => policy)
+  .replace('/*FONTS*/', () => fonts)
+  .replace('/*STYLE*/', () => `${read('src/ipad/style.css')}\n${read('src/admin/style.css')}\n${themeCss}`)
+  .replace('/*BUNDLE*/', () => adminCode);
+mkdirSync(new URL('dist/admin/', root), {recursive: true});
+writeFileSync(new URL('dist/admin/index.html', root), adminHtml);
+console.log(`dist/admin/index.html ${(adminHtml.length / 1024).toFixed(0)} KB`);
 console.log(`dist/ipad/index.html ${(html.length / 1024).toFixed(0)} KB (version ${version}), themes: ${themes.map((t) => t.meta.id).join(', ') || 'none'}`);

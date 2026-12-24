@@ -33,7 +33,8 @@ test("a game's stats don't replace another's", () => {
     for (const [name, stat] of Object.entries(stats)) assert.equal(GAME_STATS[name], stat, name);
 });
 
-test('both apps bundle', () => {
+test('the apps and the admin page bundle', () => {
   assert.match(bundle('src/app.js', root), /const SPADES = /);
   assert.match(bundle('src/ipad/app.js', root), /const SPADES = /);
+  assert.match(bundle('src/admin/app.js', root), /function resolveDay/);
 });
